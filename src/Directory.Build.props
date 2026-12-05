@@ -6,6 +6,12 @@
     <BaseIntermediateOutputPath>$(CONJ_BUILD)/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
     <BaseOutputPath>$(CONJ_BUILD)/bin/$(MSBuildProjectName)/</BaseOutputPath>
   </PropertyGroup>
+  <!-- Release files must not carry the build machine's folders (user name): map source and output paths. -->
+  <PropertyGroup>
+    <Deterministic>true</Deterministic>
+    <PathMap>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))=/conjunction/</PathMap>
+    <PathMap Condition="'$(CONJ_BUILD)' != ''">$(PathMap),$([MSBuild]::NormalizeDirectory('$(CONJ_BUILD)'))=/build/</PathMap>
+  </PropertyGroup>
   <PropertyGroup>
     <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
   </PropertyGroup>
