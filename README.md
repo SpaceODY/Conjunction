@@ -1,31 +1,289 @@
 # Conjunction
 
-A multiplayer mod for Kerbal Space Program 1.12.5: a shared, persistent universe on a dedicated server, with real-time
-physics between players who fly near each other (docking, formation flight, collisions) and a clock that never runs backwards.
+A multiplayer mod for **Kerbal Space Program 1.12.5**. Several players share one persistent universe on a dedicated server.
+Each player warps on their own clock, and real physics works between players who fly near each other: docking,
+formation flight, rovers bumping into each other and crew boarding another player's ship.
 
-**Status:** in development, not yet released. Bug reports and mod-support suggestions are welcome in
-[Issues](../../issues).
+> **Status: in development, not yet released.** The `dev` branch is ongoing work and may be broken at any moment.
+> `main` only gets builds that have been tested and packaged, and releases are made from `main`.
+> Bug reports and mod-support requests are welcome in [Issues](../../issues).
 
-## Requirements (players)
-- KSP 1.12.5
-- Harmony and ModuleManager
+---
 
-## Source layout
-- `src/Conjunction.Client`: the KSP plugin (.NET Framework 4.7.2), installs to `GameData/Conjunction/Plugins`
-- `src/Conjunction.Server`: the dedicated server (.NET 8 console app)
-- `src/Conjunction.Shared`: the wire protocol and code shared by both
-- `third_party/LiteNetLib`: networking library (MIT), vendored with small patches listed in `README-CONJUNCTION.md`
+## Contents
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Installing (players)](#installing-players)
+- [Playing](#playing)
+- [Hosting a server](#hosting-a-server)
+- [Security](#security)
+- [Planned](#planned)
+- [Known limitations](#known-limitations)
+- [Reporting bugs and requesting mod support](#reporting-bugs-and-requesting-mod-support)
+- [Building from source](#building-from-source)
+- [License and credits](#license-and-credits)
 
-## Building
-Needs the .NET 8 SDK and a KSP 1.12.5 install with Harmony, for the reference assemblies (those are never committed here).
+---
+
+## Features
+
+### Shared universe
+- One universe per server, saved by the server. Vessels, astronauts, nations, career progress and the space-race board
+  stay there between sessions.
+- Every vessel launched by any player exists for everyone (subject to permissions, below). Orbits, landed craft,
+  debris and stations all persist.
+- If you disconnect, you reconnect without leaving flight. The server and your game compare a summary of the universe
+  and repair any difference.
+- The server makes automatic backups on a timer, and the owner can make one on demand.
+
+### Close-range multiplayer physics
+- When players come within physics range (about 2.5 km), they form a *bubble*. **The fastest PC in the bubble runs
+  the physics for every vessel in it.** The other players send their controls (throttle, steering, staging, action
+  groups, RCS, SAS) and see the result. A slower PC never holds back a faster one.
+- Positions near other players are exchanged relative to each other, not as absolute coordinates. Small timing errors
+  therefore cost centimetres instead of tens of metres. This is what makes docking and formation flight work.
+- Roles never switch during contact. The player simulating a docking keeps that role until the vessels separate.
+- Supported up close: docking and undocking, the Klaw, staging and decoupling, EVA (jetpack, ladders, boarding
+  another vessel), crew transfer, rovers driving into each other, planes side by side, and Breaking Ground robotics
+  (hinges, rotors, pistons). Breaking Ground deployed science also works.
+- Three or more players in one bubble work, as do chains of players spread across a bubble.
+
+### Time: per-player clocks, never backwards
+- Everyone may time-warp whenever they like. Each player has their own universe time, and **time only moves forward**.
+- A vessel flown by someone at a different time, or changed in your future, is a **ghost**. It is drawn, labelled with
+  the time gap, and has no collisions. You cannot dock with it, board it or switch to it.
+- **Sync** jumps you forward to another player's time, and their ghosts become real for you. Players close to each
+  other in time (within about 2 minutes) are synced automatically.
+- The server keeps one current state per vessel, with no history. A player in the past can therefore never dock to a
+  port that is already occupied in the future.
+
+### Nations, career and the space race
+- On first join you found a nation or join an existing one, with a name and colour. Only the server owner can move a
+  player to another nation.
+- **Progression is per nation.** Each nation has its own funds, science, reputation and tech tree. Career, science and
+  sandbox modes are supported.
+- **Space-race board:** stock milestones (first orbit, first Mun landing, and so on) are recorded per nation. The first
+  nation to reach each one is credited, and everyone gets a feed line.
+- Vessels and orbit lines are coloured by nation.
+
+### Vessel and astronaut permissions
+- Every vessel has an owner and a nation. Access levels, each including the ones before it:
+  1. **Hidden:** not in the tracking station or the map view.
+  2. **Track:** listed, visible, can be targeted.
+  3. **Interact:** dock, transfer crew and resources, board.
+  4. **Fly:** switch to it and control it.
+  5. **Manage:** rename, recover or terminate, change permissions.
+- Rules can grant a level to everyone, to your own nation, to another nation or to a named player, and the most
+  specific rule wins. The default is your own nation at Fly and everyone else at Track.
+- **The server enforces permissions, not the client.** A player who may not see a vessel is never sent it.
+- A hidden vessel can still be found by flying within physics range of it. Physical acts such as ramming or grabbing
+  with the Klaw are never blocked, so a spy satellite can be hunted down.
+- Astronauts belong to the player who hired them. EVA astronauts follow the same permission rules as vessels.
+
+### Restart instead of Revert
+- Stock *Revert Flight* would rewind the shared clock, so it is replaced. **Restart** removes the current launch and
+  everything it dropped, then puts a fresh copy on the pad or takes it back to the VAB/SPH. The universe clock keeps
+  running.
+
+### Bad networks
+- Built on UDP, with separate channels for fast state updates and reliable events. Packet loss, jitter and lag spikes
+  are tolerated, and a lost packet does not stall the others.
+- Works with tunnelling services such as [playit.gg](https://playit.gg), whose free tier supports UDP, so hosts don't
+  need to port-forward.
+
+---
+
+## How it works
+
+```
+ Player A (KSP + Conjunction) ─┐                         ┌─ Player C
+                               ├── UDP ── Server ── UDP ──┤
+ Player B (KSP + Conjunction) ─┘   (standalone .NET,      └─ ...
+                                    no KSP, no physics)
+```
+
+- **Client** (`Conjunction.dll` in `GameData/Conjunction/Plugins`): a normal KSP plugin. It changes stock behaviour
+  only through **Harmony** patches at load time. No KSP file is ever changed on disk. All game state is touched on
+  Unity's main thread only. The network runs on a background thread and hands messages over at one fixed point in the
+  frame.
+- **Server** (`ConjunctionServer`): a small standalone .NET 8 program for Windows or Linux. It holds the universe save,
+  vessel ownership and permissions, nations, progress, the roster, and the order of structural events. It decides who
+  simulates each bubble. It never runs physics itself, because that would need a full copy of KSP per bubble.
+- **Authority:**
+  - The server is the record for everything except live physics.
+  - Live physics in a bubble is run by one client, the fastest one there. The server keeps a speed ranking from each
+    client's reported physics rate and only changes it while nobody is in contact.
+  - A lone player always simulates their own vessels.
+- **Structural events** (dock, undock, decouple, part destroyed, EVA, crew transfer) are performed by the simulating
+  client. The server numbers them, and everyone applies them in the same order.
+- **Clock:** each client measures its offset to the server clock with repeated round trips. Players in the same bubble
+  are kept on the same universe time. The side that is ahead is slowed slightly rather than anyone jumping back.
+- **Handshake:** the protocol version, KSP version, DLC and the post-ModuleManager part set are compared with the
+  server's reference install. A mismatch is refused with a reason.
+- **Saves:** the server keeps its universe as files in its data folder, with rolling backups. To restore, start the
+  server on a backup folder.
+
+---
+
+## Installing (players)
+
+Requirements:
+- KSP **1.12.5**. Making History and Breaking Ground are supported, but the server decides which DLC are needed.
+- [Harmony](https://github.com/KSPModdingLibs/HarmonyKSP) (`000_Harmony`)
+- [ModuleManager](https://github.com/sarbian/ModuleManager)
+
+Then:
+1. Copy `GameData/Conjunction` from a release into your KSP `GameData` folder.
+2. Start KSP. Without Harmony or ModuleManager, Conjunction says what is missing and won't connect.
+
+There are no release downloads yet (see Status).
+
+---
+
+## Playing
+
+- Press **F8** to open the Conjunction window, at the main menu or in game.
+- **Connect:** type the server address, your player name and, if the server has one, its password, then press
+  *Connect*. The window shows the clock sync and ping, the other players, and a feed of events.
+- **Enter universe:** loads the server's universe in place of a local save.
+- **Nation:** on first join, choose a nation to join, or found one with a name and colour. You cannot change it
+  yourself later.
+- **Players list:** shows each player's nation and how far ahead or behind your time they are, with a **Sync** button
+  to jump forward to them.
+- **Permissions:** while flying a vessel you own, the window lets you set its access level for your nation and for
+  everyone. For someone else's vessel, it shows your access.
+- **Space race:** the board of firsts per nation.
+- **Esc menu:** *Restart Flight* replaces *Revert Flight* (see Features).
+
+---
+
+## Hosting a server
+
+1. Download the server for your OS from a release, or build it (see below). Windows and Linux x64 are supported.
+2. Run `ConjunctionServer` once. It creates `data/config.json` and the universe files.
+3. Edit `data/config.json` if needed, then restart.
+4. Players connect to your address on the UDP port (default **7654**). With playit.gg, create a UDP tunnel to that port.
+
+Command-line options: `--data <folder>` (default `./data`) and `--port <udp port>`.
+
+### config.json
+| Setting | Default | Meaning |
+|---|---|---|
+| `ServerName` | `Conjunction server` | Shown to players |
+| `Port` | `7654` | UDP port |
+| `MaxPlayers` | `8` | |
+| `Password` | *(empty)* | Players must type this to join. **Set one whenever the address is public.** |
+| `GameMode` | `career` | `career`, `science` or `sandbox` |
+| `StartFunds` / `StartScience` / `StartReputation` | `25000` / `0` / `0` | Starting values for each new nation |
+| `PartsCheck` | `refuse` | `refuse`, `warn` or `off`: what to do when a client's part set differs from the reference install |
+| `BackupMinutes` / `BackupKeep` | `10` / `12` | Automatic backup interval, and how many backups are kept |
+| `MaxBadMessages` | `200` | Malformed messages tolerated before a client is disconnected |
+
+The **reference install** is the first player who ever joins. Their KSP version, DLC and part set become the standard.
+Use `reset-reference` after changing the server's mod set.
+
+### Console commands
+| Command | Does |
+|---|---|
+| `players` | Who is online, their scene and ping |
+| `vessels` | List vessels |
+| `remove <n>` | Remove a vessel |
+| `clone <n>` / `nudge <n>` | Copy a vessel, or move it slightly (admin repair) |
+| `wipe-vessels` | Remove every vessel |
+| `nation <player> <nation>` | Move a player to a nation |
+| `kerbals` | List astronauts and their owners |
+| `race-reset` | Clear the space-race board and reset every nation's progress |
+| `backup` | Make a backup now |
+| `repairs` | Count of universe checks and repairs |
+| `reset-reference` | Forget the reference install |
+| `stop` | Save and shut down |
+
+---
+
+## Security
+
+The server is meant to be safe to host for strangers.
+- It **never runs code it receives**. Vessel data is parsed as data, and compressed data has a size limit that stops
+  "zip bombs".
+- **Permissions are checked on the server.** A modified client still cannot change, delete or watch vessels it has no
+  rights to.
+- Per-player rate limits, and caps on vessels per player, on progress entries and on message sizes. Flooding or garbage
+  gets a client disconnected.
+- **Career gains are capped** per player over time, so a cheating client cannot hand its nation unlimited funds or
+  science.
+- Clock reports from a client are bounded by how fast its time could really have moved.
+- Optional server password. Only a hash of it is sent.
+- Honest limit: physics in a bubble runs on a player's PC, as in every KSP multiplayer mod, so the simulating player's
+  game is trusted for what happens physically in that bubble.
+
+Found a security problem? Please open an issue that says *security* without the details, and you'll be contacted.
+
+---
+
+## Planned
+
+- **Mod sync (CKAN-based):** the server publishes its list of required gameplay mods and versions. An *optional*
+  launcher installs that exact set into your KSP through CKAN, fetching every mod from its author's own download
+  host. The server never hosts mod files. Players who manage mods by hand don't need the launcher. Every player is
+  checked when joining, and the server names any mod that differs.
+- **Web admin page:** the server will serve a management page on `http://127.0.0.1:<port>`, reachable only from the
+  server PC by default. From it the owner can see players and kick or ban them, manage vessels (remove, restore),
+  nations and permissions, backups and settings, and watch the live log. Opening it to other PCs will need an
+  explicit setting and a password.
+- **Mod support:** Scatterer, EVE, MechJeb, Kerbal Engineer Redux and FreeIVA are tested first. Request others in
+  [Issues](../../issues).
+- More permission features: ownership transfer between players (the receiver must accept), Klaw capture seizing a
+  vessel, a docked visitor getting its own identity back when it undocks, and per-nation default permissions.
+- Land claims and nation launch sites.
+
+---
+
+## Known limitations
+
+- KSP 1.12.5 only.
+- Within a bubble, players who are not simulating see their controls take effect after a round trip to the
+  simulating player (usually tens of milliseconds).
+- A ghost moving under physics (in atmosphere, sub-orbital or rolling) cannot be drawn at your time. It appears as a
+  marker until you sync.
+- Whoever is furthest ahead in time and touches a shared vessel makes it a ghost for everyone behind, until they sync.
+- Other mods are untested until listed under Planned or in a release note.
+
+---
+
+## Reporting bugs and requesting mod support
+
+Use the [issue templates](../../issues/new/choose):
+- **Bug report:** what happened, steps to reproduce, the Conjunction version (shown in the F8 window), your other mods,
+  and `KSP.log` (lines with `[Conjunction]` matter most). Server hosts, please add the server log.
+- **Mod support request:** the mod, its version and link, and what goes wrong in multiplayer.
+
+---
+
+## Building from source
+
+Needs the .NET 8 SDK and a KSP 1.12.5 install with Harmony. The KSP install provides the reference assemblies, which
+are never committed here.
+
 ```
 dotnet build src/Conjunction.Client -c Release -p:KspDir="C:/path/to/Kerbal Space Program"
-dotnet publish src/Conjunction.Server -c Release -r win-x64
+dotnet publish src/Conjunction.Server -c Release -r win-x64     # or linux-x64
 ```
 
-## Credits
-Created by SpaceODY, developed together with Claude (Anthropic), credited as co-author on commits.
-LiteNetLib by RevenantX and contributors (MIT).
+Source layout:
+- `src/Conjunction.Client`: the KSP plugin (.NET Framework 4.7.2, Unity 2019.4)
+- `src/Conjunction.Server`: the dedicated server (.NET 8 console app)
+- `src/Conjunction.Shared`: the wire protocol and code shared by both
+- `third_party/LiteNetLib`: the networking library, vendored with small patches listed in `README-CONJUNCTION.md`
 
-## License
-MIT, see LICENSE. LiteNetLib keeps its own MIT license in third_party/LiteNetLib/LICENSE.txt.
+Branches: open pull requests against `dev`.
+
+---
+
+## License and credits
+
+MIT, see [LICENSE](LICENSE). LiteNetLib keeps its own MIT license (`third_party/LiteNetLib/LICENSE.txt`).
+
+- Created by **SpaceODY**. Developed together with Claude (Anthropic), credited as co-author on commits.
+- [LiteNetLib](https://github.com/RevenantX/LiteNetLib) by RevenantX and contributors (MIT).
+- Thanks to the authors of LunaMultiplayer and DarkMultiPlayer, whose public work showed which problems KSP
+  multiplayer has to solve. Conjunction shares no code with them.
