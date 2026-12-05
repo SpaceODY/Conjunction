@@ -47,6 +47,7 @@ formation flight, rovers bumping into each other and crew boarding another playe
   another vessel), crew transfer, rovers driving into each other, planes side by side, and Breaking Ground robotics
   (hinges, rotors, pistons). Breaking Ground deployed science also works.
 - Three or more players in one bubble work, as do chains of players spread across a bubble.
+- Engine plumes and effects of other players' ships are shown on every player's screen, driven by the simulating PC.
 
 ### Time: per-player clocks, never backwards
 - Everyone may time-warp whenever they like. Each player has their own universe time, and **time only moves forward**.

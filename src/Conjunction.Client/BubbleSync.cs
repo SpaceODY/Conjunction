@@ -112,6 +112,22 @@ namespace Conjunction
             catch (Exception e) { Debug.LogError("[Conjunction] Bubble sync error: " + e); }
         }
 
+        private Guid _handId; private Vector3d _handVel; private bool _handSurface; private float _handUntil; private int _handSeen;
+
+        private void GiveHandBackVelocity(Vessel active)
+        {
+            if (active.id != _handId || Time.realtimeSinceStartup > _handUntil) { _handId = Guid.Empty; return; }
+            if (active.packed) return;
+            // One physics step after unpacking, so KSP's srf/obt velocities describe the unpacked ship; then add the difference
+            // to every part (a difference is the same in every frame KSP uses).
+            if (++_handSeen < 2) return;
+            Vector3d now = _handSurface ? active.srf_velocity : active.obt_velocity;
+            Vector3 d = (Vector3)(_handVel - now);
+            for (int i = 0; i < active.parts.Count; i++) { var rb = active.parts[i].rb; if (rb != null) rb.velocity += d; }
+            Debug.Log("[Conjunction] Hand-back: my ship keeps the followed speed (" + _handVel.magnitude.ToString("F1") + " m/s, was " + now.magnitude.ToString("F1") + ")");
+            _handId = Guid.Empty;
+        }
+
         private void Step()
         {
             if (!_session.InUniverse || _session.State != SessionState.Connected) return;
@@ -133,6 +149,14 @@ namespace Conjunction
             bool following = iFly ? (activeSim != 0 && activeSim != me) : activeSim != me;
             // The last state I hold for a vessel that just changed hands was sent under the old arrangement and can be
             // minutes old (automated run: ship drawn 174 m off for a moment at hand-back; guest left again at once).
+            // Hand-back: while followed, my ship sat on rails where the surface mode leaves KSP's orbit idle, so KSP takes it off
+            // rails with the speed it had when the hand-over began (seen 2026-12-05: a plane at 65 m/s came back at 3.6 m/s and
+            // ran off the runway). Keep the last followed velocity and give it to the ship once it is physical again.
+            Puppet hp;
+            if (Following && !following && _puppets.TryGetValue(active.id, out hp) && hp.Placed)
+            { _handId = active.id; _handVel = hp.Vel; _handSurface = hp.Surface; _handUntil = Time.realtimeSinceStartup + 5f; _handSeen = 0; }
+            if (following) _handId = Guid.Empty;
+            else if (_handId != Guid.Empty) GiveHandBackVelocity(active);
             if (following != Following) { _ignoreBefore[active.id] = _session.Clock.ServerNowUs(); _followSinceUs = _ignoreBefore[active.id]; }
             Following = following;
             if (following) LastFollowing = Time.realtimeSinceStartup;
@@ -287,7 +311,64 @@ namespace Conjunction
                 var r = ToAxes(surface, body, root - anchorPos); st.Rx = r.x; st.Ry = r.y; st.Rz = r.z;
                 var rv = ToAxes(surface, body, myVel - anchorVel); st.RVx = (float)rv.x; st.RVy = (float)rv.y; st.RVz = (float)rv.z;
             }
+            PutEngines(a, ref st);
             _session.SendState(ref st);
+        }
+
+        // ---------------------------------------------------------------- engine effects
+        // Other players' copies are kinematic puppets on rails, where KSP never runs engine effects: only the simulating PC
+        // showed plumes. The simulator sends each running engine's output with the state; every copy plays the effects from it.
+
+        private readonly List<byte> _engBuf = new List<byte>();
+
+        private void PutEngines(Vessel a, ref VesselState st)
+        {
+            if (!a.loaded) return;
+            _engBuf.Clear();
+            for (int i = 0; i < a.parts.Count && _engBuf.Count < VesselState.MaxEngines * 5; i++)
+            {
+                var part = a.parts[i]; float lvl = 0f;
+                for (int m = 0; m < part.Modules.Count; m++)
+                {
+                    var e = part.Modules[m] as ModuleEngines;
+                    if (e != null && e.EngineIgnited && !e.flameout) lvl = Math.Max(lvl, e.currentThrottle);
+                }
+                if (lvl <= 0.004f) continue;
+                uint id = part.flightID;
+                _engBuf.Add((byte)id); _engBuf.Add((byte)(id >> 8)); _engBuf.Add((byte)(id >> 16)); _engBuf.Add((byte)(id >> 24));
+                _engBuf.Add((byte)Mathf.Clamp(Mathf.RoundToInt(lvl * 255f), 1, 255));
+            }
+            st.Engines = _engBuf.ToArray(); st.Flags |= VesselState.FlagEngines; // also when empty: "all engines off"
+        }
+
+        private static float EngineLevel(byte[] e, uint id)
+        {
+            if (e == null) return 0f;
+            for (int i = 0; i + 4 < e.Length; i += 5)
+                if ((uint)(e[i] | e[i + 1] << 8 | e[i + 2] << 16 | e[i + 3] << 24) == id) return e[i + 4] / 255f;
+            return 0f;
+        }
+
+        /// <summary>Show the simulator's engine output on a copy that is not simulated here (puppet, or my ship while followed).</summary>
+        private static void ShowEngines(Vessel v, VesselState st)
+        {
+            if (!v.loaded || (st.Flags & VesselState.FlagEngines) == 0) return;
+            for (int i = 0; i < v.parts.Count; i++)
+            {
+                var part = v.parts[i];
+                float lvl = -1f;
+                for (int m = 0; m < part.Modules.Count; m++)
+                {
+                    var e = part.Modules[m] as ModuleEngines;
+                    if (e == null) continue;
+                    if (lvl < 0f) lvl = EngineLevel(st.Engines, part.flightID);
+                    bool on = lvl > 0f;
+                    if (!on && !e.EngineIgnited && e.currentThrottle <= 0f) continue; // idle and already shown idle
+                    e.EngineIgnited = on; e.flameout = false;
+                    e.requestedThrottle = lvl; e.currentThrottle = lvl; e.finalThrust = on ? lvl * e.maxThrust : 0f;
+                    try { e.FXUpdate(); } catch (Exception) { }
+                }
+            }
         }
 
         // ---------------------------------------------------------------- M4: one simulation for close approach
@@ -910,6 +991,7 @@ namespace Conjunction
             }
 
             p.PosNow = root; p.Vel = vel; p.Surface = surface; p.Relative = relative; p.Placed = true; p.Age = age;
+            ShowEngines(v, st);
             if (!self) Measure(p, root - (Vector3d)active.vesselTransform.position, rs);
         }
 

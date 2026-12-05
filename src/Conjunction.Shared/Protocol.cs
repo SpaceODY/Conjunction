@@ -11,7 +11,7 @@ namespace Conjunction.Shared
     public static class Protocol
     {
         public const ushort Version = 15;
-        public const string ModVersion = "0.10.0";
+        public const string ModVersion = "0.10.1";
         /// <summary>M8: stock scenarios that belong to one player's game and must survive re-entry (built fresh each time).
         /// DeployedScience: Breaking Ground clusters, which report science in the background.</summary>
         public static readonly string[] PlayerScenarios = { "DeployedScience" };
@@ -151,7 +151,8 @@ namespace Conjunction.Shared
     /// </summary>
     public struct VesselState
     {
-        public const byte FlagSurface = 1, FlagLanded = 2, FlagSplashed = 4, FlagHasAnchor = 8;
+        public const byte FlagSurface = 1, FlagLanded = 2, FlagSplashed = 4, FlagHasAnchor = 8, FlagEngines = 16;
+        public const int MaxEngines = 48;
 
         public Guid Vessel;
         public long ServerUs;      // sender's estimate of server time when sampled (for latency)
@@ -165,6 +166,7 @@ namespace Conjunction.Shared
         public Guid Anchor;        // only with FlagHasAnchor
         public double Rx, Ry, Rz;  // root - anchor root, in the axis system
         public float RVx, RVy, RVz;// velocity - anchor velocity
+        public byte[] Engines;     // only with FlagEngines: per running engine part, flightID (uint, little-endian) + output 0..255
 
         public bool Surface => (Flags & FlagSurface) != 0;
         public bool HasAnchor => (Flags & FlagHasAnchor) != 0;
@@ -175,6 +177,7 @@ namespace Conjunction.Shared
             w.Put(Px); w.Put(Py); w.Put(Pz); w.Put(Vx); w.Put(Vy); w.Put(Vz);
             w.Put(Fx); w.Put(Fy); w.Put(Fz); w.Put(Ux); w.Put(Uy); w.Put(Uz);
             if (HasAnchor) { Wire.PutGuid(w, Anchor); w.Put(Rx); w.Put(Ry); w.Put(Rz); w.Put(RVx); w.Put(RVy); w.Put(RVz); }
+            if ((Flags & FlagEngines) != 0) w.PutBytesWithLength(Engines ?? new byte[0]);
         }
 
         /// <summary>Reads everything after the message-type byte.</summary>
@@ -185,6 +188,8 @@ namespace Conjunction.Shared
             s.Px = r.GetDouble(); s.Py = r.GetDouble(); s.Pz = r.GetDouble(); s.Vx = r.GetDouble(); s.Vy = r.GetDouble(); s.Vz = r.GetDouble();
             s.Fx = r.GetFloat(); s.Fy = r.GetFloat(); s.Fz = r.GetFloat(); s.Ux = r.GetFloat(); s.Uy = r.GetFloat(); s.Uz = r.GetFloat();
             if (s.HasAnchor) { s.Anchor = Wire.GetGuid(r); s.Rx = r.GetDouble(); s.Ry = r.GetDouble(); s.Rz = r.GetDouble(); s.RVx = r.GetFloat(); s.RVy = r.GetFloat(); s.RVz = r.GetFloat(); }
+            // Engine output (0.10.1; older clients stop reading before it). Bounded: never more than MaxEngines entries.
+            if ((s.Flags & FlagEngines) != 0 && r.AvailableBytes >= 2) { var e = r.GetBytesWithLength(); if (e.Length % 5 == 0 && e.Length <= MaxEngines * 5) s.Engines = e; }
             return s;
         }
     }
