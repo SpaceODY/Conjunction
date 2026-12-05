@@ -1,0 +1,518 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using LiteNetLib.Utils;
+
+// Compiled into both the KSP plugin (net472) and the server (net8.0). No Unity or KSP types here.
+namespace Conjunction.Shared
+{
+    public static class Protocol
+    {
+        public const ushort Version = 15;
+        public const string ModVersion = "0.10.0";
+        /// <summary>M8: stock scenarios that belong to one player's game and must survive re-entry (built fresh each time).
+        /// DeployedScience: Breaking Ground clusters, which report science in the background.</summary>
+        public static readonly string[] PlayerScenarios = { "DeployedScience" };
+        public const int MaxScenarioBytes = 512 * 1024;
+        public const int DefaultPort = 7654;
+        public const int MaxNameLength = 24;
+    }
+
+    public enum MsgType : byte
+    {
+        Welcome = 1,     // S->C reliable
+        TimeReq = 2,     // C->S unreliable
+        TimeRep = 3,     // S->C unreliable
+        PlayerJoined = 4,// S->C reliable
+        PlayerLeft = 5,  // S->C reliable
+        Status = 6,      // C->S reliable (own scene)
+        Roster = 7,      // S->C reliable (scene + ping of everyone, periodic)
+        Feed = 8,        // S->C reliable
+        // ---- M2: universe ---- (all reliable-ordered)
+        EnterReq = 10,      // C->S  ask for the universe snapshot
+        SnapshotBegin = 11, // S->C  universe time (double), vessel count
+        SnapshotEnd = 12,   // S->C
+        LeaveUniverse = 13, // C->S  back at the main menu
+        VesselUpdate = 14,  // both  guid, name, opaque blob (compressed ConfigNode text; the server never parses it)
+        VesselRemove = 15,  // both  guid
+        Control = 16,       // C->S  guid of the vessel being flown, or Guid.Empty for none
+        ControlState = 17,  // S->C  full map vessel guid -> player id
+        TimeReport = 18,    // C->S  this player's universe time (double)
+        // ---- M3: live state ---- (unreliable, sequenced)
+        State = 20,         // both  VesselState of the vessel a player is flying; relayed untouched
+        // ---- M4: one simulation for close approach ----
+        Delegate = 21,      // C->S  reliable: "player N simulates the vessel I fly" (0 = I simulate it myself again)
+        Input = 22,         // C->S->simulator, unreliable sequenced: the pilot's controls for a delegated vessel
+        Command = 23,       // C->S->simulator, reliable ordered: staging or a part button pressed by the pilot of a delegated vessel
+        Perf = 24,          // C->S reliable: physics speed score (float), sent every 2 s in flight. Server ranks simulators (Roster).
+        // ---- M6: desync detection ----
+        Digest = 25,        // C->S reliable: the vessels this client holds, (guid, changedUT) each. Server answers with the
+                            // VesselUpdate / VesselRemove messages that make the client's set equal to its own.
+        // ---- M7: nations ----
+        NationJoin = 26,    // C->S reliable: nation name, colour "#rrggbb", flag url. Founds it if new. Only while in no nation.
+        Nations = 27,       // S->C reliable: all nations (name, colour, flag, founder) and every known player's nation
+        VesselMeta = 28,    // S->C reliable: n x (guid, owner player, owner's nation at launch)
+        Achieved = 29,      // C->S reliable: a stock progress milestone: path ("Mun/Landing"), UT, kind (0 completed, 1 reached)
+        Board = 30,         // S->C reliable: the space-race board, n x (path, nation, player, utc ticks, UT): first per path
+        // ---- M7 step 3: progression per nation ----
+        Currency = 31,      // C->S reliable: seq, kind (0 funds, 1 science, 2 reputation), delta (double), reason (int)
+        Tech = 32,          // C->S reliable: seq, tech id, science cost. A node the nation already has is refunded.
+        Progress = 33,      // S->C reliable: mode, funds, science, reputation, my last processed seq, techs, progress paths
+        // ---- M7 step 4: vessel permissions (design.md 5a) ----
+        VesselRules = 34,   // C->S reliable: guid, rules (Perm.PutRules). Owner only; answered with VesselMeta to everyone.
+        // ---- M8: astronauts per player (design.md 5a, R3) ----
+        Kerbals = 35,       // S->C reliable: full (bool), n x KerbalInfo. Full on entering; then only the changed ones.
+        KerbalReport = 36,  // C->S reliable: n x KerbalInfo (Owner ignored). New name = claimed for the sender; else owner only.
+        // ---- M8: Breaking Ground robotics (R7) ----
+        Poses = 37,         // both, sequenced: PoseSet. From whoever may send State for that vessel; relayed untouched.
+        PlayerScenario = 38 // both reliable: name, deflated SCENARIO node. A player's own game state kept by the server
+                            // (Protocol.PlayerScenarios); sent back on entering.
+    }
+
+    /// <summary>
+    /// A pilot's controls for a vessel that another player's machine is simulating (M4). Axes are the raw stick/RCS
+    /// values; Groups is the on/off state of the action groups (KSPActionGroup bits), not key presses, so a lost
+    /// packet cannot leave a toggle out of step.
+    /// </summary>
+    public struct PilotInput
+    {
+        public Guid Vessel;
+        public float Pitch, Yaw, Roll, X, Y, Z, Throttle, WheelSteer, WheelThrottle;
+        public uint Groups;
+        public byte SasMode;
+        public double UT;        // pilot's game time when sampled: the simulator has no other way to see the guest's clock
+        public long ServerUs;    // pilot's estimate of server time when sampled (for latency)
+        public uint EvaKeys;     // EVA kerbal: held EVA key bindings (bit order in EvaSync)
+        public float EvaFx, EvaFy, EvaFz, EvaUx, EvaUy, EvaUz; // EVA kerbal: pilot's camera forward / up in the kerbal's own axes
+
+        public void Write(NetDataWriter w)
+        {
+            w.Put((byte)MsgType.Input); Wire.PutGuid(w, Vessel);
+            w.Put(Pitch); w.Put(Yaw); w.Put(Roll); w.Put(X); w.Put(Y); w.Put(Z); w.Put(Throttle); w.Put(WheelSteer); w.Put(WheelThrottle);
+            w.Put(Groups); w.Put(SasMode); w.Put(UT); w.Put(ServerUs);
+            w.Put(EvaKeys); w.Put(EvaFx); w.Put(EvaFy); w.Put(EvaFz); w.Put(EvaUx); w.Put(EvaUy); w.Put(EvaUz);
+        }
+
+        public static PilotInput Read(NetDataReader r)
+        {
+            var i = new PilotInput { Vessel = Wire.GetGuid(r) };
+            i.Pitch = r.GetFloat(); i.Yaw = r.GetFloat(); i.Roll = r.GetFloat(); i.X = r.GetFloat(); i.Y = r.GetFloat(); i.Z = r.GetFloat();
+            i.Throttle = r.GetFloat(); i.WheelSteer = r.GetFloat(); i.WheelThrottle = r.GetFloat();
+            i.Groups = r.GetUInt(); i.SasMode = r.GetByte(); i.UT = r.GetDouble(); i.ServerUs = r.GetLong();
+            i.EvaKeys = r.GetUInt(); i.EvaFx = r.GetFloat(); i.EvaFy = r.GetFloat(); i.EvaFz = r.GetFloat();
+            i.EvaUx = r.GetFloat(); i.EvaUy = r.GetFloat(); i.EvaUz = r.GetFloat();
+            return i;
+        }
+    }
+
+    /// <summary>One discrete act of the pilot of a delegated vessel: staging, or a button in a part's right-click window.</summary>
+    public struct PilotCommand
+    {
+        public const byte Stage = 1, PartEvent = 2, Eva = 3, CrewMove = 4, FieldSet = 5; // FieldSet: Part, Module, Name = "field=value" (invariant culture); // CrewMove: Part = from, Module = (int)destination flightID, Name = crew; // Eva: Part = hatch part, Module = airlock index (-1 = default), Name = crew name
+        public Guid Vessel;
+        public byte Kind;
+        public uint Part;     // Part.flightID
+        public int Module;    // index in Part.Modules, -1 = an event of the part itself
+        public string Name;   // BaseEvent.name
+        public int From;      // player id of the sender; written by the server, never trusted from a client
+
+        public void Write(NetDataWriter w)
+        {
+            w.Put((byte)MsgType.Command); Wire.PutGuid(w, Vessel); w.Put(Kind); w.Put(Part); w.Put(Module); w.Put(Name ?? ""); w.Put(From);
+        }
+
+        public static PilotCommand Read(NetDataReader r)
+        {
+            var c = new PilotCommand { Vessel = Wire.GetGuid(r) };
+            c.Kind = r.GetByte(); c.Part = r.GetUInt(); c.Module = r.GetInt(); c.Name = r.GetString(64); c.From = r.GetInt();
+            return c;
+        }
+    }
+
+    public sealed class ReceivedInput
+    {
+        public PilotInput Input;
+        public long ArrivalUs; // local monotonic clock
+        public int Count;
+    }
+
+    /// <summary>
+    /// Live state of a flown vessel, sent every physics step while another player is near, less often otherwise.
+    /// Two descriptions travel together:
+    ///  - absolute: enough to place the vessel on its own (orbit state, or position on the surface);
+    ///  - relative: position/velocity relative to an "anchor" vessel as the SENDER sees it (optional).
+    /// Near other players the relative one is used, so a clock error between two machines costs
+    /// (relative speed x error) instead of (orbital speed x error). See docs/conjunction/bubble.md.
+    /// Vectors are plain doubles in one of two axis systems, chosen by the Surface flag:
+    ///  - orbital: the game's fixed inertial frame (same on every client, independent of universe time);
+    ///  - surface: axes fixed to the body (so two craft on a runway agree even if their clocks differ).
+    /// </summary>
+    public struct VesselState
+    {
+        public const byte FlagSurface = 1, FlagLanded = 2, FlagSplashed = 4, FlagHasAnchor = 8;
+
+        public Guid Vessel;
+        public long ServerUs;      // sender's estimate of server time when sampled (for latency)
+        public double UT;          // sender's universe time when sampled (simulation time: jitter-free)
+        public byte Flags;
+        public short Body;
+        public double Px, Py, Pz;  // orbital: CoM relative to body, fixed frame.  surface: lat, lon, alt of the root part
+        public double Vx, Vy, Vz;  // orbital: orbital velocity, fixed frame.      surface: surface velocity, body axes
+        public float Fx, Fy, Fz;   // root part forward, in the axis system
+        public float Ux, Uy, Uz;   // root part up
+        public Guid Anchor;        // only with FlagHasAnchor
+        public double Rx, Ry, Rz;  // root - anchor root, in the axis system
+        public float RVx, RVy, RVz;// velocity - anchor velocity
+
+        public bool Surface => (Flags & FlagSurface) != 0;
+        public bool HasAnchor => (Flags & FlagHasAnchor) != 0;
+
+        public void Write(NetDataWriter w)
+        {
+            w.Put((byte)MsgType.State); Wire.PutGuid(w, Vessel); w.Put(ServerUs); w.Put(UT); w.Put(Flags); w.Put(Body);
+            w.Put(Px); w.Put(Py); w.Put(Pz); w.Put(Vx); w.Put(Vy); w.Put(Vz);
+            w.Put(Fx); w.Put(Fy); w.Put(Fz); w.Put(Ux); w.Put(Uy); w.Put(Uz);
+            if (HasAnchor) { Wire.PutGuid(w, Anchor); w.Put(Rx); w.Put(Ry); w.Put(Rz); w.Put(RVx); w.Put(RVy); w.Put(RVz); }
+        }
+
+        /// <summary>Reads everything after the message-type byte.</summary>
+        public static VesselState Read(NetDataReader r)
+        {
+            var s = new VesselState();
+            s.Vessel = Wire.GetGuid(r); s.ServerUs = r.GetLong(); s.UT = r.GetDouble(); s.Flags = r.GetByte(); s.Body = r.GetShort();
+            s.Px = r.GetDouble(); s.Py = r.GetDouble(); s.Pz = r.GetDouble(); s.Vx = r.GetDouble(); s.Vy = r.GetDouble(); s.Vz = r.GetDouble();
+            s.Fx = r.GetFloat(); s.Fy = r.GetFloat(); s.Fz = r.GetFloat(); s.Ux = r.GetFloat(); s.Uy = r.GetFloat(); s.Uz = r.GetFloat();
+            if (s.HasAnchor) { s.Anchor = Wire.GetGuid(r); s.Rx = r.GetDouble(); s.Ry = r.GetDouble(); s.Rz = r.GetDouble(); s.RVx = r.GetFloat(); s.RVy = r.GetFloat(); s.RVz = r.GetFloat(); }
+            return s;
+        }
+    }
+
+    /// <summary>A received state plus when it arrived on this machine (server-time estimate, microseconds).</summary>
+    public sealed class ReceivedState
+    {
+        public VesselState State;
+        public long ArrivalServerUs;
+        public int Count;          // how many states have arrived for this vessel so far
+    }
+
+    public sealed class VesselBlob
+    {
+        public Guid Id;
+        public string Name = "";
+        public byte[] Data;
+        public double ChangedUT;   // universe time of the last change (M5, design.md 4.1): later than my UT = a ghost to me
+    }
+
+    public struct VesselEvent
+    {
+        public bool Removed;
+        public VesselBlob Vessel; // Data is null when Removed
+    }
+
+    public static class Wire
+    {
+        public const int MaxVesselBytes = 4 * 1024 * 1024;
+        /// <summary>Security: no compressed payload (vessel, kerbal, scenario) may inflate beyond this; a
+        /// 4 MB DEFLATE bomb would otherwise expand to about 4 GB on the server and on every player.</summary>
+        public const int MaxInflatedBytes = 32 * 1024 * 1024;
+
+        public static void PutGuid(NetDataWriter w, Guid g) { w.Put(g.ToByteArray()); }
+        public static Guid GetGuid(NetDataReader r) { var b = new byte[16]; r.GetBytes(b, 16); return new Guid(b); }
+
+        // LiteNetLib's PutBytesWithLength stores the length in 16 bits, so vessels over 64 KB would be cut. Use int32.
+        /// <summary>Seconds of universe time two players may differ and still count as "the same time" for changedUT.</summary>
+        public const double GhostToleranceS = 5;
+        public static void PutVessel(NetDataWriter w, VesselBlob v) { PutGuid(w, v.Id); w.Put(v.Name ?? "", 128); w.Put(v.ChangedUT); w.Put(v.Data.Length); w.Put(v.Data); }
+        public static VesselBlob GetVessel(NetDataReader r)
+        {
+            var v = new VesselBlob { Id = GetGuid(r), Name = r.GetString(128), ChangedUT = r.GetDouble() };
+            int n = r.GetInt();
+            if (n < 0 || n > MaxVesselBytes || n > r.AvailableBytes) throw new InvalidOperationException("bad vessel length " + n);
+            v.Data = new byte[n];
+            r.GetBytes(v.Data, n);
+            return v;
+        }
+    }
+
+    public enum RefuseReason : byte
+    {
+        None = 0,
+        BadRequest = 1,
+        ProtocolMismatch = 2,
+        KspVersionMismatch = 3,
+        DlcMismatch = 4,
+        PartsMismatch = 5,
+        BadName = 6,
+        NameInUse = 7,
+        WrongSecret = 8,
+        ServerFull = 9,
+        WrongPassword = 10
+    }
+
+    /// <summary>Monotonic microsecond clock. Never use wall-clock time for sync.</summary>
+    public static class MonoClock
+    {
+        private static readonly double UsPerTick = 1000000.0 / Stopwatch.Frequency;
+        public static long NowUs => (long)(Stopwatch.GetTimestamp() * UsPerTick);
+    }
+
+    public sealed class HelloInfo
+    {
+        public ushort ProtocolVersion = Protocol.Version;
+        public string ModVersion = Protocol.ModVersion;
+        public string KspVersion = "";
+        public string Dlc = "";          // sorted, comma separated
+        public int PartCount;
+        public string PartsHash = "";    // sha256 of the sorted post-ModuleManager part names
+        public string PlayerName = "";
+        public string Secret = "";       // random token kept by the client; proves ownership of the name
+        public string Password = "";     // security: Hashing.PasswordHash(server password), "" when none typed
+
+        public void Write(NetDataWriter w)
+        {
+            w.Put(ProtocolVersion); w.Put(ModVersion); w.Put(KspVersion); w.Put(Dlc);
+            w.Put(PartCount); w.Put(PartsHash); w.Put(PlayerName); w.Put(Secret); w.Put(Password);
+        }
+
+        public static HelloInfo Read(NetDataReader r)
+        {
+            var h = new HelloInfo();
+            h.ProtocolVersion = r.GetUShort();
+            // Anything after the version may change between protocol versions, so stop here on mismatch.
+            if (h.ProtocolVersion != Protocol.Version) return h;
+            h.ModVersion = r.GetString(32); h.KspVersion = r.GetString(32); h.Dlc = r.GetString(256);
+            h.PartCount = r.GetInt(); h.PartsHash = r.GetString(80);
+            h.PlayerName = r.GetString(64); h.Secret = r.GetString(128); h.Password = r.GetString(80);
+            return h;
+        }
+    }
+
+    /// <summary>M7: a nation (team). Progression, permissions and the space race are per nation.</summary>
+    public sealed class NationInfo
+    {
+        public string Name = "", Color = "#ffffff", Flag = "", Founder = "";
+        /// <summary>The 8 colours offered when founding a nation.</summary>
+        public static readonly string[] Palette = { "#e6194b", "#3cb44b", "#ffe119", "#4363d8", "#f58231", "#911eb4", "#46f0f0", "#f032e6" };
+        public static bool IsValidColor(string c)
+        {
+            if (c == null || c.Length != 7 || c[0] != '#') return false;
+            for (int i = 1; i < 7; i++) if (Uri.IsHexDigit(c[i]) == false) return false;
+            return true;
+        }
+    }
+
+    /// <summary>M7 step 2: a space-race first (the first nation to complete a stock progress milestone).</summary>
+    public sealed class RaceFirst
+    {
+        public string Path = "", Nation = "", Player = ""; public long UtcTicks; public double UT;
+        /// <summary>"Kerbin/Orbit" -> "Orbit (Kerbin)"; "FirstLaunch" stays.</summary>
+        public static string Title(string path)
+        {
+            int i = path.LastIndexOf('/');
+            return i < 0 ? path : path.Substring(i + 1) + " (" + path.Substring(0, i).Replace("/", " > ") + ")";
+        }
+    }
+
+    /// <summary>M7 step 3: the progression of my nation as the server holds it.</summary>
+    public sealed class NationProgress
+    {
+        public string Mode = "sandbox"; // sandbox | science | career (server config)
+        public double Funds; public float Science, Reputation;
+        public int AckSeq;               // my Currency/Tech messages up to this seq are included
+        public readonly List<string> Techs = new List<string>();
+        public readonly List<string> Progress = new List<string>(); // "c:Kerbin/Orbit" completed, "r:Kerbin" reached
+        public bool Received;
+    }
+
+    /// <summary>M7: who launched a vessel and for which nation (kept by the server).</summary>
+    public struct VesselMetaInfo { public string Owner, Nation; public List<AccessRule> Rules; public List<string> Found; }
+
+    /// <summary>
+    /// M8 (R7): how the robotic parts of a vessel stand, from its simulator. Kind 0: a part's pose relative to the vessel's
+    /// root part; kind 1: a servo's moving mesh, relative to its own parent transform. A puppet is packed (rigid), so its
+    /// hinges and rotors would otherwise stay frozen at the angle of the last full vessel update.
+    /// </summary>
+    public struct PartPose { public uint Part; public byte Kind; public float Px, Py, Pz, Rx, Ry, Rz, Rw; }
+
+    public sealed class PoseSet
+    {
+        public const int MaxPoses = 400;
+        public Guid Vessel; public double UT; public int Count; public readonly List<PartPose> Poses = new List<PartPose>();
+
+        public void Write(NetDataWriter w)
+        {
+            w.Put((byte)MsgType.Poses); Wire.PutGuid(w, Vessel); w.Put(UT);
+            int n = Math.Min(Poses.Count, MaxPoses); w.Put((ushort)n);
+            for (int i = 0; i < n; i++) { var p = Poses[i]; w.Put(p.Part); w.Put(p.Kind); w.Put(p.Px); w.Put(p.Py); w.Put(p.Pz); w.Put(p.Rx); w.Put(p.Ry); w.Put(p.Rz); w.Put(p.Rw); }
+        }
+
+        /// <summary>Reads after the type byte. False when malformed.</summary>
+        public bool Read(NetDataReader r)
+        {
+            Vessel = Wire.GetGuid(r); UT = r.GetDouble(); int n = r.GetUShort(); Poses.Clear();
+            if (n > MaxPoses || r.AvailableBytes < n * 33) return false;
+            for (int i = 0; i < n; i++)
+                Poses.Add(new PartPose { Part = r.GetUInt(), Kind = r.GetByte(), Px = r.GetFloat(), Py = r.GetFloat(), Pz = r.GetFloat(), Rx = r.GetFloat(), Ry = r.GetFloat(), Rz = r.GetFloat(), Rw = r.GetFloat() });
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// M8 (design.md 5a, R3): one astronaut as the server keeps it. Node is the kerbal's ConfigNode text (ProtoCrewMember.Save),
+    /// deflated by the client; the server never reads it. Status is the KSP RosterStatus (0 Available, 1 Assigned, 2 Dead,
+    /// 3 Missing); Removed = sacked / gone from the roster.
+    /// </summary>
+    public sealed class KerbalInfo
+    {
+        public const int MaxNodeBytes = 64 * 1024;
+        public string Name = "", Owner = ""; public byte Status; public bool Removed; public byte[] Node = new byte[0];
+
+        public void Put(NetDataWriter w) { w.Put(Name); w.Put(Owner); w.Put(Status); w.Put(Removed); var b = Node ?? new byte[0]; w.Put(b.Length); w.Put(b); }
+
+        /// <summary>Null when malformed.</summary>
+        public static KerbalInfo Get(NetDataReader r)
+        {
+            var k = new KerbalInfo { Name = r.GetString(64), Owner = r.GetString(64), Status = r.GetByte(), Removed = r.GetBool() };
+            int n = r.GetInt();
+            if (n < 0 || n > MaxNodeBytes || n > r.AvailableBytes) return null;
+            k.Node = new byte[n]; r.GetBytes(k.Node, n);
+            return k.Name.Trim().Length == 0 || k.Status > 3 ? null : k;
+        }
+    }
+
+    /// <summary>M7 step 4 (design.md 5a): access levels, each including the ones before it.</summary>
+    public enum Access : byte { None = 0, Track = 1, Interact = 2, Fly = 3, Manage = 4 }
+
+    /// <summary>One grant: Kind 0 everyone, 1 a nation, 2 a player.</summary>
+    public struct AccessRule
+    {
+        public byte Kind; public string Name; public Access Level;
+        public override string ToString() { return (Kind == 0 ? "everyone" : (Kind == 1 ? "nation:" : "player:") + Name) + "=" + Level; }
+    }
+
+    /// <summary>Who may do what with a vessel. The same code decides on the server (enforcement) and the client (UI, Harmony).</summary>
+    public static class Perm
+    {
+        public const int MaxRules = 32;
+
+        /// <summary>A new vessel: its owner's nation Fly, everyone else Track (design.md 5a).</summary>
+        public static List<AccessRule> Defaults(string ownerNation)
+        {
+            var l = new List<AccessRule>();
+            if (!string.IsNullOrEmpty(ownerNation)) l.Add(new AccessRule { Kind = 1, Name = ownerNation, Level = Access.Fly });
+            l.Add(new AccessRule { Kind = 0, Name = "", Level = Access.Track });
+            return l;
+        }
+
+        /// <summary>
+        /// The owner always has Manage. Otherwise the most specific rule wins: player, then the player's nation, then everyone.
+        /// A nation (or a player without one: "~name") that found the vessel up close keeps at least Track.
+        /// </summary>
+        public static Access LevelOf(string player, string playerNation, string owner, IList<AccessRule> rules, ICollection<string> found)
+        {
+            if (string.IsNullOrEmpty(owner) || string.Equals(player, owner, StringComparison.OrdinalIgnoreCase)) return Access.Manage;
+            Access? byPlayer = null, byNation = null, byAll = null;
+            if (rules != null)
+                foreach (var r in rules)
+                {
+                    if (r.Kind == 2 && string.Equals(r.Name, player, StringComparison.OrdinalIgnoreCase)) byPlayer = r.Level;
+                    else if (r.Kind == 1 && !string.IsNullOrEmpty(playerNation) && string.Equals(r.Name, playerNation, StringComparison.OrdinalIgnoreCase)) byNation = r.Level;
+                    else if (r.Kind == 0) byAll = r.Level;
+                }
+            Access a = byPlayer ?? byNation ?? byAll ?? Access.None;
+            if (a < Access.Track && found != null)
+                foreach (var f in found)
+                    if (string.Equals(f, FinderKey(player, playerNation), StringComparison.OrdinalIgnoreCase)) { a = Access.Track; break; }
+            return a;
+        }
+
+        public static string FinderKey(string player, string nation) { return string.IsNullOrEmpty(nation) ? "~" + player : nation; }
+
+        public static void PutRules(NetDataWriter w, IList<AccessRule> rules)
+        {
+            int n = rules == null ? 0 : Math.Min(rules.Count, MaxRules);
+            w.Put(n);
+            for (int i = 0; i < n; i++) { w.Put(rules[i].Kind); w.Put(rules[i].Name ?? ""); w.Put((byte)rules[i].Level); }
+        }
+
+        public static List<AccessRule> GetRules(NetDataReader r)
+        {
+            int n = r.GetInt(); var l = new List<AccessRule>();
+            if (n < 0 || n > MaxRules) return l;
+            for (int i = 0; i < n; i++)
+            {
+                byte k = r.GetByte(); string name = r.GetString(64); byte lv = r.GetByte();
+                if (k > 2 || lv > (byte)Access.Manage || (k != 0 && name.Length == 0)) continue;
+                l.Add(new AccessRule { Kind = k, Name = k == 0 ? "" : name, Level = (Access)lv });
+            }
+            return l;
+        }
+
+        public static bool TryParseLevel(string s, out Access a)
+        {
+            foreach (Access x in Enum.GetValues(typeof(Access))) if (string.Equals(x.ToString(), s, StringComparison.OrdinalIgnoreCase)) { a = x; return true; }
+            a = Access.None; return false;
+        }
+    }
+
+    public sealed class PlayerInfo
+    {
+        public int Id;
+        public string Name = "";
+        public string Scene = "";
+        public int PingMs;
+        public int SimRank = int.MaxValue; // from the server: lower = preferred simulator in a close approach (fastest PC)
+        public float Perf = -1;            // that player's last reported physics speed score
+        public double UT;                  // that player's universe time as last reported (0 = not yet)
+        public long UTAgeUs = -1;          // how old that report was when the roster left the server (-1 = unknown)
+        public long UTReceivedUs;          // server-clock time the roster arrived here
+
+        /// <summary>Best guess of that player's universe time now, assuming they run at normal speed since the report.</summary>
+        public double UTNow(long serverNowUs)
+        {
+            if (UT <= 0) return 0;
+            long age = (UTAgeUs >= 0 ? UTAgeUs : 0) + (serverNowUs - UTReceivedUs);
+            return UT + Math.Max(0, age) / 1e6;
+        }
+    }
+
+    public static class Hashing
+    {
+        public static string Sha256Hex(string text)
+        {
+            using (var sha = SHA256.Create())
+            {
+                var bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(text));
+                var sb = new StringBuilder(bytes.Length * 2);
+                for (int i = 0; i < bytes.Length; i++) sb.Append(bytes[i].ToString("x2"));
+                return sb.ToString();
+            }
+        }
+
+        /// <summary>What a client sends for a typed server password ("" for none): the password itself never travels.</summary>
+        public static string PasswordHash(string password) { return string.IsNullOrEmpty(password) ? "" : Sha256Hex("conjunction-password:" + password); }
+
+        /// <summary>Order-independent hash of a part-name list.</summary>
+        public static string PartsHash(IEnumerable<string> partNames)
+        {
+            var list = new List<string>(partNames);
+            list.Sort(StringComparer.Ordinal);
+            return Sha256Hex(string.Join("\n", list.ToArray()));
+        }
+
+        public static bool IsValidName(string name)
+        {
+            if (string.IsNullOrEmpty(name) || name.Length > Protocol.MaxNameLength) return false;
+            if (name[0] == ' ' || name[name.Length - 1] == ' ') return false;
+            for (int i = 0; i < name.Length; i++)
+            {
+                char c = name[i];
+                bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ' || c == '_' || c == '-';
+                if (!ok) return false;
+            }
+            return true;
+        }
+    }
+}

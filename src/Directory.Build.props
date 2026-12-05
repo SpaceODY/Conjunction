@@ -1,0 +1,12 @@
+<Project>
+  <!-- Claude's build shell cannot delete files inside the Windows folder, and MSBuild needs to replace
+       files in obj/. When CONJ_BUILD is set, all intermediate and output files go there instead.
+       On Windows (variable unset) the normal obj/ and bin/ folders are used. -->
+  <PropertyGroup Condition="'$(CONJ_BUILD)' != ''">
+    <BaseIntermediateOutputPath>$(CONJ_BUILD)/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(CONJ_BUILD)/bin/$(MSBuildProjectName)/</BaseOutputPath>
+  </PropertyGroup>
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,18 @@
+name: Mod support request
+description: Ask for another mod to work with Conjunction
+labels: [mod-support]
+body:
+  - type: input
+    id: mod
+    attributes: {label: Mod name and link, description: "SpaceDock, CKAN or forum link"}
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes: {label: Mod version}
+  - type: textarea
+    id: problem
+    attributes: {label: What goes wrong in multiplayer, description: "Or what would need syncing (parts, a module's state, science, a scenario...)."}
+    validations: {required: true}
+  - type: textarea
+    id: extra
+    attributes: {label: Anything else}

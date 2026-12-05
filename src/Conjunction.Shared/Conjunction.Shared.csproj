@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);CS0618;CS8981;SYSLIB0011</NoWarn>
+    <RootNamespace>Conjunction.Shared</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- security: the server uses the vendored LiteNetLib too (fragment limits patch), not the NuGet package -->
+    <Compile Include="../../third_party/LiteNetLib/**/*.cs" Link="LiteNetLib/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

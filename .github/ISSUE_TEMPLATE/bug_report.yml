@@ -1,0 +1,25 @@
+name: Bug report
+description: Something went wrong while playing with Conjunction
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: {label: What happened, description: "What you saw, and what you expected instead."}
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes: {label: How to make it happen, description: "Steps, as exact as you can (craft, scene, what the other players were doing)."}
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes: {label: Conjunction version, description: "Shown in the Conjunction window, e.g. 0.10.0"}
+    validations: {required: true}
+  - type: dropdown
+    id: side
+    attributes: {label: Where, options: ["Client (in KSP)", "Server", "Both / not sure"]}
+  - type: textarea
+    id: mods
+    attributes: {label: Other mods installed, description: "List of GameData folders, or 'stock only'."}
+  - type: textarea
+    id: logs
+    attributes: {label: Logs, description: "Attach KSP.log (KSP folder) and, if you host, the server log. Lines with [Conjunction] matter most."}

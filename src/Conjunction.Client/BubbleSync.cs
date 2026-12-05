@@ -1,0 +1,1073 @@
+using System;
+using System.Collections.Generic;
+using Conjunction.Shared;
+using UnityEngine;
+
+namespace Conjunction
+{
+    /// <summary>
+    /// M3: live sync of vessels flown by other players ("puppets"). See docs/conjunction/bubble.md.
+    ///
+    /// - A puppet is kept on rails (packed): KSP then treats it as a kinematic object and never runs its
+    ///   physics, so nothing fights the positions we give it.
+    /// - Every physics step we place each puppet from the newest state its pilot sent.
+    /// - Near other players, positions are RELATIVE to one anchor vessel (the vessel of the player with the
+    ///   lowest id in the group). The anchor itself is placed from its absolute state. Everyone therefore
+    ///   agrees on the geometry around the anchor even if their clocks disagree.
+    /// - Sample times are universe (simulation) times, mapped to this client's universe time through a
+    ///   slowly filtered offset per player. Wall-clock arrival times jitter by a whole rendered frame and
+    ///   must never be multiplied by orbital speed.
+    /// Contact between a puppet and a real vessel is one-sided until M4 (single-authority close approach).
+    /// </summary>
+    public sealed class BubbleSync
+    {
+        private sealed class Puppet
+        {
+            public Guid Id;
+            public Part Ghosted;                 // root part whose vessel we switched colliders off for (a reload makes new parts)
+            public int SeenCount;                // ReceivedState.Count already folded into the time filter
+            public Vector3d PosNow;              // root position this step, WITHOUT the one-step lead
+            public Vector3d Vel;                 // orbital or surface velocity (per Surface), world axes
+            public bool Surface, Relative, Placed;
+            public double Age;                   // seconds between the state's sample time and now
+            // jitter measurement: second difference of (puppet - my vessel)
+            public Vector3d D1, D2; public int DCount;
+            public double JitterSumSq, JitterMax; public int JitterN;
+            public double Distance; public int RatePrev; public float RateAt; public float Rate;
+            public double LastJitterRms, LastJitterMax;
+            public float NextDiag;
+        }
+
+        // Their universe time minus mine. Est follows the measurements; Offset is what placement uses and may only
+        // move very slowly, because 1 ms of change is 2.2 m along the orbit. Ref is the value the rate lock defends.
+        private sealed class PlayerClock
+        {
+            public double Est, Offset, Ref, Slow; public bool Has; public int Outliers, Samples, FedStep, AheadRun; public double AheadMin;
+        }
+
+        private const double MaxOffsetStep = 2e-6;   // seconds per state: 0.1 ms/s, i.e. at most ~0.2 m/s of anchor creep
+        private bool _scaledTime;
+        private const double JumpGap = 2.0; // seconds another player must be ahead before I jump forward to them
+        private float _nextJump;
+        private int _quietUntilStep;
+        /// <summary>Largest universe-time gap to a nearby player, seconds (positive: they are ahead of me).</summary>
+        public double TimeGap { get; private set; }
+
+        private readonly ClientSession _session;
+        private readonly Dictionary<Guid, Puppet> _puppets = new Dictionary<Guid, Puppet>();
+        private readonly Dictionary<int, PlayerClock> _clocks = new Dictionary<int, PlayerClock>();
+        private readonly HashSet<Guid> _rangesChanged = new HashSet<Guid>();
+        private readonly List<Vessel> _work = new List<Vessel>();
+        private readonly List<Guid> _scratch = new List<Guid>();
+        private readonly List<string> _overlay = new List<string>();
+        private bool _hooked;
+        private int _step;
+        private float _nextReport;
+
+        public IList<string> OverlayLines => _overlay;
+
+        public BubbleSync(ClientSession session) { _session = session; }
+
+        public void Hook()
+        {
+            if (_hooked) return;
+            _hooked = true;
+            // Late in the physics step: after KSP has computed this step's vessel positions and velocities.
+            TimingManager.FixedUpdateAdd(TimingManager.TimingStage.BetterLateThanNever, OnFixedUpdate);
+        }
+
+        public void Unhook()
+        {
+            if (!_hooked) return;
+            _hooked = false;
+            TimingManager.FixedUpdateRemove(TimingManager.TimingStage.BetterLateThanNever, OnFixedUpdate);
+            RestoreAllRanges();
+            if (_scaledTime) { Time.timeScale = 1f; _scaledTime = false; }
+            foreach (var a in _authority.Values) if (a.Vessel != null) a.Vessel.OnFlyByWire -= a.Handler;
+            _authority.Clear();
+            _puppets.Clear(); _clocks.Clear(); _overlay.Clear(); _disabledColliders.Clear(); _ignoreBefore.Clear(); _riders.Clear(); _born.Clear(); EvaSync.Clear(); _evaName = null;
+            Following = false; Guest = false; // M6: unhooked on a lost link; my ship is mine to fly alone until the link is back
+        }
+
+        // ---------------------------------------------------------------- frames
+
+        // The game's fixed inertial frame. Orbit elements are defined in it, so it is identical on every client.
+        private static Vector3d ToFixed(Vector3d world) { return Planetarium.Zup.LocalToWorld(world.xzy); }
+        private static Vector3d FromFixed(Vector3d fixedVec) { return Planetarium.Zup.WorldToLocal(fixedVec).xzy; }
+        private static Vector3d ToBody(CelestialBody b, Vector3d world) { return b.bodyTransform.InverseTransformDirection(world); }
+        private static Vector3d FromBody(CelestialBody b, Vector3d local) { return b.bodyTransform.TransformDirection(local); }
+        private static Vector3d ToAxes(bool surface, CelestialBody b, Vector3d world) { return surface ? ToBody(b, world) : ToFixed(world); }
+        private static Vector3d FromAxes(bool surface, CelestialBody b, Vector3d v) { return surface ? FromBody(b, v) : FromFixed(v); }
+
+        private static bool IsSurface(Vessel v)
+        {
+            return v.LandedOrSplashed || v.situation == Vessel.Situations.PRELAUNCH || v.situation == Vessel.Situations.FLYING;
+        }
+
+        // ---------------------------------------------------------------- per physics step
+
+        private void OnFixedUpdate()
+        {
+            try { Step(); }
+            catch (Exception e) { Debug.LogError("[Conjunction] Bubble sync error: " + e); }
+        }
+
+        private void Step()
+        {
+            if (!_session.InUniverse || _session.State != SessionState.Connected) return;
+            if (HighLogic.LoadedScene != GameScenes.FLIGHT || !FlightGlobals.ready) return;
+            var active = FlightGlobals.ActiveVessel;
+            if (active == null) return;
+            _step++;
+            MeasurePerf();
+            double ut = Planetarium.GetUniversalTime();
+            int me = _session.MyId;
+
+            // Who simulates the vessel I am looking at?
+            //  - I fly it and simulate it: normal.
+            //  - I fly it but handed its simulation to a nearby player (guest): it follows their states; I send controls.
+            //  - Someone else flies it (I am a passenger after a docking): it follows states, unless I am its simulator.
+            int activePilot = _session.ControllerOf(active.id);
+            int activeSim = _session.DelegateOf(active.id);
+            bool iFly = activePilot == 0 || activePilot == me;
+            bool following = iFly ? (activeSim != 0 && activeSim != me) : activeSim != me;
+            // The last state I hold for a vessel that just changed hands was sent under the old arrangement and can be
+            // minutes old (automated run: ship drawn 174 m off for a moment at hand-back; guest left again at once).
+            if (following != Following) { _ignoreBefore[active.id] = _session.Clock.ServerNowUs(); _followSinceUs = _ignoreBefore[active.id]; }
+            Following = following;
+            if (following) LastFollowing = Time.realtimeSinceStartup;
+            Guest = following && iFly;
+
+            StayWithMyParts(active, activePilot, activeSim, me);
+
+            // 1. Sort the other vessels: puppets (follow states) and vessels I simulate for their pilots.
+            _work.Clear(); _mine.Clear();
+            var all = FlightGlobals.Vessels;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var v = all[i];
+                if (v == null || v == active) continue;
+                int pilot = _session.OwnerOf(v.id); // its pilot, or the custodian of a vessel nobody flies
+                // M5: a vessel nobody in my time group flies, changed in my future, is a ghost: drawn on its orbit
+                // (stock on-rails), never physical, no colliders, until I sync forward. Flown ghosts stay puppets below.
+                if (_session.ControllerOf(v.id) == 0 && Ghosts.IsGhost(v.id))
+                {
+                    if (v.loaded) { SetPuppetRanges(v); if (!v.packed) v.GoOnRails(); GhostColliders(v); }
+                    continue;
+                }
+                if (pilot != 0 && pilot != me)
+                {
+                    if (_session.DelegateOf(v.id) == me && v.loaded) { _mine.Add(v); _born.Remove(v.id); continue; }
+                    // A piece that split off a ship in my simulation (undocking, decoupling) is physical here, and its pilot
+                    // claims it a moment before handing its simulation back to me. Packing it in between put it back where
+                    // the pilot's copy had it, docked (2026-12-05). Leave it physical for up to 2 s while the hand-back arrives.
+                    if (v.loaded && !v.packed && !_puppets.ContainsKey(v.id) && !_authority.ContainsKey(v.id) && HoldBorn(v.id)) continue;
+                    // Was mine to simulate until this step: whatever state I still hold for it predates the handover.
+                    if (_authority.ContainsKey(v.id) && !_ignoreBefore.ContainsKey(v.id)) _ignoreBefore[v.id] = _session.Clock.ServerNowUs();
+                    SetPuppetRanges(v);
+                    if (v.loaded) _work.Add(v);
+                    else if ((_step % 25) == 0) UpdateUnloadedOrbit(v, ut);
+                }
+                else if (_rangesChanged.Contains(v.id)) RestoreRanges(v);
+            }
+            if (!iFly && activeSim == me) _mine.Add(active);
+
+            // 2. Place puppets: absolute ones first, because relative ones are placed against them. Then my own
+            //    vessel if it is following someone else's simulation.
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < _work.Count; i++)
+                    PlacePuppet(_work[i], active, ut, pass == 1, false);
+            if (following)
+            {
+                OrbitPhysicsManager.HoldVesselUnpack(2); // KSP would take the active vessel off rails every frame
+                PlacePuppet(active, active, ut, false, true);
+                PlacePuppet(active, active, ut, true, true);
+            }
+
+            // 3. Vessels I simulate for other pilots: real physics here, their controls, my states.
+            for (int i = 0; i < _mine.Count; i++) Simulate(_mine[i], active, ut);
+            while (_session.Commands.Count > 0)
+            {
+                var cmd = _session.Commands.Dequeue();
+                var cv = FlightGlobals.FindVessel(cmd.Vessel);
+                int cp = _session.ControllerOf(cmd.Vessel), cs = _session.DelegateOf(cmd.Vessel);
+                bool iSimulate = cs == me || (cs == 0 && cp == me);
+                bool allowed = cmd.From == cp || (_riders.Contains(cmd.From) && (cmd.Kind == PilotCommand.PartEvent || cmd.Kind == PilotCommand.Eva || cmd.Kind == PilotCommand.CrewMove || cmd.Kind == PilotCommand.FieldSet));
+                if (cv != null && iSimulate && allowed) PilotActions.Apply(cv, cmd);
+                else Debug.LogWarning("[Conjunction] Command from player " + cmd.From + " dropped (simulated here: " + iSimulate + ", allowed: " + allowed + ")");
+            }
+            DropFinishedAuthority();
+
+            TimeSync(active, ut);
+
+            // forget puppets that are gone
+            _scratch.Clear();
+            foreach (var id in _puppets.Keys)
+            {
+                bool live = following && id == active.id;
+                for (int i = 0; i < _work.Count && !live; i++) if (_work[i].id == id) live = true;
+                if (!live) _scratch.Add(id);
+            }
+            for (int i = 0; i < _scratch.Count; i++) _puppets.Remove(_scratch[i]);
+
+            // 3b. Vessels nobody flies that are in my custody (debris, a ship I left): others near me follow my states for them.
+            if (_work.Count > 0 || _mine.Count > 0)
+            {
+                var loadedNow = FlightGlobals.VesselsLoaded;
+                for (int i = 0; i < loadedNow.Count; i++)
+                {
+                    var cv = loadedNow[i];
+                    if (cv == active || cv.packed || cv.vesselType == VesselType.SpaceObject) continue;
+                    if (_session.ControllerOf(cv.id) != 0 || _session.CustodianOf(cv.id) != me) continue;
+                    SendState(cv, active, ut, false);
+                }
+            }
+
+            // 4. My own vessel: states when I simulate it, controls when someone else does.
+            // Not for a piece I am handing straight back to the machine it split off on (_inheritSim): my copy of it is
+            // not where that machine has it, and a state from me would place it there (2026-12-05: undocked half re-docked).
+            if (iFly && !following && _inheritSim == 0 && (_work.Count > 0 || _mine.Count > 0 || (_step % 10) == 0)) SendState(active, active, ut, true);
+            if (Guest) SendControls(active);
+            if (Following) PilotActions.FlushFields();
+            if (iFly) DecideDelegation(active, me, activeSim);
+
+            if (Time.realtimeSinceStartup >= _nextReport) { _nextReport = Time.realtimeSinceStartup + 2f; Report(active); }
+        }
+
+        // ---------------------------------------------------------------- sending
+
+        /// <summary>
+        /// Send the state of a vessel this client simulates: my own (own = true), or one I simulate for its pilot.
+        /// A vessel I simulate for someone is always described relative to my own vessel, which is the anchor then.
+        /// </summary>
+        private void SendState(Vessel a, Vessel active, double ut, bool own)
+        {
+            var body = a.mainBody;
+            bool surface = IsSurface(a);
+            Vector3d root = a.vesselTransform.position;
+            var st = new VesselState { Vessel = a.id, ServerUs = _session.Clock.ServerNowUs(), UT = ut, Body = (short)body.flightGlobalsIndex };
+            if (surface) st.Flags |= VesselState.FlagSurface;
+            if (a.Landed || a.situation == Vessel.Situations.PRELAUNCH) st.Flags |= VesselState.FlagLanded;
+            if (a.Splashed) st.Flags |= VesselState.FlagSplashed;
+
+            Vector3d myVel = surface ? a.srf_velocity : a.obt_velocity;
+            if (surface)
+            {
+                st.Px = body.GetLatitude(root); st.Py = body.GetLongitude(root); st.Pz = body.GetAltitude(root);
+                var v = ToBody(body, myVel); st.Vx = v.x; st.Vy = v.y; st.Vz = v.z;
+            }
+            else
+            {
+                var p = ToFixed(a.CoMD - body.position); st.Px = p.x; st.Py = p.y; st.Pz = p.z;
+                var v = ToFixed(myVel); st.Vx = v.x; st.Vy = v.y; st.Vz = v.z;
+            }
+            var f = ToAxes(surface, body, a.vesselTransform.forward); st.Fx = (float)f.x; st.Fy = (float)f.y; st.Fz = (float)f.z;
+            var u = ToAxes(surface, body, a.vesselTransform.up); st.Ux = (float)u.x; st.Uy = (float)u.y; st.Uz = (float)u.z;
+
+            Guid anchorId = Guid.Empty; Vector3d anchorPos = Vector3d.zero, anchorVel = Vector3d.zero;
+            if (!own && a != active && IsSurface(active) == surface && _session.ControllerOf(active.id) == _session.MyId)
+            {
+                anchorId = active.id; anchorPos = active.vesselTransform.position; anchorVel = surface ? active.srf_velocity : active.obt_velocity;
+            }
+            else if (own && _step >= _quietUntilStep)
+            {
+                // Anchor: the puppet flown by the lowest-numbered player near me, if that number is below mine.
+                int anchorPlayer = _session.MyId;
+                foreach (var p in _puppets.Values)
+                {
+                    if (!p.Placed || p.Surface != surface) continue;
+                    int who = _session.ControllerOf(p.Id);
+                    if (who != 0 && who < anchorPlayer) { anchorPlayer = who; anchorId = p.Id; anchorPos = p.PosNow; anchorVel = p.Vel; }
+                }
+            }
+            if (anchorId != Guid.Empty)
+            {
+                st.Flags |= VesselState.FlagHasAnchor;
+                st.Anchor = anchorId;
+                var r = ToAxes(surface, body, root - anchorPos); st.Rx = r.x; st.Ry = r.y; st.Rz = r.z;
+                var rv = ToAxes(surface, body, myVel - anchorVel); st.RVx = (float)rv.x; st.RVy = (float)rv.y; st.RVz = (float)rv.z;
+            }
+            _session.SendState(ref st);
+        }
+
+        // ---------------------------------------------------------------- M4: one simulation for close approach
+
+        private const float JoinDistance = 150f, LeaveDistance = 220f;
+        // How far a chain of guests may reach from the simulator's own vessel. Its machine keeps every vessel it simulates
+        // unpacked up to SimPack (SetSimRanges), comfortably beyond this.
+        private const float ChainLimit = 1000f, SimPack = 1600f;
+
+        /// <summary>True when player `who` simulates at least one vessel for another player.</summary>
+        private bool Hosts(int who)
+        {
+            if (who == 0) return false;
+            foreach (var kv in _session.Delegates) if (kv.Value == who && _session.ControllerOf(kv.Key) != who) return true;
+            return false;
+        }
+
+        /// <summary>Distance from my vessel to the nearest placed puppet of player `sim`: their own vessels, and with
+        /// guests=true also the vessels they simulate for others.</summary>
+        private double NearestOf(int sim, Vessel active, bool guests)
+        {
+            double nearest = double.MaxValue;
+            foreach (var p in _puppets.Values)
+            {
+                if (p.Id == active.id || !p.Placed) continue;
+                bool theirs = _session.ControllerOf(p.Id) == sim && _session.DelegateOf(p.Id) == 0;
+                if (!theirs && !(guests && _session.DelegateOf(p.Id) == sim)) continue;
+                nearest = Math.Min(nearest, (p.PosNow - (Vector3d)active.vesselTransform.position).magnitude);
+            }
+            return nearest;
+        }
+        private static readonly KSPActionGroup[] Groups =
+        {
+            KSPActionGroup.Gear, KSPActionGroup.Light, KSPActionGroup.RCS, KSPActionGroup.SAS, KSPActionGroup.Brakes, KSPActionGroup.Abort,
+            KSPActionGroup.Custom01, KSPActionGroup.Custom02, KSPActionGroup.Custom03, KSPActionGroup.Custom04, KSPActionGroup.Custom05,
+            KSPActionGroup.Custom06, KSPActionGroup.Custom07, KSPActionGroup.Custom08, KSPActionGroup.Custom09, KSPActionGroup.Custom10
+        };
+
+        private sealed class Authority { public Vessel Vessel; public FlightInputCallback Handler; public int Seen, ReadyStep, Pilot; }
+        private readonly HashSet<int> _riders = new HashSet<int>();
+        private readonly Dictionary<Guid, Authority> _authority = new Dictionary<Guid, Authority>();
+        private readonly List<Vessel> _mine = new List<Vessel>();
+
+        /// <summary>My vessel follows another player's simulation (as guest, or as passenger after a docking).</summary>
+        public bool Following { get; private set; }
+        /// <summary>Time.realtimeSinceStartup when Following was last true.</summary>
+        public float LastFollowing { get; private set; }
+        /// <summary>I fly my vessel, but a nearby player's machine simulates it.</summary>
+        public bool Guest { get; private set; }
+
+        private static float Radius(Vessel v) { var s = v.vesselSize; return 0.5f * Mathf.Max(s.x, Mathf.Max(s.y, s.z)); }
+
+        // Physics speed score for the server's simulator ranking (fastest PC simulates, decided 2026-12-05):
+        // 50 x (physics steps per real second / steps expected at this timeScale) + 0.2 x frames per second (max 120).
+        // A PC that keeps full physics rate scores ~50, plus up to 24 for frame-rate headroom.
+        private int _perfSteps, _perfFrame = -1, _perfFrames; private float _perfStart = -1, _perfScore = -1;
+        private void MeasurePerf()
+        {
+            float now = Time.realtimeSinceStartup;
+            _perfSteps++;
+            if (Time.frameCount != _perfFrame) { _perfFrame = Time.frameCount; _perfFrames++; }
+            if (_perfStart < 0) { _perfStart = now; _perfSteps = 0; _perfFrames = 0; return; }
+            float dt = now - _perfStart;
+            if (dt < 2f) return;
+            float expected = Time.timeScale / Time.fixedDeltaTime * dt;
+            bool normal = TimeWarp.CurrentRateIndex == 0 && !FlightDriver.Pause && expected > 1f;
+            if (normal)
+            {
+                float score = 50f * Mathf.Min(1f, _perfSteps / expected) + 0.2f * Mathf.Min(120f, _perfFrames / dt);
+                _perfScore = _perfScore < 0 ? score : _perfScore + 0.3f * (score - _perfScore);
+                _session.SetPerf(_perfScore);
+            }
+            _perfStart = now; _perfSteps = 0; _perfFrames = 0;
+        }
+
+        /// <summary>
+        /// When two pilots get close, the one whose PC the server ranks slower hands the simulation of their vessel to the
+        /// faster one, and takes it back when they separate. Close contact then happens inside ONE physics simulation.
+        /// (Before 2026-12-05: the lower player id simulated.)
+        /// </summary>
+        private void DecideDelegation(Vessel active, int me, int currentSim)
+        {
+            if ((_step % 5) != 0 && _inheritSim == 0) return;
+            bool surface = IsSurface(active);
+            if (currentSim == 0 && _inheritSim != 0)
+            {
+                if (Time.realtimeSinceStartup > _inheritUntil) _inheritSim = 0;
+                else if (_session.ControllerOf(active.id) == me)
+                {
+                    Debug.Log("[Conjunction] This piece came out of player " + _inheritSim + "'s simulation: leaving it there");
+                    _session.SendDelegate(active.id, _inheritSim); _inheritSim = 0;
+                }
+                return;
+            }
+            if (currentSim == 0)
+            {
+                if (active.packed && !Following) return; // warping / on rails: nothing to hand over
+                // I already simulate someone's ship: I stay their simulator (roles never switch during contact), so I do
+                // not become a guest myself. Seen 2026-12-05: p2 simulated p3, then joined p1; p3's ship, still simulated on
+                // p2's machine with p2's own ship on rails there, was handed back with a broken orbit (pe -600 km).
+                if (Hosts(me)) return;
+                Puppet best = null; int bestPlayer = me; double bestDist = 0; bool bestChain = false;
+                foreach (var p in _puppets.Values)
+                {
+                    if (!p.Placed || p.Surface != surface || p.Id == active.id) continue;
+                    if (Ghosts.IsGhost(p.Id)) continue; // another time group: no bubble until a sync (M5)
+                    // A puppet whose pilot is already a guest belongs to an existing bubble: join that bubble's simulator,
+                    // whatever its speed (roles never switch during contact). Otherwise its pilot simulates it, and the
+                    // faster of us two simulates. Without this a player next to a guest but far from the simulator kept its
+                    // own physics beside a ship simulated elsewhere: two authorities for one contact ("chain", 2026-12-05).
+                    int del = _session.DelegateOf(p.Id);
+                    // A pilot who already simulates guests is a bubble too: join it whatever its speed (it will not join me).
+                    bool chain = del != 0 || Hosts(_session.ControllerOf(p.Id));
+                    int who = del != 0 ? del : _session.ControllerOf(p.Id);
+                    if (who == 0 || who == me) continue;
+                    if (chain ? false : (bestChain || !_session.SimulatesBefore(who, bestPlayer))) continue;
+                    if (chain && NearestOf(who, active, false) > ChainLimit * 0.8) continue; // would leave again at once
+                    var pv = FlightGlobals.FindVessel(p.Id);
+                    if (pv == null) continue;
+                    // Not while the two already overlap (same launch pad): they would start inside each other.
+                    if (p.Distance > JoinDistance || p.Distance < Radius(active) + Radius(pv) + 2f) continue;
+                    if (chain && bestChain && p.Distance >= bestDist) continue;
+                    best = p; bestPlayer = who; bestDist = p.Distance; bestChain = chain;
+                }
+                if (best != null)
+                {
+                    Debug.Log("[Conjunction] Close approach (" + bestDist.ToString("F0") + " m" + (bestChain ? ", a guest of theirs" : "") + "): handing simulation of my vessel to player " + bestPlayer);
+                    _session.SendDelegate(active.id, bestPlayer);
+                }
+            }
+            else if (currentSim != me)
+            {
+                // Leave when their vessel is far. When they have no vessel of their own any more (it docked into mine, so
+                // we now share one ship and their machine still simulates it) stay for as long as their states keep coming.
+                // Their bubble = their own vessels and their other guests: I stay while one of those is near, but never
+                // further than ChainLimit from their own (beyond it their machine would pack my ship).
+                double nearest = NearestOf(currentSim, active, true), own = NearestOf(currentSim, active, false);
+                bool leave = nearest > LeaveDistance || (own != double.MaxValue && own > ChainLimit);
+                if (own == double.MaxValue && nearest != double.MaxValue) nearest = double.MaxValue; // no vessel of their own: see below
+                if (nearest == double.MaxValue)
+                {
+                    long now = _session.Clock.ServerNowUs(), last = _followSinceUs;
+                    ReceivedState rs;
+                    if (_session.States.TryGetValue(active.id, out rs) && rs.ArrivalServerUs > last) last = rs.ArrivalServerUs;
+                    leave = now - last > 2000000;
+                }
+                if (leave)
+                {
+                    Debug.Log("[Conjunction] " + (nearest == double.MaxValue ? "The simulating player stopped sending my vessel" : "Separated (" + nearest.ToString("F0") + " m)") + ": simulating my own vessel again");
+                    _session.SendDelegate(active.id, 0);
+                    if (HandBack != null) HandBack(active.id);
+                }
+            }
+        }
+
+        /// <summary>
+        /// True when this machine is NOT the one that simulates the vessel: it is a puppet here, or my own vessel while
+        /// another player simulates it. Only the simulating machine may decide that it crashed (one authority).
+        /// </summary>
+        public bool SimulatedElsewhere(Vessel v)
+        {
+            if (v == null || !_session.InUniverse) return false;
+            if (v != FlightGlobals.ActiveVessel && Ghosts.IsGhost(v.id)) return true; // M5: in another time, not physical here
+            int me = _session.MyId, sim = _session.DelegateOf(v.id);
+            if (sim != 0) return sim != me;
+            int owner = _session.OwnerOf(v.id);
+            return owner != 0 && owner != me;
+        }
+
+        /// <summary>Raised on the guest at the moment it takes its vessel back.</summary>
+        public event Action<Guid> HandBack;
+
+        // ---- after an undocking or a break-up: stay with the part of the ship that is mine ----
+        private uint _homePart; private Guid _aboardId; private bool _aboard; private float _seekUntil; private int _inheritSim; private float _inheritUntil;
+
+        private static bool HasPart(Vessel v, uint flightId)
+        {
+            if (v == null || !v.loaded) return false;
+            for (int i = 0; i < v.parts.Count; i++) if (v.parts[i].flightID == flightId) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// "Home" is the root part of the last vessel I was the pilot of. While I ride on someone else's vessel (after a
+        /// docking) and that vessel loses my home part (undocking, break-up), I move to the piece that has it and fly that.
+        /// Only on that event: switching the camera to look at another player's vessel never pulls me back.
+        /// </summary>
+        /// <summary>I asked the simulator for an EVA of this crew member: switch to the kerbal when it arrives here.</summary>
+        /// <summary>The vessel I move to now came out of this player's simulation: hand it straight back if I become its pilot.</summary>
+        public void Inherit(int simulator)
+        {
+            if (simulator == 0 || simulator == _session.MyId) return;
+            _inheritSim = simulator; _inheritUntil = Time.realtimeSinceStartup + 5f;
+        }
+
+        public void ExpectEva(string crew) { _evaName = crew; _evaUntil = Time.realtimeSinceStartup + 20f; }
+        private string _evaName; private float _evaUntil;
+
+        private bool SeekEva(Vessel active, int activePilot, int activeSim, int me)
+        {
+            if (_evaName == null) return false;
+            if (Time.realtimeSinceStartup > _evaUntil) { Debug.LogWarning("[Conjunction] EVA of " + _evaName + " did not arrive"); _evaName = null; return false; }
+            var loaded = FlightGlobals.VesselsLoaded;
+            for (int i = 0; i < loaded.Count; i++)
+            {
+                var v = loaded[i];
+                if (v == active || !v.isEVA || _session.ControllerOf(v.id) != 0) continue;
+                var crew = v.GetVesselCrew();
+                if (crew.Count == 0 || crew[0].name != _evaName) continue;
+                Debug.Log("[Conjunction] On EVA: switching to " + _evaName + " " + v.id.ToString("N").Substring(0, 8));
+                // The kerbal was made in the simulator's physics: it stays simulated there (same path as an undocked piece).
+                _inheritSim = activeSim != 0 ? activeSim : activePilot; if (_inheritSim == me) _inheritSim = 0; _inheritUntil = Time.realtimeSinceStartup + 5f;
+                _evaName = null;
+                FlightGlobals.ForceSetActiveVessel(v);
+                return true;
+            }
+            return false;
+        }
+
+        private void StayWithMyParts(Vessel active, int activePilot, int activeSim, int me)
+        {
+            if ((_step % 5) != 0) return;
+            if (SeekEva(active, activePilot, activeSim, me)) return;
+            if (activePilot == me || activePilot == 0)
+            {
+                if (activePilot == me && active.rootPart != null) _homePart = active.rootPart.flightID;
+                _aboardId = active.id; _aboard = true; _seekUntil = 0;
+                return;
+            }
+            if (_homePart == 0) return;
+            bool aboard = HasPart(active, _homePart);
+            if (_aboardId == active.id && _aboard && !aboard) _seekUntil = Time.realtimeSinceStartup + 15f;
+            _aboardId = active.id; _aboard = aboard;
+            if (aboard || Time.realtimeSinceStartup > _seekUntil) return;
+            var loaded = FlightGlobals.VesselsLoaded;
+            for (int i = 0; i < loaded.Count; i++)
+            {
+                var v = loaded[i];
+                if (v == active || !HasPart(v, _homePart) || _session.ControllerOf(v.id) != 0) continue;
+                Debug.Log("[Conjunction] The vessel I was riding no longer holds my part of it; moving to " + v.vesselName + " " + v.id.ToString("N").Substring(0, 8));
+                ScreenMessages.PostScreenMessage("Conjunction: separated, you are flying " + v.vesselName, 5f, ScreenMessageStyle.UPPER_CENTER);
+                // If another machine was simulating the ship I rode, it simulates this piece too: keep it there.
+                _inheritSim = activeSim != 0 ? activeSim : activePilot; if (_inheritSim == me) _inheritSim = 0; _inheritUntil = Time.realtimeSinceStartup + 5f;
+                _seekUntil = 0;
+                FlightGlobals.ForceSetActiveVessel(v);
+                return;
+            }
+        }
+
+        private void SendControls(Vessel active)
+        {
+            var c = FlightInputHandler.state;
+            if (c == null) return;
+            var input = new PilotInput { Vessel = active.id, Pitch = c.pitch, Yaw = c.yaw, Roll = c.roll, X = c.X, Y = c.Y, Z = c.Z, Throttle = c.mainThrottle, WheelSteer = c.wheelSteer, WheelThrottle = c.wheelThrottle };
+            for (int i = 0; i < Groups.Length; i++) if (active.ActionGroups[Groups[i]]) input.Groups |= (uint)Groups[i];
+            input.SasMode = (byte)active.Autopilot.Mode;
+            input.UT = Planetarium.GetUniversalTime(); input.ServerUs = _session.Clock.ServerNowUs();
+            EvaSync.Capture(active, ref input);
+            _session.SendInput(ref input);
+        }
+
+        /// <summary>A vessel whose pilot handed it to me: make it a real physical vessel here and fly it with their controls.</summary>
+        private void Simulate(Vessel v, Vessel active, double ut)
+        {
+            Authority a;
+            if (!_authority.TryGetValue(v.id, out a) || a.Vessel != v)
+            {
+                if (a != null && a.Vessel != null) a.Vessel.OnFlyByWire -= a.Handler;
+                a = new Authority { Vessel = v, Pilot = _session.ControllerOf(v.id) };
+                Guid id = v.id;
+                a.Handler = s => ApplyControls(id, s);
+                v.OnFlyByWire += a.Handler;
+                _authority[v.id] = a;
+                // Stop treating it as a puppet. Colliders first, and physics only three steps later: KSP's list of
+                // "parts of one vessel do not collide with each other" skips disabled colliders, so it has to be rebuilt
+                // before the parts become physical, or the ship collides with itself and sheds parts.
+                SetColliders(v, true);
+                a.ReadyStep = _step + 3;
+                _puppets.Remove(v.id);
+                Debug.Log("[Conjunction] Now simulating " + v.vesselName + " for player " + _session.ControllerOf(v.id));
+            }
+            if (_step < a.ReadyStep) return;
+            SetSimRanges(v);
+            // Never ahead of my own vessel: after a time jump mine is held on rails for a few steps, and a ship that turns
+            // physical before it ends up one physics step (45 m in low orbit) away from where it belongs.
+            if (v.packed && v != active && !active.packed && TimeWarp.CurrentRateIndex == 0) v.GoOffRails();
+
+            ReceivedInput ri;
+            if (_session.Inputs.TryGetValue(v.id, out ri) && ri.Count != a.Seen)
+            {
+                a.Seen = ri.Count;
+                EvaSync.Feed(v, ref ri.Input);
+                int pilot = _session.ControllerOf(v.id);
+                if (pilot != 0 && ri.Input.ServerUs != 0)
+                {
+                    PlayerClock pc;
+                    if (!_clocks.TryGetValue(pilot, out pc)) { pc = new PlayerClock(); _clocks[pilot] = pc; }
+                    FeedClock(pc, ri.Input.UT, ri.Input.ServerUs, ut);
+                }
+                for (int i = 0; i < Groups.Length; i++)
+                {
+                    bool want = (ri.Input.Groups & (uint)Groups[i]) != 0;
+                    if (v.ActionGroups[Groups[i]] != want)
+                    {
+                        Debug.Log("[Conjunction] " + v.vesselName + ": pilot set " + Groups[i] + " " + (want ? "on" : "off"));
+                        v.ActionGroups.SetGroup(Groups[i], want);
+                    }
+                }
+                var mode = (VesselAutopilot.AutopilotMode)ri.Input.SasMode;
+                if (v.Autopilot != null && v.Autopilot.Enabled && v.Autopilot.Mode != mode && v.Autopilot.CanSetMode(mode)) v.Autopilot.SetMode(mode);
+            }
+            SendState(v, active, ut, false);
+        }
+
+        // Runs inside KSP's control pipeline for the simulated vessel, replacing whatever input it had.
+        private void ApplyControls(Guid id, FlightCtrlState s)
+        {
+            ReceivedInput ri;
+            if (!_session.Inputs.TryGetValue(id, out ri)) return;
+            bool stale = MonoClock.NowUs - ri.ArrivalUs > 1000000; // pilot went quiet: let go of the stick, keep the throttle
+            var i = ri.Input;
+            s.pitch = stale ? 0 : i.Pitch; s.yaw = stale ? 0 : i.Yaw; s.roll = stale ? 0 : i.Roll;
+            s.X = stale ? 0 : i.X; s.Y = stale ? 0 : i.Y; s.Z = stale ? 0 : i.Z;
+            s.wheelSteer = stale ? 0 : i.WheelSteer; s.wheelThrottle = stale ? 0 : i.WheelThrottle;
+            s.mainThrottle = i.Throttle;
+        }
+
+        /// <summary>Give back vessels whose pilots took them back, and report ones that ceased to exist here (docked, destroyed).</summary>
+        private void DropFinishedAuthority()
+        {
+            if (_authority.Count == 0) return;
+            _scratch.Clear();
+            foreach (var kv in _authority)
+            {
+                bool still = false;
+                for (int i = 0; i < _mine.Count; i++) if (_mine[i] == kv.Value.Vessel) { still = true; break; }
+                if (!still) _scratch.Add(kv.Key);
+            }
+            for (int i = 0; i < _scratch.Count; i++)
+            {
+                var a = _authority[_scratch[i]];
+                _authority.Remove(_scratch[i]);
+                EvaSync.Forget(_scratch[i]);
+                if (a.Vessel != null) a.Vessel.OnFlyByWire -= a.Handler;
+                if (FlightGlobals.FindVessel(_scratch[i]) == null && _session.DelegateOf(_scratch[i]) == _session.MyId)
+                {
+                    // It no longer exists in the one simulation that counts: it docked into another vessel or was destroyed.
+                    Debug.Log("[Conjunction] Simulated vessel " + _scratch[i].ToString("N").Substring(0, 8) + " no longer exists here; telling everyone");
+                    // If it docked into a ship here, its pilot now rides that ship and may still use its part buttons (undock).
+                    if (a.Pilot != 0) _riders.Add(a.Pilot);
+                    _session.SendVesselRemove(_scratch[i]);
+                }
+                else Debug.Log("[Conjunction] No longer simulating " + (a.Vessel != null ? a.Vessel.vesselName : _scratch[i].ToString()));
+            }
+        }
+
+        public int SimulatedCount => _authority.Count;
+
+        /// <summary>True when this client is the simulator of that vessel on its pilot's behalf.</summary>
+        public bool Simulating(Guid id) { return _authority.ContainsKey(id); }
+
+        // ---------------------------------------------------------------- receiving
+
+        private void FeedClock(PlayerClock c, double theirUt, long serverUs, double utNow)
+        {
+            // (their UT when sampled + how long ago that was) - my UT now  =  their UT minus mine, right now.
+            double latency = (_session.Clock.ServerNowUs() - serverUs) / 1000000.0;
+            double sample = theirUt + latency - utNow;
+            c.FedStep = _step;
+            // For the decision to jump forward, unfiltered: when I run slower than they do the gap never holds still, and
+            // the filtered estimate below keeps restarting (run of 2026-11-25: 60 s behind at 10 steps/s, never synced).
+            if (sample > JumpGap) { c.AheadMin = c.AheadRun == 0 ? sample : Math.Min(c.AheadMin, sample); c.AheadRun++; }
+            else c.AheadRun = 0;
+            if (!c.Has) { c.Est = c.Offset = c.Ref = c.Slow = sample; c.Has = true; c.Outliers = 0; c.Samples = 1; return; }
+            if (Math.Abs(sample - c.Est) > 0.25)
+            {
+                // A pause, a warp or a long hitch: accept the new offset at once instead of dragging the puppet for seconds.
+                if (++c.Outliers >= 5) { c.Est = c.Offset = c.Ref = c.Slow = sample; c.Outliers = 0; c.Samples = 1; }
+                return;
+            }
+            c.Outliers = 0;
+            c.Est += (sample - c.Est) * 0.02;
+            c.Samples++;
+            c.Slow += (sample - c.Slow) * (c.Samples < 50 ? 1.0 / c.Samples : 0.005); // plain average first, then a slow follower
+            double diff = c.Est - c.Offset;
+            double step = Math.Abs(diff) > 0.005 ? Math.Abs(diff) * 0.02 : MaxOffsetStep;
+            c.Offset += Math.Max(-step, Math.Min(step, diff));
+        }
+
+        /// <summary>Universe time on this client at which the given state was true.</summary>
+        private double LocalTimeOf(ReceivedState rs, Puppet p, int player, double utNow)
+        {
+            PlayerClock c;
+            if (!_clocks.TryGetValue(player, out c)) { c = new PlayerClock(); _clocks[player] = c; }
+            if (rs.Count != p.SeenCount) { p.SeenCount = rs.Count; FeedClock(c, rs.State.UT, rs.State.ServerUs, utNow); }
+            return rs.State.UT - c.Offset;
+        }
+
+        /// <summary>
+        /// Keeps nearby players at (almost) the same universe time. A gap does not misplace anyone any more, but while
+        /// it exists each player sees the other where their orbit was/will be at the viewer's own time, which goes wrong
+        /// as soon as someone fires an engine. Two tools, and time never goes backwards:
+        ///  - whoever is BEHIND by more than 0.25 s (up to 2 min) jumps forward, the same way on-rails warp moves a ship;
+        ///  - whoever is AHEAD of a nearby player runs slower (down to half speed) until the other has caught up; the one
+        ///    behind jumps forward only when the gap is more than 2 s.
+        /// Gaps of more than 2 minutes are left alone: that is a deliberate warp, and syncing it is the player's call (M5).
+        /// </summary>
+        private void TimeSync(Vessel active, double utNow)
+        {
+            double ahead = 0, behind = 0; int aheadPlayer = 0; // largest gap to someone ahead of me / behind me
+            // Every player whose clock I heard in the last two seconds: pilots of puppets (their states) and pilots whose
+            // vessels I simulate (their inputs). A big gap needs only a few samples: when one side runs slow the gap keeps
+            // drifting, the estimate keeps restarting and 25 clean samples never arrive (automated M4 run: 41 s apart, no sync).
+            // The simulator's clock leads its bubble: pilots whose vessels I simulate follow me, I never jump or slow for them
+            // (2026-12-05: slow simulator jumped 2.9 s every 3 s to catch its guest; one jump threw a 3 m docking gap to 145 m).
+            _guestPilots.Clear();
+            foreach (var a in _authority.Values) if (a.Pilot != 0) _guestPilots.Add(a.Pilot);
+            foreach (var kv in _clocks)
+            {
+                var c = kv.Value; int who = kv.Key;
+                if (!c.Has || _step - c.FedStep > 100) continue;
+                if (_guestPilots.Contains(who)) continue;
+                if (c.AheadRun >= 5) { if (c.AheadMin > ahead) { ahead = c.AheadMin; aheadPlayer = who; } continue; }
+                if (c.Samples < 5) continue;
+                // Another time group (M5): their ship is a ghost here; neither slow down nor jump for it (2026-12-05: the ahead
+                // player ran at half speed for a guest 25 h behind).
+                if (Math.Abs(c.Est) > Ghosts.GroupGapS) continue;
+                // Est follows a drifting gap within a fraction of a second; Slow is too slow for a machine that keeps falling behind.
+                if (c.Est > ahead) { ahead = c.Est; aheadPlayer = who; }
+                if (c.Est < behind) behind = c.Est;
+            }
+            TimeGap = ahead > -behind ? ahead : behind;
+
+            bool normalTime = TimeWarp.CurrentRateIndex == 0 && !FlightDriver.Pause;
+            // A jump puts my ship on rails for a moment (no thrust, rotation lost), so it is only for real gaps: a pause, a
+            // loading hitch, a warp. Small and drifting gaps are closed by the side that is AHEAD running slower (below).
+            if (normalTime && ahead > JumpGap && ahead <= 120 && Time.realtimeSinceStartup > _nextJump && CanJump(active))
+            {
+                _nextJump = Time.realtimeSinceStartup + 3f;
+                JumpForward(active, utNow + ahead, aheadPlayer);
+                return;
+            }
+            // Someone near me is behind: run slower, down to half speed, so a machine that cannot keep 50 physics steps a
+            // second is not thrown forward every few seconds (2026-12-04: both instances starved, a jump every 3 s, the
+            // pilot's ship on rails half the time). 0.5 s behind = half speed; beyond what that can hold, they jump.
+            if (normalTime && behind < -0.02)
+            {
+                Time.timeScale = Mathf.Clamp(1f + (float)(behind + 0.02), 0.5f, 1f);
+                _scaledTime = true;
+            }
+            else if (_scaledTime)
+            {
+                if (normalTime) Time.timeScale = 1f;
+                _scaledTime = false;
+            }
+        }
+
+        private readonly HashSet<int> _guestPilots = new HashSet<int>();
+
+        public static bool CanJump(Vessel a)
+        {
+            if (a.LandedOrSplashed || a.situation == Vessel.Situations.PRELAUNCH) return true; // fixed to the ground: only the clock moves
+            if (a.situation != Vessel.Situations.ORBITING && a.situation != Vessel.Situations.ESCAPING) return false; // not while flying or falling
+            return a.altitude > a.mainBody.atmosphereDepth;
+        }
+
+        public void JumpForward(Vessel active, double targetUt, int toPlayer)
+        {
+            double by = targetUt - Planetarium.GetUniversalTime();
+            if (by <= 0) return;
+            // Like stock on-rails warp: put what I am simulating on rails, move the clock, let the orbits place everything.
+            OrbitPhysicsManager.HoldVesselUnpack(3);
+            // Ships I simulate for other pilots must keep their exact place next to mine. Left to their own orbits they came
+            // out one physics step apart along the track (automated run: 0.6 s jump, guest's ship shifted 43 m).
+            _jumpRel.Clear();
+            foreach (var kv in _authority)
+            {
+                var sv = kv.Value.Vessel;
+                if (sv == null || sv == active || !sv.loaded || sv.packed || sv.mainBody != active.mainBody) continue;
+                _jumpRel.Add(new JumpRel { V = sv, P = ToFixed(sv.CoMD - active.CoMD), Vel = ToFixed(sv.obt_velocity - active.obt_velocity) });
+            }
+            var loaded = FlightGlobals.VesselsLoaded;
+            for (int i = 0; i < loaded.Count; i++)
+                if (!loaded[i].packed && !loaded[i].LandedOrSplashed && loaded[i].situation != Vessel.Situations.PRELAUNCH) loaded[i].GoOnRails();
+            Planetarium.SetUniversalTime(targetUt);
+            for (int i = 0; i < loaded.Count; i++)
+                if (loaded[i].packed && loaded[i].orbitDriver != null && loaded[i].orbitDriver.updateMode == OrbitDriver.UpdateMode.UPDATE) loaded[i].orbitDriver.updateFromParameters();
+            if (active.packed && active.orbitDriver != null)
+                for (int i = 0; i < _jumpRel.Count; i++)
+                {
+                    var r = _jumpRel[i]; var o = active.orbitDriver.orbit;
+                    r.V.orbitDriver.orbit.UpdateFromStateVectors(o.getRelativePositionAtUT(targetUt) + FromFixed(r.P).xzy,
+                                                                 o.getOrbitalVelocityAtUT(targetUt) + FromFixed(r.Vel).xzy, active.mainBody, targetUt);
+                    r.V.orbitDriver.updateFromParameters();
+                }
+            _jumpRel.Clear();
+            foreach (var c in _clocks.Values) { c.Has = false; c.AheadRun = 0; } // measure the gap afresh
+            // My ship just moved kilometres along its orbit but the puppets are still where they were. Until they have
+            // been placed again, nothing may be measured relative to them (test 3: one 7.3 km relative vector got out).
+            foreach (var p in _puppets.Values) { p.Placed = false; p.DCount = 0; }
+            _quietUntilStep = _step + 5;
+            PlayerInfo info; _session.Players.TryGetValue(toPlayer, out info);
+            string msg = "Time synced forward " + by.ToString("F1") + " s to " + (info != null ? info.Name : "player " + toPlayer);
+            Debug.Log("[Conjunction] " + msg + " (UT " + targetUt.ToString("F2") + ")");
+            ScreenMessages.PostScreenMessage("Conjunction: " + msg, 4f, ScreenMessageStyle.UPPER_CENTER);
+        }
+
+        private void PlacePuppet(Vessel v, Vessel active, double utNow, bool relativePass, bool self)
+        {
+            ReceivedState rs;
+            if (!_session.States.TryGetValue(v.id, out rs)) return;
+            long notBefore;
+            if (_ignoreBefore.TryGetValue(v.id, out notBefore))
+            {
+                if (rs.ArrivalServerUs < notBefore) return;
+                _ignoreBefore.Remove(v.id);
+            }
+            var st = rs.State;
+            if (st.Body < 0 || st.Body >= FlightGlobals.Bodies.Count) return;
+
+            // Relative only when the anchor is something this client has in front of it.
+            Vessel anchorVessel = null; Puppet anchorPuppet = null;
+            if (st.HasAnchor)
+            {
+                if (!self && st.Anchor == active.id && IsSurface(active) == st.Surface && !Following) anchorVessel = active;
+                else if (_puppets.TryGetValue(st.Anchor, out anchorPuppet) && anchorPuppet.Placed && anchorPuppet.Surface == st.Surface && !anchorPuppet.Relative) { }
+                else anchorPuppet = null;
+            }
+            // A relative vector longer than physics range cannot be right (the sender would not have the anchor loaded).
+            if ((anchorVessel != null || anchorPuppet != null) && st.Rx * st.Rx + st.Ry * st.Ry + st.Rz * st.Rz > 3000.0 * 3000.0) { anchorVessel = null; anchorPuppet = null; }
+            bool relative = anchorVessel != null || anchorPuppet != null;
+            if (relative != relativePass) return;
+
+            Puppet p;
+            bool isNew = !_puppets.TryGetValue(v.id, out p);
+            if (isNew) { p = new Puppet { Id = v.id }; _puppets[v.id] = p; }
+            Vector3d before = (Vector3d)v.vesselTransform.position - (Vector3d)active.vesselTransform.position;
+            // Right after loading, KSP has not computed the centre of mass yet.
+            Vector3 localCoM = v.localCoM;
+            if (float.IsNaN(localCoM.x) || float.IsNaN(localCoM.y) || float.IsNaN(localCoM.z) || localCoM.sqrMagnitude > 1e6f) localCoM = Vector3.zero;
+
+            // Should not happen any more (GoOffRails is refused for vessels simulated elsewhere): log it when it does.
+            if (!v.packed) { if ((_repacks++ % 200) == 0) Debug.LogWarning("[Conjunction] Puppet " + v.vesselName + " was unpacked; packing it again (" + _repacks + ")"); v.GoOnRails(); }
+            if (!self && p.Ghosted != v.rootPart) { SetColliders(v, false); p.Ghosted = v.rootPart; }
+            var body = FlightGlobals.Bodies[st.Body];
+            double stateUt = LocalTimeOf(rs, p, _session.OwnerOf(v.id), utNow);
+            double age = utNow - stateUt;
+            if (age < -1) age = -1; else if (age > 2) age = 2; // never extrapolate far on bad data
+            bool surface = st.Surface;
+
+            // attitude
+            Vector3 fwd = (Vector3)FromAxes(surface, body, new Vector3d(st.Fx, st.Fy, st.Fz));
+            Vector3 up = (Vector3)FromAxes(surface, body, new Vector3d(st.Ux, st.Uy, st.Uz));
+            if (fwd.sqrMagnitude < 1e-6f || up.sqrMagnitude < 1e-6f) return;
+            Quaternion rot = Quaternion.LookRotation(fwd, up);
+
+            Vector3d root, vel;
+            if (relative)
+            {
+                Vector3d anchorPos = anchorVessel != null ? (Vector3d)anchorVessel.vesselTransform.position : anchorPuppet.PosNow;
+                Vector3d anchorVel = anchorVessel != null ? (surface ? anchorVessel.srf_velocity : anchorVessel.obt_velocity) : anchorPuppet.Vel;
+                var relVel = new Vector3d(st.RVx, st.RVy, st.RVz);
+                root = anchorPos + FromAxes(surface, body, new Vector3d(st.Rx, st.Ry, st.Rz) + relVel * age);
+                vel = anchorVel + FromAxes(surface, body, relVel);
+            }
+            else if (surface)
+            {
+                vel = FromBody(body, new Vector3d(st.Vx, st.Vy, st.Vz));
+                root = body.GetWorldSurfacePosition(st.Px, st.Py, st.Pz) + vel * age;
+            }
+            else
+            {
+                // Absolute and orbital: hand KSP the orbit, stamped with THEIR universe time, and let it show where that
+                // orbit is at MY universe time. Do not shift the epoch by the gap between our clocks: a vessel 200 m from
+                // me in the save is 200 m from me at any one universe time, but (gap x 2.2 km/s) away "right now".
+                // (Test 2: a 4.98 s gap put the other ship 11.3 km away.)
+                v.orbitDriver.orbit.UpdateFromFixedVectors(new Vector3d(st.Px, st.Py, st.Pz), new Vector3d(st.Vx, st.Vy, st.Vz), body, st.UT);
+                Vector3d com = v.orbitDriver.orbit.getPositionAtUT(utNow);
+                vel = v.orbitDriver.orbit.getOrbitalVelocityAtUT(utNow).xzy;
+                root = com - (Vector3d)(rot * localCoM);
+            }
+
+            // Keep KSP's own bookkeeping in step with where we put the vessel.
+            v.Landed = (st.Flags & VesselState.FlagLanded) != 0;
+            v.Splashed = (st.Flags & VesselState.FlagSplashed) != 0;
+            if (surface)
+            {
+                if (v.orbitDriver.updateMode != OrbitDriver.UpdateMode.IDLE) v.orbitDriver.SetOrbitMode(OrbitDriver.UpdateMode.IDLE);
+                v.latitude = body.GetLatitude(root); v.longitude = body.GetLongitude(root); v.altitude = body.GetAltitude(root);
+            }
+            else
+            {
+                if (v.orbitDriver.updateMode != OrbitDriver.UpdateMode.UPDATE) v.orbitDriver.SetOrbitMode(OrbitDriver.UpdateMode.UPDATE);
+                if (relative)
+                {
+                    Vector3d com = root + (Vector3d)(rot * localCoM);
+                    v.orbitDriver.orbit.UpdateFromStateVectors((com - body.position).xzy, vel.xzy, body, utNow);
+                }
+            }
+            v.srfRelRotation = Quaternion.Inverse(body.bodyTransform.rotation) * rot;
+
+            // My own vessel is about to be moved by this physics step; the puppet is kinematic and is not.
+            // Lead it by one step so both are drawn at the same instant.
+            Vector3d myVel = self ? vel : (surface ? active.srf_velocity : active.obt_velocity);
+            Vector3d lead = self ? Vector3d.zero : (active.rb_velocityD + (vel - myVel)) * TimeWarp.fixedDeltaTime;
+            v.SetRotation(rot);
+            v.SetPosition(root + lead);
+
+            // Diagnostics: the first placement of a puppet, and any single-step move of more than 100 m.
+            Vector3d after = root - (Vector3d)active.vesselTransform.position;
+            bool jump = p.Placed && !self && Math.Abs(after.magnitude - p.Distance) > 50; // distance to me changed by > 50 m in one step
+            if (isNew || (jump && Time.realtimeSinceStartup > p.NextDiag))
+            {
+                p.NextDiag = Time.realtimeSinceStartup + 1f;
+                PlayerClock dc; _clocks.TryGetValue(_session.OwnerOf(v.id), out dc);
+                Debug.Log("[Conjunction] " + (isNew ? "Now following " : "JUMP ") + v.vesselName + " " + v.id.ToString("N").Substring(0, 8) + " player " + _session.ControllerOf(v.id)
+                    + " mode=" + (relative ? "relative" : "absolute") + (surface ? "/surface" : "/orbit") + " dist before=" + before.magnitude.ToString("F1") + " after=" + after.magnitude.ToString("F1")
+                    + " lead=" + lead.magnitude.ToString("F2") + " age=" + (age * 1000).ToString("F0") + "ms offset=" + (dc != null ? dc.Offset.ToString("F3") : "?") + " est=" + (dc != null ? dc.Est.ToString("F3") : "?")
+                    + " states=" + rs.Count + " localCoM=" + v.localCoM.magnitude.ToString("F1") + " parts=" + v.parts.Count + " packed=" + v.packed + " sit=" + v.situation + " myUT=" + utNow.ToString("F2") + " theirUT=" + st.UT.ToString("F2"));
+            }
+
+            p.PosNow = root; p.Vel = vel; p.Surface = surface; p.Relative = relative; p.Placed = true; p.Age = age;
+            if (!self) Measure(p, root - (Vector3d)active.vesselTransform.position, rs);
+        }
+
+        /// <summary>Live orbit for a remote vessel that is out of physics range: keeps the map view current.</summary>
+        private void UpdateUnloadedOrbit(Vessel v, double utNow)
+        {
+            ReceivedState rs;
+            if (!_session.States.TryGetValue(v.id, out rs) || rs.State.Surface || v.orbitDriver == null) return;
+            var st = rs.State;
+            if (st.Body < 0 || st.Body >= FlightGlobals.Bodies.Count) return;
+            int player = _session.OwnerOf(v.id);
+            PlayerClock c;
+            if (!_clocks.TryGetValue(player, out c)) { c = new PlayerClock(); _clocks[player] = c; }
+            double latency = (_session.Clock.ServerNowUs() - st.ServerUs) / 1000000.0;
+            if (latency > 5) return; // stale
+            FeedClock(c, st.UT, st.ServerUs, utNow);
+            v.orbitDriver.orbit.UpdateFromFixedVectors(new Vector3d(st.Px, st.Py, st.Pz), new Vector3d(st.Vx, st.Vy, st.Vz), FlightGlobals.Bodies[st.Body], st.UT);
+        }
+
+        // ---------------------------------------------------------------- vessel ranges
+
+        // Never unpack (stays kinematic), and never let KSP delete it for being "on rails in atmosphere":
+        // that rule compares against the pack distance, so the pack distance is made effectively infinite.
+        // A vessel I simulate for someone else stays physical out to SimPack (stock packs at 350 m in orbit): a chain of
+        // guests can reach further from my own ship than that. Load distance stays stock (2.25 km).
+        private void SetSimRanges(Vessel v)
+        {
+            if (v.vesselRanges != null && v.vesselRanges.orbit.pack == SimPack) return;
+            var r = new VesselRanges(PhysicsGlobals.Instance.VesselRangesDefault);
+            foreach (var s in new[] { r.prelaunch, r.landed, r.splashed, r.flying, r.subOrbital, r.orbit, r.escaping })
+            { s.pack = Math.Max(s.pack, Math.Min(SimPack, s.load - 100f)); s.unpack = Math.Max(s.unpack, s.pack - 50f); }
+            r.orbit.pack = SimPack; r.orbit.unpack = SimPack - 50f;
+            v.vesselRanges = r;
+            _rangesChanged.Add(v.id);
+        }
+
+        private void SetPuppetRanges(Vessel v)
+        {
+            // Check the vessel itself, not a list of ids: a reload or replacement makes a NEW Vessel object with default
+            // ranges under the same id. (Found by the first automated run: KSP unpacked the puppet and we re-packed it
+            // every single frame, 1200 times a minute.)
+            if (v.vesselRanges != null && v.vesselRanges.orbit.unpack == 0f && v.vesselRanges.orbit.pack > 1e14f) return;
+            var r = new VesselRanges(PhysicsGlobals.Instance.VesselRangesDefault);
+            foreach (var s in new[] { r.prelaunch, r.landed, r.splashed, r.flying, r.subOrbital, r.orbit, r.escaping }) { s.unpack = 0f; s.pack = 1e15f; }
+            v.vesselRanges = r;
+            _rangesChanged.Add(v.id);
+        }
+
+        // Until M4 a puppet is kinematic: touching it would be a collision with an immovable object that the other
+        // player never feels. So puppets do not collide at all (design principle "ghosts never collide"). This also
+        // stops a newly launched craft from exploding inside another player's craft sitting on the same pad.
+        // Remember exactly which colliders WE switched off. Many parts keep some colliders disabled on purpose; turning
+        // every collider on when a puppet becomes a real vessel made it collide with itself and shed parts
+        // (first automated M4 run: 121 -> 111 parts and three pieces of debris at the moment of takeover).
+        private struct JumpRel { public Vessel V; public Vector3d P, Vel; }
+        private readonly List<JumpRel> _jumpRel = new List<JumpRel>();
+        private long _followSinceUs;
+        private readonly Dictionary<Guid, long> _ignoreBefore = new Dictionary<Guid, long>();
+        private readonly Dictionary<Guid, float> _born = new Dictionary<Guid, float>();
+        private int _repacks;
+        private bool HoldBorn(Guid id)
+        {
+            float now = Time.realtimeSinceStartup, first;
+            if (!_born.TryGetValue(id, out first)) { if (_born.Count > 64) _born.Clear(); _born[id] = first = now; }
+            return now - first < 2f;
+        }
+        private readonly Dictionary<Guid, List<Collider>> _disabledColliders = new Dictionary<Guid, List<Collider>>();
+
+        private readonly Dictionary<Guid, Part> _ghostRoot = new Dictionary<Guid, Part>();
+        // Colliders off once per loaded copy of a ghost (a reload makes new parts). RestoreRanges turns them back on.
+        private void GhostColliders(Vessel v)
+        {
+            Part root;
+            if (_ghostRoot.TryGetValue(v.id, out root) && root == v.rootPart) return;
+            SetColliders(v, false); _ghostRoot[v.id] = v.rootPart;
+            Debug.Log("[Conjunction] " + v.vesselName + " is a ghost here (" + Ghosts.Describe(Ghosts.GapOf(v.id)) + ")");
+        }
+
+        private void SetColliders(Vessel v, bool on)
+        {
+            if (v == null) return;
+            List<Collider> list;
+            if (on)
+            {
+                if (!_disabledColliders.TryGetValue(v.id, out list)) return;
+                for (int i = 0; i < list.Count; i++) if (list[i] != null) list[i].enabled = true;
+                _disabledColliders.Remove(v.id);
+                GameEvents.OnCollisionIgnoreUpdate.Fire(); // stock rebuilds its same-vessel ignore list on the next step
+                return;
+            }
+            if (v.parts == null) return;
+            if (!_disabledColliders.TryGetValue(v.id, out list)) { list = new List<Collider>(); _disabledColliders[v.id] = list; }
+            for (int i = 0; i < v.parts.Count; i++)
+            {
+                var part = v.parts[i];
+                if (part == null) continue;
+                foreach (var c in part.GetComponentsInChildren<Collider>(true))
+                    if (c.enabled) { c.enabled = false; list.Add(c); }
+            }
+        }
+
+        private void RestoreRanges(Vessel v)
+        {
+            if (v.loaded) { SetColliders(v, true); OrbitPhysicsManager.HoldVesselUnpack(3); } // ignore list is rebuilt before it turns physical
+            v.vesselRanges = new VesselRanges(PhysicsGlobals.Instance.VesselRangesDefault);
+            _rangesChanged.Remove(v.id);
+            _puppets.Remove(v.id);
+            _ghostRoot.Remove(v.id);
+            Debug.Log("[Conjunction] " + v.vesselName + " is no longer flown by another player");
+        }
+
+        private void RestoreAllRanges()
+        {
+            if (FlightGlobals.fetch != null)
+                foreach (var id in _rangesChanged) { var v = FlightGlobals.FindVessel(id); if (v != null) { v.vesselRanges = new VesselRanges(PhysicsGlobals.Instance.VesselRangesDefault); if (v.loaded) SetColliders(v, true); } }
+            _rangesChanged.Clear();
+        }
+
+        // ---------------------------------------------------------------- measurement
+
+        // Jitter = how far the puppet deviates, step to step, from smooth motion relative to my vessel:
+        // |d[n] - 2 d[n-1] + d[n-2]|. Constant velocity gives 0; a real acceleration a gives a*dt^2 (tiny).
+        private void Measure(Puppet p, Vector3d d, ReceivedState rs)
+        {
+            p.Distance = d.magnitude;
+            if (p.DCount >= 2)
+            {
+                double j = (d - p.D1 * 2.0 + p.D2).magnitude;
+                p.JitterSumSq += j * j; p.JitterN++; if (j > p.JitterMax) p.JitterMax = j;
+            }
+            p.D2 = p.D1; p.D1 = d; if (p.DCount < 2) p.DCount++;
+        }
+
+        private void Report(Vessel active)
+        {
+            _overlay.Clear();
+            if (Guest) _overlay.Add("Close approach: player " + _session.DelegateOf(active.id) + " is simulating both ships (your controls are sent to them)");
+            else if (Following) _overlay.Add("Following: player " + _session.ControllerOf(active.id) + " flies this vessel");
+            foreach (var a in _authority.Values) if (a.Vessel != null) _overlay.Add("Simulating " + a.Vessel.vesselName + " for player " + _session.ControllerOf(a.Vessel.id));
+            foreach (var p in _puppets.Values)
+            {
+                if (p.Id == active.id) continue;
+                ReceivedState rs; _session.States.TryGetValue(p.Id, out rs);
+                int count = rs != null ? rs.Count : 0;
+                p.Rate = (count - p.RatePrev) / Mathf.Max(0.1f, Time.realtimeSinceStartup - p.RateAt);
+                p.RatePrev = count; p.RateAt = Time.realtimeSinceStartup;
+                p.LastJitterRms = p.JitterN > 0 ? Math.Sqrt(p.JitterSumSq / p.JitterN) : 0; p.LastJitterMax = p.JitterMax;
+                p.JitterSumSq = 0; p.JitterMax = 0; p.JitterN = 0;
+
+                var v = FlightGlobals.FindVessel(p.Id);
+                PlayerClock c; _clocks.TryGetValue(_session.OwnerOf(p.Id), out c);
+                string line = (v != null ? v.vesselName : "?") + ": " + p.Distance.ToString("F2") + " m, " + (p.Relative ? "relative" : "absolute") + (p.Surface ? "/surface" : "/orbit")
+                              + ", jitter rms " + (p.LastJitterRms * 100).ToString("F2") + " cm max " + (p.LastJitterMax * 100).ToString("F2") + " cm, age " + (p.Age * 1000).ToString("F0") + " ms, "
+                              + p.Rate.ToString("F0") + "/s, time gap " + (c != null ? c.Offset.ToString("F3") : "?") + " s"
+                              + (c != null ? " (slow " + c.Slow.ToString("F3") + ")" : "") + (_scaledTime ? ", time x" + Time.timeScale.ToString("F3") : "");
+                _overlay.Add(line);
+                Debug.Log("[Conjunction] M3 " + p.Id.ToString("N").Substring(0, 8) + " " + line);
+            }
+        }
+    }
+}

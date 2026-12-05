@@ -1,0 +1,16 @@
+# build outputs
+bin/
+obj/
+server-dist/
+*.user
+.vs/
+# never commit KSP or Squad files, or built DLLs/EXEs
+*.dll
+*.exe
+*.pdb
+GameData/Squad*/
+# server runtime data
+universe/
+*.log
+# tests and dev tooling stay private
+src/Conjunction.Tests/

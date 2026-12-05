@@ -1,0 +1,678 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Sockets;
+using LiteNetLib;
+using LiteNetLib.Utils;
+
+namespace Conjunction.Shared
+{
+    public enum SessionState { Idle, Connecting, Connected, Refused, Disconnected }
+
+    /// <summary>
+    /// Client side of a Conjunction connection. Owns no game state and no Unity types, so the same code
+    /// runs inside KSP and inside the automated test bots.
+    /// Threading: call Connect/Update/Disconnect from ONE thread (the Unity main thread in KSP). Packets
+    /// are time-stamped on LiteNetLib's network thread and handed over through a queue; only clock-sync
+    /// replies are consumed on the network thread, and they touch nothing but ClockSync (which locks).
+    /// </summary>
+    public sealed class ClientSession : INetEventListener
+    {
+        private struct Inbound { public long ArrivalUs; public byte[] Data; }
+
+        private const int BurstSamples = 10;
+        private const long BurstIntervalUs = 100000;   // 100 ms
+        private const long SteadyIntervalUs = 1000000; // 1 s
+        private const int MaxFeedLines = 50;
+
+        private readonly ConcurrentQueue<Inbound> _inbox = new ConcurrentQueue<Inbound>();
+        private readonly NetDataWriter _writer = new NetDataWriter();
+        private NetManager _net;
+        private NetPeer _server;
+        private long _nextTimeReqUs;
+        private int _burstLeft;
+        private string _scene = "", _sentScene;
+
+        public readonly ClockSync Clock = new ClockSync();
+        public readonly Dictionary<int, PlayerInfo> Players = new Dictionary<int, PlayerInfo>();
+        public readonly List<string> Feed = new List<string>();
+
+        // ---- universe (M2) ----
+        /// <summary>Vessels received in the snapshot; valid once SnapshotReady is true.</summary>
+        public readonly Dictionary<Guid, VesselBlob> SnapshotVessels = new Dictionary<Guid, VesselBlob>();
+        /// <summary>Live vessel changes from other players, in server order. The game layer drains this.</summary>
+        public readonly Queue<VesselEvent> VesselEvents = new Queue<VesselEvent>();
+        /// <summary>Vessel id -> id of the player flying it.</summary>
+        public readonly Dictionary<Guid, int> Controllers = new Dictionary<Guid, int>();
+        /// <summary>Vessel id -> id of the player whose machine simulates it, when that is not its pilot (M4).</summary>
+        public readonly Dictionary<Guid, int> Delegates = new Dictionary<Guid, int>();
+        /// <summary>Newest controls received for vessels this client simulates on behalf of their pilots.</summary>
+        public readonly Dictionary<Guid, ReceivedInput> Inputs = new Dictionary<Guid, ReceivedInput>();
+        /// <summary>Commands from pilots whose vessels I simulate, oldest first. The game side takes them out.</summary>
+        public readonly Queue<PilotCommand> Commands = new Queue<PilotCommand>();
+        /// <summary>Newest live state per vessel (M3). Replaced in place as states arrive.</summary>
+        public readonly Dictionary<Guid, ReceivedState> States = new Dictionary<Guid, ReceivedState>();
+        // ---- M7
+        public readonly Dictionary<string, NationInfo> Nations = new Dictionary<string, NationInfo>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Player name -> nation, for every player the server knows (online or not).</summary>
+        public readonly Dictionary<string, string> PlayerNations = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<Guid, VesselMetaInfo> VesselMeta = new Dictionary<Guid, VesselMetaInfo>();
+        /// <summary>M7 step 2: the space-race board (first nation per milestone), oldest first.</summary>
+        public readonly List<RaceFirst> Board = new List<RaceFirst>();
+        /// <summary>Counts Progress messages, so the game layer knows when to apply them.</summary>
+        public int ProgressVersion { get; private set; }
+
+        /// <summary>M8: my own scenarios as the server keeps them (name -> deflated SCENARIO node), from the last entry.</summary>
+        public readonly Dictionary<string, byte[]> MyScenarios = new Dictionary<string, byte[]>();
+        public void SendScenario(string name, byte[] data)
+        {
+            if (!CanSend || !InUniverse || data == null || data.Length > Protocol.MaxScenarioBytes) return;
+            _writer.Reset(); _writer.Put((byte)MsgType.PlayerScenario); _writer.Put(name); _writer.Put(data.Length); _writer.Put(data);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+        }
+
+        /// <summary>M8 (R7): the newest robotic-part poses per vessel, from its simulator.</summary>
+        public readonly Dictionary<Guid, PoseSet> Poses = new Dictionary<Guid, PoseSet>();
+        public void SendPoses(PoseSet p)
+        {
+            if (!CanSend || !InUniverse) return;
+            _writer.Reset(); p.Write(_writer); _server.Send(_writer, DeliveryMethod.Sequenced);
+        }
+
+        /// <summary>M8 (R3): every astronaut the server knows, by name, with its owner.</summary>
+        public readonly Dictionary<string, KerbalInfo> Kerbals = new Dictionary<string, KerbalInfo>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Names that arrived since the game layer last looked (it clears this).</summary>
+        public readonly HashSet<string> KerbalsChanged = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public bool KerbalsReceived { get; private set; }
+        public string KerbalOwner(string name) { KerbalInfo k; return name != null && Kerbals.TryGetValue(name, out k) ? k.Owner : ""; }
+        public void SendKerbals(IList<KerbalInfo> list)
+        {
+            if (!CanSend || list.Count == 0) return;
+            _writer.Reset(); _writer.Put((byte)MsgType.KerbalReport); _writer.Put(list.Count);
+            foreach (var k in list) k.Put(_writer);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+        }
+
+        /// <summary>M7 step 3: my nation's progression (funds, science, techs ...) as the server holds it.</summary>
+        public readonly NationProgress MyProgress = new NationProgress();
+        // Starts at tenths of a second since 2026: a restarted game keeps counting up past what the server last processed
+        // from this player (the server drops seq <= that, so a message is never counted twice).
+        private int _progressSeq = (int)((DateTime.UtcNow - new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds * 10);
+        public int SendCurrency(byte kind, double delta, int reason)
+        {
+            if (!CanSend || !InUniverse) return 0;
+            int seq = ++_progressSeq;
+            _writer.Reset(); _writer.Put((byte)MsgType.Currency); _writer.Put(seq); _writer.Put(kind); _writer.Put(delta); _writer.Put(reason);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+            return seq;
+        }
+        public int SendTech(string tech, int cost)
+        {
+            if (!CanSend || !InUniverse) return 0;
+            int seq = ++_progressSeq;
+            _writer.Reset(); _writer.Put((byte)MsgType.Tech); _writer.Put(seq); _writer.Put(tech ?? ""); _writer.Put(cost);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+            return seq;
+        }
+
+        public void SendAchieved(string path, double ut, byte kind = 0)
+        {
+            if (!CanSend || !InUniverse) return;
+            _writer.Reset(); _writer.Put((byte)MsgType.Achieved); _writer.Put(path ?? ""); _writer.Put(ut); _writer.Put(kind);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+        }
+        public string MyName => _hello != null ? _hello.PlayerName : "";
+        public string NationOfPlayer(string name) { string n; return name != null && PlayerNations.TryGetValue(name, out n) ? n : ""; }
+        public string MyNation => NationOfPlayer(MyName);
+        public NationInfo NationOfVessel(Guid id) { VesselMetaInfo m; NationInfo n; return VesselMeta.TryGetValue(id, out m) && m.Nation != null && Nations.TryGetValue(m.Nation, out n) ? n : null; }
+
+        public void SendNationJoin(string nation, string color, string flag)
+        {
+            if (!CanSend) return;
+            _writer.Reset(); _writer.Put((byte)MsgType.NationJoin); _writer.Put(nation ?? ""); _writer.Put(color ?? ""); _writer.Put(flag ?? "");
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+        }
+        /// <summary>M7 step 4: replace a vessel's rules (the server takes it from the owner only).</summary>
+        public void SendVesselRules(Guid id, IList<AccessRule> rules)
+        {
+            if (!CanSend) return;
+            _writer.Reset(); _writer.Put((byte)MsgType.VesselRules); Wire.PutGuid(_writer, id); Perm.PutRules(_writer, rules);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+        }
+        /// <summary>A player's access to a vessel. Unknown to the server yet (just launched here): Manage.</summary>
+        public Access AccessOf(string player, Guid id)
+        {
+            VesselMetaInfo m;
+            if (!VesselMeta.TryGetValue(id, out m)) return Access.Manage;
+            return Perm.LevelOf(player, NationOfPlayer(player), m.Owner, m.Rules, m.Found);
+        }
+        public Access MyAccess(Guid id) { return AccessOf(MyName, id); }
+        public string OwnerNameOf(Guid id) { VesselMetaInfo m; return VesselMeta.TryGetValue(id, out m) ? m.Owner : ""; }
+        public bool SnapshotPending { get; private set; }
+        public bool SnapshotReady { get; private set; }
+        public double SnapshotUniverseTime { get; private set; }
+        public bool InUniverse { get; private set; }
+        public Action<string> Log = delegate { };
+
+        public SessionState State { get; private set; }
+        public RefuseReason RefuseReason { get; private set; }
+        public string StatusText { get; private set; } = "Not connected";
+        public int MyId { get; private set; }
+        public string ServerName { get; private set; } = "";
+        /// <summary>LiteNetLib's own smoothed ping to the server, ms.</summary>
+        public int PingMs { get { var p = _server; return p != null ? p.Ping : 0; } }
+
+        private string _host; private int _port; private HelloInfo _hello;
+        /// <summary>Connections made by Reconnect (M6), for the status line.</summary>
+        public int Reconnects { get; private set; }
+        /// <summary>Dev tests (M6): drop this many incoming vessel removals, as if they were lost.</summary>
+        public int TestIgnoreRemoves;
+
+        /// <summary>Connect again with the last address and identity (after a lost connection; M6).</summary>
+        public bool Reconnect()
+        {
+            if (_hello == null) return false;
+            Reconnects++;
+            Connect(_host, _port, _hello);
+            return true;
+        }
+
+        /// <summary>Dev tests (M6): lose the link without telling the server, like a cable pulled. The server times out.</summary>
+        /// <summary>M8 fuzz test: send raw bytes as if they were a message.</summary>
+        public void SendRawForTest(byte[] data, bool reliable)
+        {
+            if (_server != null) _server.Send(data, reliable ? DeliveryMethod.ReliableOrdered : DeliveryMethod.Unreliable);
+        }
+        public void DropForTest()
+        {
+            var net = _net; _net = null; _server = null;
+            if (net != null) net.Stop(false);
+            State = SessionState.Disconnected; StatusText = "Connection lost (test)";
+            Players.Clear(); ResetUniverse();
+            Log(StatusText);
+        }
+
+        // M8 test aid: impair what this client receives (LiteNetLib simulation; only active in the plugin build, CONJ_NETSIM).
+        private int _simLoss, _simMinMs, _simMaxMs;
+        public string NetSim => _simLoss == 0 && _simMaxMs == 0 ? "off" : _simLoss + "% loss, " + _simMinMs + "-" + _simMaxMs + " ms";
+        public void SetNetSim(int lossPct, int minMs, int maxMs)
+        {
+            _simLoss = Math.Max(0, Math.Min(100, lossPct)); _simMinMs = Math.Max(0, minMs); _simMaxMs = Math.Max(_simMinMs, maxMs);
+            ApplyNetSim();
+            Log?.Invoke("Network simulation: " + NetSim);
+        }
+        private void ApplyNetSim()
+        {
+            if (_net == null) return;
+            _net.SimulatePacketLoss = _simLoss > 0; _net.SimulationPacketLossChance = _simLoss;
+            _net.SimulateLatency = _simMaxMs > 0; _net.SimulationMinLatency = _simMinMs; _net.SimulationMaxLatency = _simMaxMs;
+        }
+
+        public void Connect(string host, int port, HelloInfo hello)
+        {
+            _host = host; _port = port; _hello = hello;
+            Disconnect();
+            RefuseReason = RefuseReason.None;
+            Players.Clear();
+            Clock.Reset();
+            ResetUniverse();
+            _sentScene = null;
+            _net = new NetManager(this) { UnsyncedReceiveEvent = true, AutoRecycle = true, DisconnectTimeout = 10000 };
+            ApplyNetSim();
+            if (!_net.Start())
+            {
+                _net = null; State = SessionState.Disconnected; StatusText = "Could not open a UDP socket";
+                return;
+            }
+            var w = new NetDataWriter();
+            hello.Write(w);
+            try
+            {
+                _server = _net.Connect(host, port, w);
+            }
+            catch (Exception e)
+            {
+                _net.Stop(); _net = null;
+                State = SessionState.Disconnected; StatusText = "Bad address '" + host + "': " + e.Message;
+                return;
+            }
+            State = SessionState.Connecting;
+            StatusText = "Connecting to " + host + ":" + port + " ...";
+            Log(StatusText);
+        }
+
+        public void Disconnect()
+        {
+            if (_net != null)
+            {
+                _net.Stop(true);
+                _net = null; _server = null;
+                if (State == SessionState.Connected || State == SessionState.Connecting)
+                {
+                    State = SessionState.Idle; StatusText = "Disconnected";
+                }
+            }
+            ResetUniverse();
+            Inbound dropped;
+            while (_inbox.TryDequeue(out dropped)) { }
+        }
+
+        private void ResetUniverse()
+        {
+            VesselMeta.Clear();
+            SnapshotVessels.Clear(); VesselEvents.Clear(); Controllers.Clear(); States.Clear(); Delegates.Clear(); Inputs.Clear(); Commands.Clear(); Custodians.Clear();
+            SnapshotPending = false; SnapshotReady = false; InUniverse = false;
+        }
+
+        private bool CanSend => State == SessionState.Connected && _server != null;
+
+        /// <summary>Ask the server for the universe. Poll SnapshotReady, then call MarkEntered().</summary>
+        public void RequestEnter()
+        {
+            if (!CanSend || SnapshotPending) return;
+            ResetUniverse();
+            SnapshotPending = true;
+            _writer.Reset(); _writer.Put((byte)MsgType.EnterReq);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+        }
+
+        /// <summary>The game layer has built the game from the snapshot; live events now apply.</summary>
+        public void MarkEntered() { InUniverse = true; SnapshotReady = false; SnapshotVessels.Clear(); }
+
+        public void LeaveUniverse()
+        {
+            bool tell = CanSend && (InUniverse || SnapshotPending || SnapshotReady);
+            ResetUniverse();
+            if (!tell) return;
+            _writer.Reset(); _writer.Put((byte)MsgType.LeaveUniverse);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+        }
+
+        public void SendVessel(VesselBlob v)
+        {
+            if (!CanSend || !InUniverse || v.Data == null || v.Data.Length > Wire.MaxVesselBytes) return;
+            _writer.Reset(); _writer.Put((byte)MsgType.VesselUpdate); Wire.PutVessel(_writer, v);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+        }
+
+        /// <summary>M6: the vessels I hold and their changedUT; the server sends what differs from its own.</summary>
+        public void SendDigest(List<KeyValuePair<Guid, double>> held)
+        {
+            if (!CanSend || !InUniverse) return;
+            _writer.Reset(); _writer.Put((byte)MsgType.Digest); _writer.Put(held.Count);
+            for (int i = 0; i < held.Count; i++) { Wire.PutGuid(_writer, held[i].Key); _writer.Put(held[i].Value); }
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+        }
+
+        public void SendVesselRemove(Guid id)
+        {
+            if (!CanSend || !InUniverse) return;
+            _writer.Reset(); _writer.Put((byte)MsgType.VesselRemove); Wire.PutGuid(_writer, id);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+        }
+
+        /// <summary>Tell the server which vessel this player is flying (Guid.Empty = none).</summary>
+        public void SendControl(Guid id)
+        {
+            if (!CanSend || !InUniverse) return;
+            _writer.Reset(); _writer.Put((byte)MsgType.Control); Wire.PutGuid(_writer, id);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+        }
+
+        public void SendTimeReport(double universeTime)
+        {
+            if (!CanSend || !InUniverse) return;
+            _writer.Reset(); _writer.Put((byte)MsgType.TimeReport); _writer.Put(universeTime);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+        }
+
+        public void SendState(ref VesselState state)
+        {
+            if (!CanSend || !InUniverse) return;
+            _writer.Reset(); state.Write(_writer);
+            _server.Send(_writer, DeliveryMethod.Sequenced);
+            _net.TriggerUpdate();
+        }
+
+        /// <summary>Ask the server to let another player's machine simulate the vessel I am flying (0 = take it back).</summary>
+        public void SendDelegate(Guid vessel, int toPlayer)
+        {
+            if (!CanSend || !InUniverse) return;
+            _writer.Reset(); _writer.Put((byte)MsgType.Delegate); Wire.PutGuid(_writer, vessel); _writer.Put(toPlayer);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+        }
+
+        public void SendCommand(ref PilotCommand cmd)
+        {
+            if (!CanSend || !InUniverse) return;
+            _writer.Reset(); cmd.Write(_writer);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+            _net.TriggerUpdate();
+        }
+
+        public void SendInput(ref PilotInput input)
+        {
+            if (!CanSend || !InUniverse) return;
+            _writer.Reset(); input.Write(_writer);
+            _server.Send(_writer, DeliveryMethod.Sequenced);
+            _net.TriggerUpdate();
+        }
+
+        /// <summary>Id of the player simulating this vessel on its pilot's behalf, or 0 when the pilot simulates it.</summary>
+        public int DelegateOf(Guid vesselId) { int who; return Delegates.TryGetValue(vesselId, out who) ? who : 0; }
+
+        /// <summary>Vessel nobody flies -> the player whose machine simulates and reports it (0 = free).</summary>
+        public readonly Dictionary<Guid, int> Custodians = new Dictionary<Guid, int>();
+        public int CustodianOf(Guid vesselId) { int who; return Custodians.TryGetValue(vesselId, out who) ? who : 0; }
+        /// <summary>The player a vessel's live state comes from when it is not me: its pilot, else its custodian. 0 = nobody.</summary>
+        public int OwnerOf(Guid vesselId) { int who = ControllerOf(vesselId); return who != 0 ? who : CustodianOf(vesselId); }
+
+        /// <summary>Id of the player flying this vessel, or 0.</summary>
+        public int ControllerOf(Guid vesselId) { int who; return Controllers.TryGetValue(vesselId, out who) ? who : 0; }
+
+        /// <summary>True when another online player is flying this vessel.</summary>
+        public bool ControlledByOther(Guid vesselId)
+        {
+            int who;
+            return Controllers.TryGetValue(vesselId, out who) && who != MyId;
+        }
+
+        /// <summary>Reported to the server and shown to other players.</summary>
+        public void SetScene(string scene) { _scene = scene ?? ""; }
+
+        private float _perf = -1; private long _nextPerfUs;
+        /// <summary>This machine's physics speed score (see BubbleSync.MeasurePerf); sent to the server every 2 s.</summary>
+        public void SetPerf(float score) { _perf = score; }
+
+        /// <summary>Server-given simulator preference: lower is better; players the server has not ranked come last.</summary>
+        public int SimRankOf(int id) { PlayerInfo p; return Players.TryGetValue(id, out p) ? p.SimRank : int.MaxValue; }
+
+        /// <summary>True when player a should simulate a close approach with player b (a is the faster PC; ties by lower id).</summary>
+        public bool SimulatesBefore(int a, int b)
+        {
+            int ra = SimRankOf(a), rb = SimRankOf(b);
+            return ra != rb ? ra < rb : a < b;
+        }
+
+        /// <summary>Call once per frame.</summary>
+        public void Update()
+        {
+            if (_net == null) return;
+            _net.PollEvents();
+            if (_net == null) return; // a callback may have torn the session down
+
+            Inbound msg;
+            while (_inbox.TryDequeue(out msg))
+            {
+                try { Handle(msg); }
+                catch (Exception e) { Log("Bad message from server: " + e.Message); }
+            }
+
+            if (State != SessionState.Connected) return;
+
+            long now = MonoClock.NowUs;
+            if (now >= _nextTimeReqUs)
+            {
+                _writer.Reset(); _writer.Put((byte)MsgType.TimeReq); _writer.Put(MonoClock.NowUs);
+                _server.Send(_writer, DeliveryMethod.Unreliable);
+                _net.TriggerUpdate(); // flush now so the send does not wait for the next logic tick
+                if (_burstLeft > 0) { _burstLeft--; _nextTimeReqUs = now + BurstIntervalUs; }
+                else _nextTimeReqUs = now + SteadyIntervalUs;
+            }
+
+            if (_perf >= 0 && now >= _nextPerfUs)
+            {
+                _nextPerfUs = now + 2000000;
+                _writer.Reset(); _writer.Put((byte)MsgType.Perf); _writer.Put(_perf);
+                _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+            }
+            if (_scene != _sentScene)
+            {
+                _writer.Reset(); _writer.Put((byte)MsgType.Status); _writer.Put(_scene);
+                _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+                _sentScene = _scene;
+            }
+        }
+
+        private void Handle(Inbound msg)
+        {
+            var r = new NetDataReader(msg.Data);
+            var type = (MsgType)r.GetByte();
+            switch (type)
+            {
+                case MsgType.Welcome:
+                {
+                    MyId = r.GetInt();
+                    ServerName = r.GetString(64);
+                    int n = r.GetInt();
+                    Players.Clear();
+                    for (int i = 0; i < n; i++)
+                    {
+                        var p = new PlayerInfo { Id = r.GetInt(), Name = r.GetString(64), Scene = r.GetString(32), PingMs = r.GetInt() };
+                        Players[p.Id] = p;
+                    }
+                    State = SessionState.Connected;
+                    StatusText = "Connected to " + ServerName;
+                    _burstLeft = BurstSamples; _nextTimeReqUs = 0;
+                    Log(StatusText + " as player " + MyId);
+                    break;
+                }
+                case MsgType.PlayerJoined:
+                {
+                    var p = new PlayerInfo { Id = r.GetInt(), Name = r.GetString(64) };
+                    Players[p.Id] = p;
+                    break;
+                }
+                case MsgType.PlayerLeft:
+                    Players.Remove(r.GetInt());
+                    break;
+                case MsgType.Roster:
+                {
+                    int n = r.GetInt();
+                    for (int i = 0; i < n; i++)
+                    {
+                        int id = r.GetInt(); string scene = r.GetString(32); int ping = r.GetInt(); int rank = r.GetInt(); float perf = r.GetFloat(); double ut = r.GetDouble(); long age = r.GetLong();
+                        PlayerInfo p;
+                        if (Players.TryGetValue(id, out p)) { p.Scene = scene; p.PingMs = ping; p.SimRank = rank; p.Perf = perf; p.UT = ut; p.UTAgeUs = age; p.UTReceivedUs = Clock.ServerNowUs(); }
+                    }
+                    break;
+                }
+                case MsgType.SnapshotBegin:
+                    SnapshotVessels.Clear(); VesselEvents.Clear(); MyScenarios.Clear();
+                    SnapshotUniverseTime = r.GetDouble();
+                    r.GetInt();
+                    break;
+                case MsgType.SnapshotEnd:
+                    if (SnapshotPending) { SnapshotPending = false; SnapshotReady = true; }
+                    break;
+                case MsgType.VesselUpdate:
+                {
+                    var v = Wire.GetVessel(r);
+                    if (SnapshotPending) SnapshotVessels[v.Id] = v;
+                    else if (SnapshotReady) SnapshotVessels[v.Id] = v;          // arrived between snapshot and game start
+                    else if (InUniverse) VesselEvents.Enqueue(new VesselEvent { Vessel = v });
+                    break;
+                }
+                case MsgType.VesselRemove:
+                {
+                    var id = Wire.GetGuid(r);
+                    if (TestIgnoreRemoves > 0 && InUniverse) { TestIgnoreRemoves--; Log("TEST: ignored removal of " + id); break; }
+                    if (SnapshotPending || SnapshotReady) SnapshotVessels.Remove(id);
+                    else if (InUniverse) VesselEvents.Enqueue(new VesselEvent { Removed = true, Vessel = new VesselBlob { Id = id } });
+                    break;
+                }
+                case MsgType.State:
+                {
+                    if (!InUniverse) break;
+                    var st = VesselState.Read(r);
+                    ReceivedState rs;
+                    if (!States.TryGetValue(st.Vessel, out rs)) { rs = new ReceivedState(); States[st.Vessel] = rs; }
+                    if (rs.Count > 0 && st.UT < rs.State.UT && st.ServerUs < rs.State.ServerUs) break; // older than what we have
+                    rs.State = st; rs.ArrivalServerUs = Clock.ToServerUs(msg.ArrivalUs); rs.Count++;
+                    break;
+                }
+                case MsgType.Input:
+                {
+                    if (!InUniverse) break;
+                    var input = PilotInput.Read(r);
+                    ReceivedInput ri;
+                    if (!Inputs.TryGetValue(input.Vessel, out ri)) { ri = new ReceivedInput(); Inputs[input.Vessel] = ri; }
+                    ri.Input = input; ri.ArrivalUs = msg.ArrivalUs; ri.Count++;
+                    break;
+                }
+                case MsgType.Command:
+                {
+                    if (!InUniverse) break;
+                    Commands.Enqueue(PilotCommand.Read(r));
+                    break;
+                }
+                case MsgType.ControlState:
+                {
+                    Controllers.Clear(); Delegates.Clear();
+                    int n = r.GetInt();
+                    for (int i = 0; i < n; i++)
+                    {
+                        var id = Wire.GetGuid(r); Controllers[id] = r.GetInt();
+                        int to = r.GetInt(); if (to != 0) Delegates[id] = to;
+                    }
+                    Custodians.Clear();
+                    int m = r.GetInt();
+                    for (int i = 0; i < m; i++) { var id = Wire.GetGuid(r); Custodians[id] = r.GetInt(); }
+                    break;
+                }
+                case MsgType.Nations:
+                {
+                    Nations.Clear(); PlayerNations.Clear();
+                    int n = r.GetInt();
+                    for (int i = 0; i < n; i++) { var ni = new NationInfo { Name = r.GetString(64), Color = r.GetString(16), Flag = r.GetString(200), Founder = r.GetString(64) }; Nations[ni.Name] = ni; }
+                    int m = r.GetInt();
+                    for (int i = 0; i < m; i++) { string who = r.GetString(64); PlayerNations[who] = r.GetString(64); }
+                    break;
+                }
+                case MsgType.PlayerScenario:
+                {
+                    string name = r.GetString(64); int n = r.GetInt();
+                    if (n < 0 || n > Protocol.MaxScenarioBytes || n > r.AvailableBytes) break;
+                    var b = new byte[n]; r.GetBytes(b, n); MyScenarios[name] = b;
+                    break;
+                }
+                case MsgType.Poses:
+                {
+                    if (!InUniverse) break;
+                    var ps = new PoseSet(); if (!ps.Read(r)) break;
+                    PoseSet have;
+                    if (Poses.TryGetValue(ps.Vessel, out have) && ps.UT < have.UT) break;
+                    ps.Count = have != null ? have.Count + 1 : 1; Poses[ps.Vessel] = ps;
+                    break;
+                }
+                case MsgType.Kerbals:
+                {
+                    bool full = r.GetBool(); int n = r.GetInt();
+                    if (full) Kerbals.Clear();
+                    for (int i = 0; i < n && i < 100000; i++)
+                    {
+                        var k = KerbalInfo.Get(r); if (k == null) break;
+                        if (k.Removed) Kerbals.Remove(k.Name); else Kerbals[k.Name] = k;
+                        KerbalsChanged.Add(k.Name);
+                    }
+                    KerbalsReceived = true;
+                    break;
+                }
+                case MsgType.Progress:
+                {
+                    var p = MyProgress;
+                    p.Mode = r.GetString(16); p.Funds = r.GetDouble(); p.Science = r.GetFloat(); p.Reputation = r.GetFloat(); p.AckSeq = r.GetInt();
+                    p.Techs.Clear(); int n = r.GetInt(); for (int i = 0; i < n; i++) p.Techs.Add(r.GetString(64));
+                    p.Progress.Clear(); n = r.GetInt(); for (int i = 0; i < n; i++) p.Progress.Add(r.GetString(130));
+                    p.Received = true; ProgressVersion++;
+                    break;
+                }
+                case MsgType.Board:
+                {
+                    Board.Clear();
+                    int n = r.GetInt();
+                    for (int i = 0; i < n; i++) Board.Add(new RaceFirst { Path = r.GetString(120), Nation = r.GetString(64), Player = r.GetString(64), UtcTicks = r.GetLong(), UT = r.GetDouble() });
+                    break;
+                }
+                case MsgType.VesselMeta:
+                {
+                    int n = r.GetInt();
+                    for (int i = 0; i < n; i++)
+                    {
+                        var id = Wire.GetGuid(r); var m = new VesselMetaInfo { Owner = r.GetString(64), Nation = r.GetString(64) };
+                        m.Rules = Perm.GetRules(r);
+                        int f = r.GetInt(); m.Found = new List<string>();
+                        for (int k = 0; k < f && k < 256; k++) m.Found.Add(r.GetString(64));
+                        VesselMeta[id] = m;
+                    }
+                    break;
+                }
+                case MsgType.Feed:
+                {
+                    string line = r.GetString(200);
+                    Feed.Add(line);
+                    if (Feed.Count > MaxFeedLines) Feed.RemoveAt(0);
+                    Log("Feed: " + line);
+                    break;
+                }
+            }
+        }
+
+        // ---- LiteNetLib callbacks ----
+
+        // Network thread (UnsyncedReceiveEvent). Keep it tiny.
+        void INetEventListener.OnNetworkReceive(NetPeer peer, NetPacketReader reader, byte channel, DeliveryMethod method)
+        {
+            long arrival = MonoClock.NowUs;
+            if (reader.AvailableBytes < 1) return;
+            if (reader.PeekByte() == (byte)MsgType.TimeRep)
+            {
+                if (reader.AvailableBytes < 25) return;
+                reader.GetByte();
+                long t0 = reader.GetLong(), t1 = reader.GetLong(), t2 = reader.GetLong();
+                Clock.AddSample(t0, t1, t2, arrival);
+                return;
+            }
+            _inbox.Enqueue(new Inbound { ArrivalUs = arrival, Data = reader.GetRemainingBytes() });
+        }
+
+        // The callbacks below run inside PollEvents, i.e. on the caller's thread.
+        void INetEventListener.OnPeerConnected(NetPeer peer) { }
+
+        void INetEventListener.OnPeerDisconnected(NetPeer peer, DisconnectInfo info)
+        {
+            if (info.Reason == DisconnectReason.ConnectionRejected)
+            {
+                State = SessionState.Refused;
+                RefuseReason = RefuseReason.BadRequest;
+                StatusText = "Refused by server";
+                try
+                {
+                    if (info.AdditionalData != null && info.AdditionalData.AvailableBytes > 0)
+                    {
+                        RefuseReason = (RefuseReason)info.AdditionalData.GetByte();
+                        StatusText = "Refused: " + info.AdditionalData.GetString(300);
+                    }
+                }
+                catch (Exception) { }
+            }
+            else
+            {
+                bool wasConnecting = State == SessionState.Connecting;
+                State = SessionState.Disconnected;
+                StatusText = wasConnecting ? "No answer from server (" + info.Reason + ")" : "Connection lost (" + info.Reason + ")";
+            }
+            Log(StatusText);
+            Players.Clear();
+            ResetUniverse();
+            var net = _net; _net = null; _server = null;
+            if (net != null) net.Stop(false);
+        }
+
+        void INetEventListener.OnNetworkError(IPEndPoint endPoint, SocketError error) { Log("Socket error: " + error); }
+        void INetEventListener.OnNetworkReceiveUnconnected(IPEndPoint ep, NetPacketReader reader, UnconnectedMessageType type) { }
+        void INetEventListener.OnNetworkLatencyUpdate(NetPeer peer, int latency) { }
+        void INetEventListener.OnConnectionRequest(ConnectionRequest request) { request.Reject(); }
+    }
+}

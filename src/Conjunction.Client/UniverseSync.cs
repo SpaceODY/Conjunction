@@ -1,0 +1,784 @@
+using System;
+using System.Collections.Generic;
+using Conjunction.Shared;
+using UnityEngine;
+
+namespace Conjunction
+{
+    /// <summary>
+    /// M2: the server owns the save. Builds the KSP game from the server snapshot, reports vessels this
+    /// client is simulating, and applies other players' vessels while they are unloaded (on rails).
+    /// Loaded-vessel (physics range) sync is M3 and deliberately not attempted here.
+    /// Everything runs on the Unity main thread from ConjunctionAddon.Update().
+    /// </summary>
+    public sealed class UniverseSync
+    {
+        public const string SaveName = "Conjunction";
+        private const float SendInterval = 5f;        // full vessel resend while loaded
+        private const float SceneSettleSeconds = 3f;  // never judge "vessel is gone" while a scene is still loading
+        private const float TimeReportInterval = 1f; // M5: sync targets come from these reports
+
+        private readonly ClientSession _session;
+        private readonly Dictionary<Guid, float> _nextSend = new Dictionary<Guid, float>();
+        private readonly HashSet<Guid> _urgent = new HashSet<Guid>();
+        // Urgent sends at most every MinUrgentGap s per vessel: debris bouncing on the ground flips LANDED/FLYING every frame
+        // (seen 2026-12-05: one debris part replaced ~60 times a second on the other game).
+        private readonly Dictionary<Guid, float> _lastSent = new Dictionary<Guid, float>();
+        private const float MinUrgentGap = 0.5f;
+        /// <summary>Vessels this client has reported. If one vanishes from the game, this client says so.</summary>
+        private readonly HashSet<Guid> _reported = new HashSet<Guid>();
+        private readonly List<Guid> _scratch = new List<Guid>();
+        private Guid _sentControl = Guid.Empty;
+        private float _sceneLoadedAt, _nextTimeReport;
+        private bool _hooked, _wasConnected, _seenGameScene;
+        private float _nextShapeWarning;
+        // ---- M6: reconnect and desync repair
+        private const float DigestInterval = 10f;
+        private bool _reconnecting; private float _nextReconnect, _lostAt, _nextDigest; private int _attempts;
+        private readonly HashSet<Guid> _pendingRemoves = new HashSet<Guid>(); // removed here while the link was down
+        private readonly List<KeyValuePair<Guid, double>> _digest = new List<KeyValuePair<Guid, double>>();
+        public bool Reconnecting => _reconnecting;
+        public int Reconciles { get; private set; }
+
+        public bool Active { get; private set; }
+        public string Warning { get; private set; } = "";
+
+        public readonly RestartFeature Restart;
+        public readonly BubbleSync Bubble;
+
+        /// <summary>The live instance (dev harness).</summary>
+        public static UniverseSync Current { get; private set; }
+
+        public UniverseSync(ClientSession session) {
+            Current = this; _session = session; Restart = new RestartFeature(this); Bubble = new BubbleSync(session); Progress = new ProgressSync(session); Crew = new CrewSync(session); Servos = new ServoSync(session, Bubble); Bubble.HandBack += TakeResourcesBack; }
+
+        // ---------------------------------------------------------------- entering
+
+        /// <summary>Build a fresh KSP game from the server snapshot and start it.</summary>
+        public readonly ProgressSync Progress;
+        public readonly CrewSync Crew;
+        public readonly ServoSync Servos;
+
+        public void EnterFromSnapshot()
+        {
+            double ut = _session.SnapshotUniverseTime;
+            var mode = ProgressSync.ModeOf(_session.MyProgress.Received ? _session.MyProgress.Mode : "sandbox");
+            var pars = GameParameters.GetDefaultParameters(mode, GameParameters.Preset.Normal);
+            // A node another nation member researched arrives with its parts: no second purchase.
+            pars.Difficulty.BypassEntryPurchaseAfterResearch = true;
+            // Revert and quickload rewind the clock, which the design forbids. "Restart Flight" (RestartFeature) replaces revert.
+            pars.Flight.CanQuickLoad = false; pars.Flight.CanRestart = false; pars.Flight.CanLeaveToEditor = false;
+
+            var game = GamePersistence.CreateNewGame(SaveName, mode, pars, "Squad/Flags/default", GameScenes.SPACECENTER, EditorFacility.VAB);
+            if (game.flightState == null) game.flightState = new FlightState();
+            game.flightState.universalTime = ut; _highUT = ut;
+            game.Title = "Conjunction: " + _session.ServerName;
+
+            int loaded = 0, failed = 0;
+            var aboard = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Ghosts.Clear();
+            foreach (var blob in _session.SnapshotVessels.Values)
+            {
+                Ghosts.Note(blob);
+                try
+                {
+                    var node = VesselCodec.Decode(blob.Data);
+                    EnsureCrew(game, node, aboard);
+                    game.flightState.protoVessels.Add(new ProtoVessel(node, game));
+                    loaded++;
+                }
+                catch (Exception e)
+                {
+                    failed++;
+                    Debug.LogError("[Conjunction] Could not load vessel '" + blob.Name + "' " + blob.Id + ": " + e);
+                }
+            }
+            Progress.Prepare(game);
+            Crew.Prepare(game, aboard);
+            Debug.Log("[Conjunction] Entering universe at UT " + ut.ToString("F1") + " with " + loaded + " vessels" + (failed > 0 ? ", " + failed + " FAILED to load (kept on the server)" : ""));
+
+            // Game.Start() reads back from disk, so the save on disk must be this game.
+            GamePersistence.SaveGame(game, "persistent", HighLogic.SaveFolder, SaveMode.OVERWRITE);
+            HighLogic.CurrentGame = game;
+
+            _nextSend.Clear(); _urgent.Clear(); _lastSent.Clear(); _reported.Clear();
+            _sentControl = Guid.Empty;
+            _sceneLoadedAt = Time.realtimeSinceStartup;
+            Warning = failed > 0 ? failed + " vessel(s) could not be loaded on this install" : "";
+            Hook();
+            Active = true;
+            _wasConnected = true;
+            _seenGameScene = false; // the main menu stays loaded for a few frames after Start()
+            _session.MarkEntered();
+            game.Start();
+        }
+
+        /// <summary>Vessels reference kerbals by name; a kerbal missing from this player's roster breaks loading.</summary>
+        private static void EnsureCrew(Game game, ConfigNode vesselNode, HashSet<string> aboard = null)
+        {
+            foreach (var part in vesselNode.GetNodes("PART"))
+            {
+                foreach (var name in part.GetValues("crew"))
+                {
+                    if (string.IsNullOrEmpty(name)) continue;
+                    if (aboard != null) aboard.Add(name);
+                    if (game.CrewRoster.Exists(name))
+                    {
+                        // Stock loading does not mark crew as assigned (a normal save already says so). Without this
+                        // a kerbal sitting in a vessel would also be offered for the next launch.
+                        var have = game.CrewRoster[name];
+                        if (have.type != ProtoCrewMember.KerbalType.Tourist) have.type = ProtoCrewMember.KerbalType.Crew;
+                        if (have.rosterStatus != ProtoCrewMember.RosterStatus.Assigned) have.rosterStatus = ProtoCrewMember.RosterStatus.Assigned;
+                        continue;
+                    }
+                    var pcm = CrewSync.Create(game, name); // M8: their real trait and experience when the server has them
+                    pcm.rosterStatus = ProtoCrewMember.RosterStatus.Assigned;
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------- events
+
+        private void Hook()
+        {
+            if (_hooked) return;
+            _hooked = true;
+            GameEvents.onLevelWasLoaded.Add(OnLevelLoaded);
+            GameEvents.onGameSceneLoadRequested.Add(OnSceneLeaving);
+            GameEvents.onVesselWasModified.Add(MarkUrgent);
+            GameEvents.onVesselGoOnRails.Add(MarkUrgent);
+            GameEvents.onVesselCrewWasModified.Add(MarkUrgent);
+            GameEvents.onVesselSituationChange.Add(OnSituation);
+            GameEvents.onVesselRecovered.Add(OnRecovered);
+            GameEvents.onVesselTerminated.Add(OnTerminated);
+            Restart.Hook();
+            Bubble.Hook();
+        }
+
+        private void Unhook()
+        {
+            if (!_hooked) return;
+            _hooked = false;
+            GameEvents.onLevelWasLoaded.Remove(OnLevelLoaded);
+            GameEvents.onGameSceneLoadRequested.Remove(OnSceneLeaving);
+            GameEvents.onVesselWasModified.Remove(MarkUrgent);
+            GameEvents.onVesselGoOnRails.Remove(MarkUrgent);
+            GameEvents.onVesselCrewWasModified.Remove(MarkUrgent);
+            GameEvents.onVesselSituationChange.Remove(OnSituation);
+            GameEvents.onVesselRecovered.Remove(OnRecovered);
+            GameEvents.onVesselTerminated.Remove(OnTerminated);
+            Restart.Unhook();
+            Bubble.Unhook();
+        }
+
+        private void OnLevelLoaded(GameScenes scene) { _sceneLoadedAt = Time.realtimeSinceStartup; }
+        private void MarkUrgent(Vessel v) { if (v != null) _urgent.Add(v.id); }
+        private void OnSituation(GameEvents.HostedFromToAction<Vessel, Vessel.Situations> a) { MarkUrgent(a.host); }
+
+        // Leaving flight: vessels are still alive here, so send their final state before KSP unloads them.
+        private void OnSceneLeaving(GameScenes next)
+        {
+            if (!Active || HighLogic.LoadedScene != GameScenes.FLIGHT || !FlightGlobals.ready) return;
+            var list = FlightGlobals.VesselsLoaded;
+            for (int i = 0; i < list.Count; i++) SendVessel(list[i]);
+            // The next scene loads "persistent": make sure it holds this flight's clock even when the scene change skipped
+            // the stock save (scene changes by other mods / the dev harness), else the clock would rewind (guard above).
+            if (HighLogic.CurrentGame != null && next != GameScenes.MAINMENU)
+                try { GamePersistence.SaveGame("persistent", HighLogic.SaveFolder, SaveMode.OVERWRITE); } catch (Exception e) { Debug.LogWarning("[Conjunction] Save on leaving flight failed: " + e.Message); }
+        }
+
+        // Recovery and termination also happen from the space center and tracking station.
+        private void OnRecovered(ProtoVessel pv, bool quick) { if (pv != null) RemoveOnServer(pv.vesselID); }
+        private void OnTerminated(ProtoVessel pv) { if (pv != null) RemoveOnServer(pv.vesselID); }
+
+        /// <summary>Tell the server a vessel no longer exists (ignored if another player is flying it).</summary>
+        public void RemoveOnServer(Guid id)
+        {
+            if (!Active || (_session.ControlledByOther(id) && _session.DelegateOf(id) != _session.MyId)) return;
+            _reported.Remove(id); _nextSend.Remove(id); _urgent.Remove(id);
+            if (!_session.InUniverse || _session.State != SessionState.Connected) { _pendingRemoves.Add(id); return; } // sent after the reconnect (M6)
+            _session.SendVesselRemove(id);
+            Debug.Log("[Conjunction] Vessel removed: " + id);
+        }
+
+        // ---------------------------------------------------------------- per frame
+
+        public void Update()
+        {
+            if (!Active) return;
+
+            if (HighLogic.LoadedScene != GameScenes.MAINMENU) _seenGameScene = true;
+            else if (!_seenGameScene) return;
+            if (HighLogic.LoadedScene == GameScenes.MAINMENU)
+            {
+                Debug.Log("[Conjunction] Left the universe");
+                Stop(true);
+                return;
+            }
+            bool hasVessels = HighLogic.LoadedScene == GameScenes.FLIGHT || HighLogic.LoadedScene == GameScenes.SPACECENTER || HighLogic.LoadedScene == GameScenes.TRACKSTATION;
+            bool settled = Time.realtimeSinceStartup - _sceneLoadedAt > SceneSettleSeconds && FlightGlobals.fetch != null
+                           && (HighLogic.LoadedScene != GameScenes.FLIGHT || FlightGlobals.ready);
+            // Time never moves backwards (design.md §3): a scene that loaded an older save (a path that skips the stock save
+            // on leaving flight) must not rewind my clock. Seen 2026-12-05: FLIGHT -> SPACECENTER without a save, UT -90 000 s.
+            if (hasVessels && FlightGlobals.fetch != null && (HighLogic.LoadedScene != GameScenes.FLIGHT || FlightGlobals.ready))
+            {
+                double utHere = Planetarium.GetUniversalTime();
+                if (utHere > _highUT) _highUT = utHere;
+                else if (utHere < _highUT - 1) { Debug.LogWarning("[Conjunction] Clock went back " + (_highUT - utHere).ToString("F1") + " s (an older save was loaded): moving it forward to UT " + _highUT.ToString("F1")); MoveClockTo(_highUT, 0); }
+            }
+            if (_session.State != SessionState.Connected || !_session.InUniverse || _reconnecting)
+            {
+                KeepReconnecting(hasVessels && settled);
+                return;
+            }
+            if (!hasVessels || !settled) return; // remote events stay queued until this scene can take them
+
+            ApplyRemoteEvents();
+            UpdateControl();
+            if (HighLogic.LoadedScene == GameScenes.FLIGHT) SendLoadedVessels();
+            DetectVanished();
+
+            if (Time.realtimeSinceStartup >= _nextTimeReport)
+            {
+                _nextTimeReport = Time.realtimeSinceStartup + TimeReportInterval;
+                _session.SendTimeReport(Planetarium.GetUniversalTime());
+            }
+            if (Time.realtimeSinceStartup >= _nextDigest) { _nextDigest = Time.realtimeSinceStartup + DigestInterval; SendDigest(); }
+        }
+
+        // ---------------------------------------------------------------- M6: lost link, reconnect, desync repair
+
+        /// <summary>
+        /// The link is down (or back but the universe not yet re-joined). The game goes on: each player flies their own ships
+        /// alone (bubble unhooked). Connect again with the same identity, ask for the universe, and merge it into the running
+        /// game (Reconcile) instead of rebuilding it: no main menu, no reload, nothing rewound.
+        /// </summary>
+        private void KeepReconnecting(bool canMerge)
+        {
+            float now = Time.realtimeSinceStartup;
+            if (_session.State == SessionState.Idle && !_reconnecting)
+            {
+                // Disconnected on purpose (the window's button): stay offline.
+                if (_wasConnected) { _wasConnected = false; Warning = "Disconnected - nothing is being saved. Return to the main menu to join again."; }
+                return;
+            }
+            if (!_reconnecting)
+            {
+                _reconnecting = true; _lostAt = now; _nextReconnect = now + 1f; _attempts = 0; _wasConnected = false;
+                Bubble.Unhook();
+                Warning = "CONNECTION LOST - reconnecting. Keep flying: your changes are sent when the link is back.";
+                ScreenMessages.PostScreenMessage("Conjunction: " + Warning, 8f, ScreenMessageStyle.UPPER_CENTER);
+                Debug.LogWarning("[Conjunction] Connection lost (" + _session.StatusText + "); reconnecting");
+            }
+            var st = _session.State;
+            if (st == SessionState.Connected)
+            {
+                if (_session.SnapshotReady) { if (canMerge) Reconcile(); return; }
+                if (!_session.SnapshotPending && !_session.InUniverse) _session.RequestEnter();
+                return;
+            }
+            if (st == SessionState.Connecting || now < _nextReconnect) return;
+            _attempts++;
+            _nextReconnect = now + Math.Min(10f, 2f + _attempts);
+            if (_attempts > 1) Warning = "CONNECTION LOST - reconnecting (try " + _attempts + ": " + _session.StatusText + ")";
+            _session.Reconnect();
+        }
+
+        /// <summary>Merge the server's universe into the running game after a reconnect (M6, R2: nothing duplicated or rewound).</summary>
+        private void Reconcile()
+        {
+            var snap = _session.SnapshotVessels;
+            var onServer = new HashSet<Guid>(snap.Keys); // MarkEntered clears the snapshot
+            int added = 0, updated = 0, kept = 0, removed = 0, resend = 0;
+            // 1. The server's copies. A vessel I fly or have loaded keeps my state (sent again below); one I reported that is
+            //    gone here was destroyed, docked or recovered while offline: it is removed on the server below, not brought back.
+            foreach (var blob in snap.Values)
+            {
+                var v = FlightGlobals.FindVessel(blob.Id);
+                if (_pendingRemoves.Contains(blob.Id)) continue;
+                if (v == null && _reported.Contains(blob.Id)) { _pendingRemoves.Add(blob.Id); continue; }
+                if (v != null && v.loaded) { kept++; continue; }
+                try { bool had = v != null; ApplyUpdate(blob); if (had) updated++; else added++; }
+                catch (Exception e) { Debug.LogError("[Conjunction] Reconnect: could not apply " + blob.Id + ": " + e); }
+            }
+            // 2. Vessels here the server does not have: mine (I reported them, or they were made while offline) go to the
+            //    server; one the server told me about that it no longer has was removed by someone else meanwhile.
+            _scratch.Clear();
+            var all = FlightGlobals.Vessels;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var v = all[i];
+                if (!IsSynced(v) || onServer.Contains(v.id)) continue;
+                if (Ghosts.Known(v.id) && !_reported.Contains(v.id) && v != FlightGlobals.ActiveVessel) _scratch.Add(v.id);
+            }
+            _session.MarkEntered();
+            for (int i = 0; i < _scratch.Count; i++) { ApplyRemove(_scratch[i]); removed++; }
+            foreach (var id in _pendingRemoves) { _reported.Add(id); RemoveOnServer(id); }
+            int pend = _pendingRemoves.Count; _pendingRemoves.Clear();
+            for (int i = 0; i < all.Count; i++)
+            {
+                var v = all[i];
+                if (!IsSynced(v) || !MayReport(v.id)) continue;
+                if (v.loaded || !onServer.Contains(v.id)) { SendVessel(v); resend++; }
+            }
+            _sentControl = Guid.Empty; _nextTimeReport = 0; _nextDigest = Time.realtimeSinceStartup + DigestInterval;
+            Bubble.Hook();
+            _reconnecting = false; _wasConnected = true; Warning = ""; Reconciles++;
+            string msg = "Reconnected after " + (Time.realtimeSinceStartup - _lostAt).ToString("F0") + " s";
+            ScreenMessages.PostScreenMessage("Conjunction: " + msg, 5f, ScreenMessageStyle.UPPER_CENTER);
+            Debug.Log("[Conjunction] " + msg + ": server " + onServer.Count + " vessels; added " + added + ", updated " + updated + ", kept " + kept + ", removed " + removed
+                      + ", removals sent " + pend + ", sent " + resend);
+        }
+
+        /// <summary>Dev tests (M6): lose a vessel here without telling the server, as a desync would.</summary>
+        public bool TestDrop(Guid id)
+        {
+            var v = FlightGlobals.FindVessel(id);
+            if (v == null || v == FlightGlobals.ActiveVessel) return false;
+            Forget(id);
+            if (v.loaded) v.Die(); else DestroyUnloaded(v);
+            return true;
+        }
+
+        /// <summary>M6: every 10 s tell the server which vessels I hold; it sends what I am missing or holding wrongly.</summary>
+        private void SendDigest()
+        {
+            _digest.Clear();
+            var all = FlightGlobals.Vessels;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var v = all[i];
+                if (!IsSynced(v) || !Ghosts.Known(v.id)) continue; // not yet known to the server: SendLoadedVessels sends it
+                _digest.Add(new KeyValuePair<Guid, double>(v.id, Ghosts.ChangedUT(v.id)));
+            }
+            _session.SendDigest(_digest);
+        }
+
+        /// <summary>Stop syncing. Call when back at the main menu or when the session ends.</summary>
+        public void Stop(bool tellServer)
+        {
+            _reconnecting = false; _pendingRemoves.Clear();
+            Active = false;
+            Unhook();
+            _nextSend.Clear(); _urgent.Clear(); _lastSent.Clear(); _reported.Clear();
+            Warning = "";
+            if (tellServer) _session.LeaveUniverse();
+        }
+
+        private void UpdateControl()
+        {
+            var active = HighLogic.LoadedScene == GameScenes.FLIGHT ? FlightGlobals.ActiveVessel : null;
+            Guid want = active != null ? active.id : Guid.Empty;
+            if (want != _sentControl) { _sentControl = want; _session.SendControl(want); }
+
+            if (active != null && _session.ControlledByOther(active.id))
+                Warning = "Another player is flying this vessel. What you do to it here is not saved.";
+            else if (Warning.StartsWith("Another player")) Warning = "";
+        }
+
+        /// <summary>
+        /// May this client send the full vessel? Only the machine that simulates it: its pilot normally, or the player
+        /// the pilot delegated it to during a close approach. A guest's own copy is stale (fuel, parts) and stays quiet.
+        /// </summary>
+        private bool MayReport(Guid id)
+        {
+            int sim = _session.DelegateOf(id);
+            if (sim != 0) return sim == _session.MyId;
+            if (_session.ControlledByOther(id)) return false;
+            if (_session.ControllerOf(id) == _session.MyId) return true;
+            int custodian = _session.CustodianOf(id); // nobody flies it: only its custodian reports it (free = first to report takes it)
+            // ...and only with Interact on it: the server refuses Track-only writes (hardening), so do not send them
+            return (custodian == 0 || custodian == _session.MyId) && _session.MyAccess(id) >= Access.Interact;
+        }
+
+        private static bool IsSynced(Vessel v)
+        {
+            // Asteroids and comets are spawned by each game on its own; syncing them needs one authority (later).
+            return v != null && v.vesselType != VesselType.SpaceObject && v.state != Vessel.State.DEAD;
+        }
+
+        private ConfigNode _simCopy; private Guid _simCopyId;
+
+        /// <summary>
+        /// I am taking my vessel back from the player who simulated it. Fuel was burnt on THEIR copy; mine still has what
+        /// it had at the hand-over. Take the amounts from the last copy they sent (at most about 2 s old).
+        /// </summary>
+        private void TakeResourcesBack(Guid id)
+        {
+            var v = FlightGlobals.ActiveVessel;
+            if (_simCopy == null || _simCopyId != id || v == null || v.id != id || !v.loaded) { Debug.Log("[Conjunction] Hand-back: no copy from the simulator to take resources from"); return; }
+            int changed = 0;
+            foreach (var pn in _simCopy.GetNodes("PART"))
+            {
+                uint uid;
+                if (!uint.TryParse(pn.GetValue("uid"), out uid)) continue;
+                Part part = null;
+                for (int i = 0; i < v.parts.Count; i++) if (v.parts[i].flightID == uid) { part = v.parts[i]; break; }
+                if (part == null) continue;
+                foreach (var rn in pn.GetNodes("RESOURCE"))
+                {
+                    double amount;
+                    var res = part.Resources.Get(rn.GetValue("name"));
+                    if (res == null || !double.TryParse(rn.GetValue("amount"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out amount)) continue;
+                    if (Math.Abs(res.amount - amount) > 1e-6) { res.amount = Math.Min(amount, res.maxAmount); changed++; }
+                }
+            }
+            Debug.Log("[Conjunction] Hand-back: took " + changed + " resource amounts from the simulator's copy of " + v.vesselName);
+            // Persistent module fields too (part-window toggles and sliders the pilot changed, deploy states...). Field values only:
+            // a module that animates on load (solar panels, gear) may show the old pose until it next acts.
+            int fields = 0;
+            foreach (var pn in _simCopy.GetNodes("PART"))
+            {
+                uint uid; if (!uint.TryParse(pn.GetValue("uid"), out uid)) continue;
+                Part part = null;
+                for (int i = 0; i < v.parts.Count; i++) if (v.parts[i].flightID == uid) { part = v.parts[i]; break; }
+                if (part == null) continue;
+                var mods = pn.GetNodes("MODULE");
+                for (int m = 0; m < mods.Length && m < part.Modules.Count; m++)
+                {
+                    if (mods[m].GetValue("name") != part.Modules[m].moduleName) continue;
+                    foreach (BaseField f in part.Modules[m].Fields)
+                    {
+                        if (!f.isPersistant) continue;
+                        var val = mods[m].GetValue(f.name);
+                        try { if (val != null && PilotActions.SetField(part, m, f.name, val)) fields++; } catch (Exception) { }
+                    }
+                }
+            }
+            Debug.Log("[Conjunction] Hand-back: took " + fields + " module field values from the simulator's copy");
+            _simCopy = null;
+        }
+
+        /// <summary>
+        /// Crew seats on my vessel as the simulator has them (a crew transfer or boarding happened there). Same part count, so
+        /// the vessel is not replaced; only the crew lists change, with the IVA respawned when it is the vessel I look at.
+        /// </summary>
+        private static void SyncCrew(Vessel v, ConfigNode node)
+        {
+            var want = new Dictionary<uint, List<string>>();
+            foreach (var pn in node.GetNodes("PART"))
+            {
+                uint uid; if (!uint.TryParse(pn.GetValue("uid"), out uid)) continue;
+                want[uid] = new List<string>(pn.GetValues("crew"));
+            }
+            bool same = true;
+            foreach (var p in v.parts)
+            {
+                List<string> w; if (!want.TryGetValue(p.flightID, out w)) continue;
+                if (w.Count != p.protoModuleCrew.Count) { same = false; break; }
+                foreach (var c in p.protoModuleCrew) if (!w.Contains(c.name)) { same = false; break; }
+                if (!same) break;
+            }
+            if (same) return;
+            var byName = new Dictionary<string, ProtoCrewMember>();
+            foreach (var p in v.parts) foreach (var c in p.protoModuleCrew) byName[c.name] = c;
+            bool iva = v == FlightGlobals.ActiveVessel;
+            if (iva) v.DespawnCrew();
+            int moved = 0;
+            foreach (var p in v.parts) for (int i = p.protoModuleCrew.Count - 1; i >= 0; i--)
+            {
+                var c = p.protoModuleCrew[i]; List<string> w;
+                if (want.TryGetValue(p.flightID, out w) && !w.Contains(c.name)) p.RemoveCrewmember(c);
+            }
+            foreach (var p in v.parts)
+            {
+                List<string> w; if (!want.TryGetValue(p.flightID, out w)) continue;
+                foreach (var n in w)
+                {
+                    ProtoCrewMember c;
+                    if (p.protoModuleCrew.Exists(x => x.name == n) || !byName.TryGetValue(n, out c)) continue;
+                    p.AddCrewmember(c); moved++;
+                }
+            }
+            Vessel.CrewWasModified(v);
+            if (iva) v.SpawnCrew();
+            Debug.Log("[Conjunction] Crew seats taken from the simulator's copy of " + v.vesselName + ": " + moved + " moved");
+        }
+
+        /// <summary>
+        /// M5 "Sync": jump my universe time forward to another player's, so their ghosts become real for me (design.md 4).
+        /// Never backwards. In flight only where an on-rails jump is safe (landed, or in orbit above the atmosphere).
+        /// Returns a message for the player.
+        /// </summary>
+        public string SyncTo(int player)
+        {
+            PlayerInfo p;
+            if (!_session.InUniverse || !_session.Players.TryGetValue(player, out p) || p.UT <= 0) return "No time known for that player yet";
+            double target = p.UTNow(_session.Clock.ServerNowUs()), my = Planetarium.GetUniversalTime();
+            if (target <= my + 1) return p.Name + " is not ahead of you";
+            if (HighLogic.LoadedSceneIsFlight)
+            {
+                var a = FlightGlobals.ActiveVessel;
+                if (a == null) return "No vessel";
+                if (!BubbleSync.CanJump(a)) return "Cannot sync while flying in an atmosphere or falling: get to orbit or land first";
+            }
+            MoveClockTo(target, player);
+            _session.SendTimeReport(target); _nextTimeReport = Time.realtimeSinceStartup + TimeReportInterval;
+            string msg = "Synced forward " + KSPUtil.PrintTime(target - my, 3, false) + " to " + p.Name;
+            Debug.Log("[Conjunction] " + msg + " (UT " + my.ToString("F1") + " -> " + target.ToString("F1") + ")");
+            return msg;
+        }
+
+        private double _highUT; // the latest UT this session reached: the clock is never set below it
+
+        /// <summary>Move my clock forward to <paramref name="target"/>: in flight like on-rails warp (BubbleSync.JumpForward), elsewhere directly.</summary>
+        private void MoveClockTo(double target, int player)
+        {
+            if (TimeWarp.fetch != null && TimeWarp.CurrentRateIndex != 0) TimeWarp.SetRate(0, true);
+            var a = HighLogic.LoadedSceneIsFlight ? FlightGlobals.ActiveVessel : null;
+            if (a != null) Bubble.JumpForward(a, target, player);
+            else
+            {
+                Planetarium.SetUniversalTime(target);
+                foreach (var v in FlightGlobals.Vessels)
+                    if (v != null && v.orbitDriver != null && v.orbitDriver.updateMode == OrbitDriver.UpdateMode.UPDATE) v.orbitDriver.updateFromParameters();
+            }
+            if (target > _highUT) _highUT = target;
+        }
+
+        private void SendLoadedVessels()
+        {
+            float now = Time.realtimeSinceStartup;
+            var list = FlightGlobals.VesselsLoaded;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var v = list[i];
+                if (!IsSynced(v) || !MayReport(v.id)) continue;
+                float due;
+                bool known = _nextSend.TryGetValue(v.id, out due);
+                float last; bool urgent = _urgent.Contains(v.id) && (!_lastSent.TryGetValue(v.id, out last) || now - last >= MinUrgentGap);
+                if (known && now < due && !urgent) continue;
+                _urgent.Remove(v.id);
+                SendVessel(v);
+            }
+        }
+
+        private void SendVessel(Vessel v)
+        {
+            if (!IsSynced(v) || !MayReport(v.id)) return;
+            if (Ghosts.IsGhost(v.id)) return; // changed in my future: my copy is older than the server's (M5)
+            try
+            {
+                var proto = v.loaded ? v.BackupVessel() : v.protoVessel;
+                if (proto == null) return;
+                var node = new ConfigNode("VESSEL");
+                proto.Save(node);
+                Ghosts.Touched(v.id, Planetarium.GetUniversalTime());
+                _session.SendVessel(new VesselBlob { Id = v.id, Name = v.vesselName ?? "", ChangedUT = Planetarium.GetUniversalTime(), Data = VesselCodec.Encode(node) });
+                _reported.Add(v.id); _lastSent[v.id] = Time.realtimeSinceStartup;
+                // A vessel I simulate for its pilot: often, because their own copy only learns its fuel from these.
+                _nextSend[v.id] = Time.realtimeSinceStartup + (_session.DelegateOf(v.id) == _session.MyId ? 2f : SendInterval);
+            }
+            catch (Exception e) { Debug.LogError("[Conjunction] Could not send vessel " + v.vesselName + ": " + e); }
+        }
+
+        /// <summary>
+        /// A vessel this client reported that no longer exists was destroyed, docked into another vessel,
+        /// or reverted away. Covers every way a vessel can end without relying on a dozen separate events.
+        /// </summary>
+        private void DetectVanished()
+        {
+            if (_reported.Count == 0) return;
+            _scratch.Clear();
+            foreach (var id in _reported) if (FlightGlobals.FindVessel(id) == null) _scratch.Add(id);
+            for (int i = 0; i < _scratch.Count; i++) RemoveOnServer(_scratch[i]);
+        }
+
+        // ---------------------------------------------------------------- remote vessels
+
+        private void ApplyRemoteEvents()
+        {
+            while (_session.VesselEvents.Count > 0)
+            {
+                var ev = _session.VesselEvents.Dequeue();
+                try
+                {
+                    if (ev.Removed) ApplyRemove(ev.Vessel.Id);
+                    else ApplyUpdate(ev.Vessel);
+                }
+                catch (Exception e) { Debug.LogError("[Conjunction] Could not apply remote vessel " + ev.Vessel.Id + ": " + e); }
+            }
+        }
+
+        private void Forget(Guid id) { _reported.Remove(id); _nextSend.Remove(id); _urgent.Remove(id); }
+
+        private void ApplyRemove(Guid id)
+        {
+            Ghosts.Forget(id);
+            Forget(id);
+            var v = FlightGlobals.FindVessel(id);
+            if (v == null) return;
+            if (v == FlightGlobals.ActiveVessel)
+            {
+                // Legitimate only when my vessel lives in someone else's simulation: it docked into theirs, or was destroyed there.
+                if (!Bubble.Following && Time.realtimeSinceStartup - Bubble.LastFollowing > 3f) { Debug.LogWarning("[Conjunction] Server removed the vessel being flown; ignoring"); return; }
+                Vessel next = null; double best = 500;
+                var loaded = FlightGlobals.VesselsLoaded;
+                for (int i = 0; i < loaded.Count; i++)
+                {
+                    if (loaded[i] == v) continue;
+                    double d = Vector3d.Distance(loaded[i].vesselTransform.position, v.vesselTransform.position);
+                    if (d < best) { best = d; next = loaded[i]; }
+                }
+                if (next == null) { Debug.LogWarning("[Conjunction] My vessel was removed and there is nothing nearby to switch to"); return; }
+                Debug.Log("[Conjunction] My vessel no longer exists (docked or destroyed in the shared simulation); switching to " + next.vesselName);
+                ScreenMessages.PostScreenMessage("Conjunction: your vessel is now part of " + next.vesselName, 6f, ScreenMessageStyle.UPPER_CENTER);
+                // If I end up flying it (my kerbal boarded my own ship there), it stays in that machine's simulation.
+                Bubble.Inherit(_session.DelegateOf(id));
+                FlightGlobals.ForceSetActiveVessel(next);
+            }
+            if (v.loaded) CrewSync.Shield(v, v.Die); // in physics range: let KSP tear the parts down properly (crew kept: M8)
+            else DestroyUnloaded(v);
+        }
+
+        private void ApplyUpdate(VesselBlob blob)
+        {
+            Ghosts.Note(blob);
+            // There must be exactly one Vessel per id. If a duplicate ever exists, keep the loaded one (or the first)
+            // and remove the rest, and say so: a duplicate means a bug somewhere else.
+            Vessel existing = null; int matches = 0;
+            var all = FlightGlobals.Vessels;
+            for (int i = all.Count - 1; i >= 0; i--)
+            {
+                var v = all[i];
+                if (v == null || v.id != blob.Id) continue;
+                matches++;
+                if (existing == null) existing = v;
+                else if (v.loaded && !existing.loaded) { DestroyUnloaded(existing); existing = v; }
+                else if (!v.loaded) DestroyUnloaded(v);
+            }
+            if (matches > 1) Debug.LogWarning("[Conjunction] " + matches + " copies of vessel '" + blob.Name + "' " + blob.Id + " existed; removed the extras");
+
+            var node = VesselCodec.Decode(blob.Data);
+            int newParts = node.GetNodes("PART").Length;
+            if (existing != null && existing == FlightGlobals.ActiveVessel)
+            {
+                // My own vessel as the shared simulation has it. Only its structure matters here (docking, staging, a lost
+                // part): then the vessel under the camera is replaced by the simulator's version.
+                if (Bubble.Following && newParts == existing.parts.Count) { _simCopy = node; _simCopyId = blob.Id; SyncCrew(existing, node); }
+                if (!Bubble.Following || newParts == existing.parts.Count) return;
+                Debug.Log("[Conjunction] My vessel changed structure in the shared simulation (" + existing.parts.Count + " -> " + newParts + " parts); replacing the local copy");
+                try
+                {
+                    // The old vessel object stays alive (emptied, out of the game's lists) until the switch is done: stock code that
+                    // listens to vessel loading and switching reads "the vessel we come from" and throws when there is none
+                    // (seen: Rendezvous.onVesselLoaded, ManeuverTool.onVesselSwitching).
+                    existing.Unload();
+                    RemoveFromGame(existing);
+                    Forget(blob.Id);
+                    EnsureCrew(HighLogic.CurrentGame, node);
+                    var replaced = HighLogic.CurrentGame.AddVessel(node);
+                    var fresh = replaced != null ? replaced.vesselRef : null;
+                    if (fresh == null) { UnityEngine.Object.Destroy(existing.gameObject); Debug.LogError("[Conjunction] Replacing my vessel failed: the new copy did not load"); return; }
+                    FlightGlobals.fetch.activeVessel = fresh;
+                    fresh.Load();
+                    FlightGlobals.fetch.activeVessel = existing;
+                    OrbitPhysicsManager.HoldVesselUnpack(5);
+                    FlightGlobals.ForceSetActiveVessel(fresh);
+                    UnityEngine.Object.Destroy(existing.gameObject);
+                    Debug.Log("[Conjunction] Now on the replaced vessel: " + fresh.vesselName + ", " + fresh.parts.Count + " parts");
+                }
+                catch (Exception e) { Debug.LogError("[Conjunction] Replacing my vessel failed: " + e); }
+                return;
+            }
+            if (existing != null && existing.loaded)
+            {
+                // In physics range. Its position comes from live state (BubbleSync); the full vessel is only needed
+                // when its structure changed (staging, docking, a part lost) and it is flown by someone else.
+                int from = _session.OwnerOf(blob.Id);
+                if (from == 0 || from == _session.MyId) return;
+                if (newParts == existing.parts.Count) return;
+                Debug.Log("[Conjunction] " + existing.vesselName + " changed structure (" + existing.parts.Count + " -> " + newParts + " parts); reloading it");
+                existing.Unload();
+            }
+            Forget(blob.Id);
+            if (existing != null)
+            {
+                if (TryUpdateOrbitInPlace(existing, node)) return;
+                Debug.Log("[Conjunction] Replacing unloaded vessel '" + blob.Name + "' " + blob.Id.ToString("N").Substring(0, 8) + " (sit " + existing.situation + " -> " + node.GetValue("sit") + ", parts "
+                          + (existing.protoVessel != null ? existing.protoVessel.protoPartSnapshots.Count : -1) + " -> " + newParts + ", flown by other: " + _session.ControlledByOther(blob.Id) + ")");
+                DestroyUnloaded(existing);
+            }
+            else Debug.Log("[Conjunction] Adding vessel '" + blob.Name + "' " + blob.Id.ToString("N").Substring(0, 8));
+            EnsureCrew(HighLogic.CurrentGame, node);
+            HighLogic.CurrentGame.AddVessel(node);
+        }
+
+        /// <summary>
+        /// Cheap path for the common case: same vessel, still coasting, only the orbit moved. Avoids
+        /// re-creating the vessel (which would drop it as a map target) every few seconds.
+        /// </summary>
+        private static bool TryUpdateOrbitInPlace(Vessel v, ConfigNode node)
+        {
+            var orbit = node.GetNode("ORBIT");
+            if (orbit == null || v.protoVessel == null || v.orbitDriver == null) return false;
+            if (node.GetNodes("PART").Length != v.protoVessel.protoPartSnapshots.Count) return false;
+            if (node.GetValue("sit") != v.situation.ToString()) return false;
+            if (v.situation != Vessel.Situations.ORBITING && v.situation != Vessel.Situations.SUB_ORBITAL && v.situation != Vessel.Situations.ESCAPING) return false;
+
+            double sma, ecc, inc, lpe, lan, mna, eph; int body;
+            if (!double.TryParse(orbit.GetValue("SMA"), out sma) || !double.TryParse(orbit.GetValue("ECC"), out ecc) ||
+                !double.TryParse(orbit.GetValue("INC"), out inc) || !double.TryParse(orbit.GetValue("LPE"), out lpe) ||
+                !double.TryParse(orbit.GetValue("LAN"), out lan) || !double.TryParse(orbit.GetValue("MNA"), out mna) ||
+                !double.TryParse(orbit.GetValue("EPH"), out eph) || !int.TryParse(orbit.GetValue("REF"), out body)) return false;
+            if (body < 0 || body >= FlightGlobals.Bodies.Count) return false;
+
+            v.orbitDriver.orbit.SetOrbit(inc, ecc, sma, lan, lpe, mna, eph, FlightGlobals.Bodies[body]);
+            v.orbitDriver.updateFromParameters();
+            var snap = v.protoVessel.orbitSnapShot;
+            snap.semiMajorAxis = sma; snap.eccentricity = ecc; snap.inclination = inc; snap.argOfPeriapsis = lpe;
+            snap.LAN = lan; snap.meanAnomalyAtEpoch = mna; snap.epoch = eph; snap.ReferenceBodyIndex = body;
+            return true;
+        }
+
+        /// <summary>
+        /// Remove an unloaded vessel without Vessel.Die(): Die is the "vessel was destroyed" path and has
+        /// gameplay side effects. This only takes the object out of the game.
+        /// </summary>
+        private static void RemoveFromGame(Vessel v)
+        {
+            var target = FlightGlobals.fetch.VesselTarget;
+            if (target != null && target.GetVessel() == v) FlightGlobals.fetch.SetVesselTarget(null);
+            FlightGlobals.RemoveVessel(v);
+            if (v.protoVessel != null && HighLogic.CurrentGame != null && HighLogic.CurrentGame.flightState != null)
+                HighLogic.CurrentGame.flightState.protoVessels.Remove(v.protoVessel);
+        }
+
+        private static void DestroyUnloaded(Vessel v)
+        {
+            RemoveFromGame(v);
+            UnityEngine.Object.Destroy(v.gameObject);
+        }
+    }
+
+    /// <summary>Vessel ConfigNode <-> compressed bytes. Uses the pure-managed zlib that ships with KSP (Ionic.Zip.dll).</summary>
+    public static class VesselCodec
+    {
+        public static byte[] Encode(ConfigNode vesselNode) { return Ionic.Zlib.DeflateStream.CompressString(vesselNode.ToString()); }
+
+        /// <summary>Security: inflate at most max bytes (default Wire.MaxInflatedBytes); a bomb throws instead of eating memory.
+        /// Used for every compressed payload from the network (vessels, kerbals, scenarios).</summary>
+        public static string Inflate(byte[] data, int max = Wire.MaxInflatedBytes)
+        {
+            using (var input = new Ionic.Zlib.DeflateStream(new System.IO.MemoryStream(data), Ionic.Zlib.CompressionMode.Decompress))
+            using (var output = new System.IO.MemoryStream())
+            {
+                var buf = new byte[81920]; int n;
+                while ((n = input.Read(buf, 0, buf.Length)) > 0)
+                {
+                    if (output.Length + n > max) throw new InvalidOperationException("payload inflates beyond " + max + " bytes");
+                    output.Write(buf, 0, n);
+                }
+                return System.Text.Encoding.UTF8.GetString(output.GetBuffer(), 0, (int)output.Length);
+            }
+        }
+
+        public static ConfigNode Decode(byte[] data)
+        {
+            var root = ConfigNode.Parse(Inflate(data));
+            var vessel = root.GetNode("VESSEL");
+            if (vessel == null) throw new InvalidOperationException("blob does not contain a VESSEL node");
+            return vessel;
+        }
+    }
+}
