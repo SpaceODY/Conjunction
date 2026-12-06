@@ -29,6 +29,9 @@ namespace Conjunction
         //   -conj-auto           connect and enter the universe without clicking
         private static string _profile = "", _argName = "";
         private static bool _auto;
+        // Dev mode: -conj-auto, -conj-profile or "dev = True" in settings.cfg. Only dev mode shows the Connect tab (ui.md, security display rule).
+        private static bool _devArg, _devCfg;
+        private static bool Dev => _devArg || _devCfg;
         private float _autoAt = -1f;
         private bool _autoConnected, _autoEntered;
         private int _autoRetries; // first connect can beat the server's start: retry every 10 s, at most 30 times
@@ -44,6 +47,7 @@ namespace Conjunction
                 else if (args[i] == "-conj-name" && i + 1 < args.Length) _argName = args[++i];
                 else if (args[i] == "-conj-auto") _auto = true;
             }
+            _devArg = _auto || _profile.Length > 0;
         }
 
         // Runs only until it has connected and entered once; after that the player is in charge.
@@ -174,6 +178,7 @@ namespace Conjunction
                     _name = node.GetValue("name") ?? _name;
                     _secret = node.GetValue("secret") ?? _secret;
                     _password = node.GetValue("password") ?? _password;
+                    bool dev; _devCfg = bool.TryParse(node.GetValue("dev"), out dev) && dev;
                 }
             }
             catch (Exception e) { Debug.LogWarning("[Conjunction] Could not read settings: " + e.Message); }
@@ -189,6 +194,7 @@ namespace Conjunction
                 Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath));
                 var node = new ConfigNode("CONJUNCTION");
                 node.AddValue("host", _host); node.AddValue("port", _port); node.AddValue("name", _name); node.AddValue("secret", _secret); node.AddValue("password", _password);
+                if (_devCfg) node.AddValue("dev", true);
                 node.Save(SettingsPath);
             }
             catch (Exception e) { Debug.LogWarning("[Conjunction] Could not save settings: " + e.Message); }

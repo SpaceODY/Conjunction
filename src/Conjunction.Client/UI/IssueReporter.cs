@@ -53,7 +53,7 @@ namespace Conjunction
             catch (Exception e)
             {
                 Debug.LogError("[Conjunction] Issue report failed: " + e);
-                Popup("Report an issue", "Could not write the report: " + e.Message);
+                Popup("Report an issue", "Could not write the report: " + UiSafe(e.Message));
             }
         }
 

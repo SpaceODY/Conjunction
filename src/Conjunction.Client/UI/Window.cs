@@ -62,7 +62,7 @@ namespace Conjunction
             var st = _session.State;
             if (st != _lastState)
             {
-                if (st == SessionState.Refused) Popup("Conjunction: could not join", _session.StatusText);
+                if (st == SessionState.Refused) Popup("Conjunction: could not join", UiSafe(_session.StatusText));
                 if (st == SessionState.Connected && _tab == Tab.Connect) _tab = Tab.Players;
                 _lastState = st;
             }
@@ -166,7 +166,7 @@ namespace Conjunction
         {
             var l = new List<Tab>();
             bool on = _session.State == SessionState.Connected;
-            if (!on) l.Add(Tab.Connect);
+            if (!on) { if (Dev) l.Add(Tab.Connect); }
             else
             {
                 l.Add(Tab.Players);
@@ -196,7 +196,8 @@ namespace Conjunction
 
         private void DrawBanner()
         {
-            string w = _universe.Warning;
+            string w = UiSafe(_universe.Warning);
+            if (InMenu && !Dev && _session.State != SessionState.Connected) UiStyle.Hint("Join a server from the Conjunction launcher.");
             if (w.Length > 0)
             {
                 bool bad = w.StartsWith("CONNECTION LOST") || w.StartsWith("Disconnected");
@@ -213,7 +214,7 @@ namespace Conjunction
                     var c = _session.Clock;
                     return UiStyle.C(UiStyle.Good, "● ") + "Connected   " + (c.BestRttUs / 1000.0).ToString("F0") + " ms" + (c.Synced ? "" : UiStyle.C(UiStyle.Warn, "   clock syncing"));
                 case SessionState.Connecting: return UiStyle.C(UiStyle.Warn, "● ") + "Connecting ...";
-                case SessionState.Refused: return UiStyle.C(UiStyle.Bad, "● ") + _session.StatusText;
+                case SessionState.Refused: return UiStyle.C(UiStyle.Bad, "● ") + UiSafe(_session.StatusText);
                 default: return UiStyle.C(UiStyle.Dim, "● ") + "Not connected";
             }
         }
@@ -226,7 +227,7 @@ namespace Conjunction
             if (!_showStrip || _session.State != SessionState.Connected && _universe.Warning.Length == 0) return;
             if (InMenu) return;
             var parts = new List<string>();
-            var w = _universe.Warning;
+            var w = UiSafe(_universe.Warning);
             bool bad = w.StartsWith("CONNECTION LOST") || w.StartsWith("Disconnected");
             if (bad) parts.Add(UiStyle.C(UiStyle.Bad, UiStyle.B(w)));
             else
@@ -266,6 +267,24 @@ namespace Conjunction
         }
 
         // ---------- helpers ----------
+
+        // Security display rule (ui.md): nothing on screen shows the server address or port, an IP, the password or the identity secret.
+        // Every dynamic string the window, strip, popups and Log/Diag tabs show goes through here. Masking is regex work, so results
+        // are cached per input string; the cache resets when the host, port or secrets change.
+        private readonly Dictionary<string, string> _safe = new Dictionary<string, string>();
+        private string _safeKey = "";
+        private string UiSafe(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text ?? "";
+            string key = _host + "\n" + _port + "\n" + _password + "\n" + _secret;
+            if (key != _safeKey || _safe.Count > 512) { _safe.Clear(); _safeKey = key; }
+            string r;
+            if (_safe.TryGetValue(text, out r)) return r;
+            int port; int.TryParse(_port, out port);
+            r = IssueReport.MaskForDisplay(text, _host, port, new[] { _password, _secret });
+            _safe[text] = r;
+            return r;
+        }
 
         private static void Popup(string title, string text)
         {

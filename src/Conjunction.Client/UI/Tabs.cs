@@ -10,20 +10,19 @@ namespace Conjunction
     {
         // ---------- Connect ----------
 
+        // Dev only (VisibleTabs). No host, port or password on screen: they stay in settings.cfg (security display rule, ui.md).
         private void DrawConnect()
         {
             bool busy = _session.State == SessionState.Connecting;
-            UiStyle.Section("Join a server");
+            UiStyle.Section("Dev connect");
+            UiStyle.Hint("Dev connect: uses the server in PluginData/settings" + (_profile.Length > 0 ? "-" + _profile : "") + ".cfg");
             GUI.enabled = !busy;
-            Field("Server", ref _host, 64);
-            Field("Port", ref _port, 6);
             Field("Your name", ref _name, Protocol.MaxNameLength);
-            GUILayout.BeginHorizontal(); GUILayout.Label("Password", GUILayout.Width(90)); _password = GUILayout.PasswordField(_password, '*', 64); GUILayout.EndHorizontal();
-            UiStyle.Hint("Leave the password empty if the server has none. Your name is tied to this PC: only you can use it on a server you joined.");
             GUI.enabled = true;
             GUILayout.Space(6);
             if (!Requirements.Ok) GUILayout.Label(UiStyle.C(UiStyle.Bad, "Missing required mod(s): " + Requirements.Missing + ". Install them in GameData, then restart KSP."), UiStyle.Banner);
-            if (_session.State == SessionState.Refused) GUILayout.Label(UiStyle.C(UiStyle.Bad, _session.StatusText), UiStyle.Banner);
+            if (_session.State == SessionState.Refused) GUILayout.Label(UiStyle.C(UiStyle.Bad, UiSafe(_session.StatusText)), UiStyle.Banner);
+            if (_host.Trim().Length == 0) UiStyle.Hint("No server set in the settings file.");
             if (busy)
             {
                 if (GUILayout.Button("Cancel", GUILayout.Height(28))) _session.Disconnect();
@@ -51,7 +50,7 @@ namespace Conjunction
         {
             if (InMenu)
             {
-                UiStyle.Section("Connected to " + _host);
+                UiStyle.Section(_session.ServerName.Length > 0 ? "Connected to " + UiSafe(_session.ServerName) : "Connected");
                 GUI.enabled = !_session.SnapshotPending && !_session.SnapshotReady;
                 if (GUILayout.Button(_session.SnapshotPending ? "Loading universe ..." : "Enter universe", GUILayout.Height(30))) _session.RequestEnter();
                 GUI.enabled = true;
@@ -82,7 +81,7 @@ namespace Conjunction
                 {
                     int pid = p.Id; string who = p.Name;
                     Confirm("Sync to " + who, "Jump forward " + KSPUtil.PrintTime(gap, 3, false) + " to " + who + "'s time?\n\nTheir vessels stop being ghosts and you can meet them. Time only moves forward: you cannot come back.",
-                        "Jump forward", () => ScreenMessages.PostScreenMessage("Conjunction: " + _universe.SyncTo(pid), 5f, ScreenMessageStyle.UPPER_CENTER));
+                        "Jump forward", () => ScreenMessages.PostScreenMessage("Conjunction: " + UiSafe(_universe.SyncTo(pid)), 5f, ScreenMessageStyle.UPPER_CENTER));
                 }
                 GUILayout.EndHorizontal();
             }
@@ -290,7 +289,7 @@ namespace Conjunction
         {
             if (_session.Feed.Count != _logSeen) { _logSeen = _session.Feed.Count; _scroll.y = float.MaxValue; }
             if (_session.Feed.Count == 0) UiStyle.Hint("Joins, syncs and space-race firsts appear here.");
-            for (int i = 0; i < _session.Feed.Count; i++) GUILayout.Label(_session.Feed[i], UiStyle.Small);
+            for (int i = 0; i < _session.Feed.Count; i++) GUILayout.Label(UiSafe(_session.Feed[i]), UiStyle.Small);
             GUILayout.Space(8);
             DrawReportIssue();
         }
@@ -324,10 +323,10 @@ namespace Conjunction
             UiStyle.Section("Clock");
             GUILayout.Label((c.Synced ? "synced" : "syncing") + "   rtt " + (c.BestRttUs / 1000.0).ToString("F1") + " ms   noise " + (c.SpreadUs / 1000.0).ToString("F1") + " ms   n=" + c.SampleCount, UiStyle.Small);
             UiStyle.Section("Simulator ranking");
-            foreach (var p in _session.Players.Values) GUILayout.Label(p.Name + "   rank " + (p.SimRank == int.MaxValue ? "-" : p.SimRank.ToString()) + "   perf " + p.Perf.ToString("F1") + "   ping " + p.PingMs + " ms", UiStyle.Small);
+            foreach (var p in _session.Players.Values) GUILayout.Label(UiSafe(p.Name) + "   rank " + (p.SimRank == int.MaxValue ? "-" : p.SimRank.ToString()) + "   perf " + p.Perf.ToString("F1") + "   ping " + p.PingMs + " ms", UiStyle.Small);
             UiStyle.Section("Bubble");
             if (_universe.Bubble.OverlayLines.Count == 0) UiStyle.Hint("No other vessels in physics range.");
-            foreach (var line in _universe.Bubble.OverlayLines) GUILayout.Label(line, UiStyle.Small);
+            foreach (var line in _universe.Bubble.OverlayLines) GUILayout.Label(UiSafe(line), UiStyle.Small);
             if (_universe.Active) GUILayout.Label("UT " + Planetarium.GetUniversalTime().ToString("F0") + "   vessels " + (FlightGlobals.fetch != null ? FlightGlobals.Vessels.Count : 0), UiStyle.Small);
         }
     }

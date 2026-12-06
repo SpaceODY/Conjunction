@@ -26,6 +26,9 @@ namespace Conjunction.Shared
             new Regex(@"\b[0-9a-fA-F]{32,}\b", RegexOptions.Compiled),
             new Regex(@"\b[A-Za-z0-9+_-]{40,}={0,2}", RegexOptions.Compiled),
         };
+        private const int IpV4 = 4, IpV6 = 5;
+        // compressed IPv6 ("2001:db8::1", "::1", "fe80::1%3"): needs "::", so clock times like 00:12:34 are never hit
+        private static readonly Regex IpV6Short = new Regex(@"(?i)(?<![0-9a-z:])(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?(?:%\w+)?(?![0-9a-z:])", RegexOptions.Compiled);
         private static readonly string[] Replacements = { "$1$2<removed>", "<email>", "$1<user>", "$1<user>", "<ip>", "<ip>", "<token>", "<token>" };
 
         /// <summary>Text with the given secrets (exact, case-insensitive) and every pattern above replaced. Loopback 127.0.0.1 stays.</summary>
@@ -44,19 +47,57 @@ namespace Conjunction.Shared
             }
             for (int i = 0; i < Patterns.Length; i++)
             {
-                string src = text;
-                text = Patterns[i].Replace(src, m =>
-                {
-                    if (i == 4)
-                    {
-                        if (m.Value == "127.0.0.1") return m.Value;
-                        // version numbers, not host addresses: 0.x.x.x, x.x.x.0 (assembly versions; .0 is a network, not a host), v1.2.3.4, part of a longer dotted number
-                        char before = m.Index > 0 ? src[m.Index - 1] : ' ';
-                        if (m.Value.StartsWith("0.") || m.Value.EndsWith(".0") || before == 'v' || before == 'V' || before == '.' || char.IsDigit(before)) return m.Value;
-                    }
-                    return m.Result(Replacements[i]);
-                });
+                if (i == IpV4 || i == IpV6) { text = MaskIps(Patterns[i], text, "<ip>", true); continue; }
+                text = Patterns[i].Replace(text, Replacements[i]);
             }
+            text = MaskIps(IpV6Short, text, "<ip>", true);
+            return text;
+        }
+
+        // IP addresses only. Version numbers stay: 0.x.x.x, x.x.x.0 (assembly versions; .0 is a network, not a host), v1.2.3.4,
+        // part of a longer dotted number. keepLoopback: 127.0.0.1 stays (log files); the on-screen mask hides it too.
+        private static string MaskIps(Regex re, string src, string with, bool keepLoopback)
+        {
+            return re.Replace(src, m =>
+            {
+                if (re == IpV6Short && m.Value.Length < 3) return m.Value; // a bare "::" is not an address
+                if (re == Patterns[IpV4])
+                {
+                    if (m.Value == "127.0.0.1") return keepLoopback ? m.Value : with;
+                    char before = m.Index > 0 ? src[m.Index - 1] : ' ';
+                    if (m.Value.StartsWith("0.") || m.Value.EndsWith(".0") || before == 'v' || before == 'V' || before == '.' || char.IsDigit(before)) return m.Value;
+                }
+                else if (keepLoopback && m.Value == "::1") return m.Value;
+                return with;
+            });
+        }
+
+        /// <summary>
+        /// Text safe to show in the game's UI (security display rule, docs ui.md): the server host (case-insensitive) and a ":port"
+        /// right after it become "the server"; the given secrets (password, identity secret, ...) become "<hidden>"; every IPv4/IPv6
+        /// address becomes "<address>", loopback included. Version numbers stay. Only addresses and secrets are touched, so ordinary
+        /// words like "password" in a message are kept (unlike Scrub).
+        /// </summary>
+        public static string MaskForDisplay(string text, string host, int port, IEnumerable<string> secrets)
+        {
+            if (string.IsNullOrEmpty(text)) return text ?? "";
+            host = (host ?? "").Trim();
+            if (host.Length > 0)
+            {
+                // "[host]:port", "host:port", "host port N" forms; plain ":digits" after the host whatever the port
+                text = Regex.Replace(text, @"\[?" + Regex.Escape(host) + @"\]?(?::\d{1,5})?", "the server", RegexOptions.IgnoreCase);
+                if (port > 0) text = Regex.Replace(text, @"the server port " + port + @"\b", "the server", RegexOptions.IgnoreCase);
+            }
+            if (secrets != null)
+            {
+                var list = new List<string>();
+                foreach (var s in secrets) if (!string.IsNullOrEmpty(s) && s.Trim().Length >= 3) list.Add(s.Trim());
+                list.Sort((a, b) => b.Length.CompareTo(a.Length));
+                foreach (var s in list) text = Regex.Replace(text, Regex.Escape(s), "<hidden>", RegexOptions.IgnoreCase);
+            }
+            text = MaskIps(Patterns[IpV4], text, "<address>", false);
+            text = MaskIps(Patterns[IpV6], text, "<address>", false);
+            text = MaskIps(IpV6Short, text, "<address>", false);
             return text;
         }
 
