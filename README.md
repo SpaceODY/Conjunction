@@ -7,10 +7,26 @@ formation flight, rovers bumping into each other and crew boarding another playe
 > **Status: in development, not yet released.** The `dev` branch is ongoing work and may be broken at any moment.
 > `main` only gets builds that have been tested and packaged, and releases are made from `main`.
 > Bug reports and mod-support requests are welcome in [Issues](../../issues).
+>
+> **Beta:** Conjunction is pre-release. Expect changes between versions, and a server's universe may need to be reset
+> when you update. How it works underneath (physics authority, contact, time, the network protocol) is still
+> evolving and may change substantially.
+
+## Documentation
+
+| For | Read |
+|---|---|
+| Players | [Player Guide](docs/player-guide.md): install, joining, your identity, nations, time and ghosts, permissions |
+| Server hosts | [Server Host Guide](docs/host-guide.md): Windows and Linux, ports, playit.gg or Tailscale, config, web admin, backups |
+| Developers | [Developer Docs](docs/dev/README.md) and [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Everyone | [Feature status](docs/status.md): what works today and what is coming |
+
+This README is the overview; the guides have the details.
 
 ---
 
 ## Contents
+- [Documentation](#documentation)
 - [Features](#features)
 - [How it works](#how-it-works)
 - [Installing (players)](#installing-players)
@@ -148,7 +164,7 @@ Then:
    `GameData` folder.
 2. Start KSP (from the copied folder). Without Harmony or ModuleManager, Conjunction says what is missing and won't connect.
 
-There are no release downloads yet (see Status).
+There are no release downloads yet (see Status). Full steps: [Player Guide](docs/player-guide.md).
 
 ---
 
@@ -170,6 +186,8 @@ There are no release downloads yet (see Status).
 ---
 
 ## Hosting a server
+
+Full steps, including Linux with systemd and remote access: [Server Host Guide](docs/host-guide.md).
 
 1. Download the server for your OS from a release, or build it (see below). Windows and Linux x64 are supported.
 2. Run `ConjunctionServer` once. It creates `data/config.json` and the universe files.
@@ -316,15 +334,17 @@ Source layout:
 - `src/Conjunction.Shared`: the wire protocol and code shared by both
 - `third_party/LiteNetLib`: the networking library, vendored with small patches listed in `README-CONJUNCTION.md`
 
-Branches: open pull requests against `dev`.
+Branches: open pull requests against `dev`. See [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Developer Docs](docs/dev/README.md).
 
 ---
 
 ## License and credits
 
-MIT, see [LICENSE](LICENSE). LiteNetLib keeps its own MIT license (`third_party/LiteNetLib/LICENSE.txt`).
+MIT, see [LICENSE](LICENSE). The names Conjunction, SpaceODY and ODY Studios and their logos are not covered by the
+license: see [TRADEMARKS.md](TRADEMARKS.md). LiteNetLib keeps its own MIT license (`third_party/LiteNetLib/LICENSE.txt`).
 
-- Created by **SpaceODY**. Developed together with Claude (Anthropic), credited as co-author on commits.
+- Created by **SpaceODY / ODY Studios**. Developed together with Claude (Anthropic), credited as co-author on commits.
 - [LiteNetLib](https://github.com/RevenantX/LiteNetLib) by RevenantX and contributors (MIT).
 - Thanks to the authors of LunaMultiplayer and DarkMultiPlayer, whose public work showed which problems KSP
   multiplayer has to solve. Conjunction shares no code with them.

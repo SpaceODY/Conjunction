@@ -1,0 +1,59 @@
+# Feature status
+
+*Describes Conjunction 0.10.x (network protocol 15). Update this table first when a feature lands.*
+
+| State | Meaning |
+|---|---|
+| **Available** | In the current build and tested in game |
+| **In testing** | Built on a development branch; not yet in a release |
+| **Planned** | Designed or agreed; not built yet |
+
+## Gameplay
+
+| Feature | State | Notes |
+|---|---|---|
+| Shared persistent universe on a dedicated server | Available | |
+| Close-range physics: docking, Klaw, staging, EVA, crew transfer, rovers, planes | Available | |
+| 3 or more players in one physics bubble | Available | |
+| Breaking Ground robotics and deployed science | Available | |
+| Per-player time, ghosts and Sync | Available | Ghost markers for vessels under physics and a warning before Sync skips a manoeuvre node: Planned |
+| Group warp ("warp with me") | Planned | |
+| Nations, per-nation career, space-race board | Available | |
+| Vessel and astronaut permissions | Available | Ownership transfer, per-nation defaults: Planned |
+| Reconnect without leaving flight, desync repair | Available | |
+| Restart Flight (replaces Revert) | Available | |
+| Landed anchor (parked ships never creep) | Available | *Base mode* for ships held while flown: Planned |
+| Shared control of one vessel (pilot, engineer roles) | Planned | |
+| Air combat with BDArmory | Planned | BDArmory stays unsupported until then |
+
+## Players
+
+| Feature | State | Notes |
+|---|---|---|
+| In-game Conjunction window (F8) | Available | |
+| Redesigned in-game window with tabs and toolbar button | In testing | |
+| Conjunction launcher: server list, mod check, start KSP | In testing | Will become the only way to start Conjunction |
+| Mod install through CKAN from the launcher | In testing | |
+| Identity as a key pair (replaces today's identity secret) | Planned | See the Player Guide, *Your identity* |
+| Release downloads | Planned | Build from source until the first release |
+
+## Hosting
+
+| Feature | State | Notes |
+|---|---|---|
+| Windows and Linux x64 server | Available | |
+| Linux arm64 server | Planned | |
+| Web admin page | Available | |
+| Web admin redesign | In testing | |
+| Server modpack (`modpack.ckan`) | In testing | Arrives with the launcher |
+| Server on .NET 10 | Planned | Self-contained builds need no .NET install either way |
+| TCP fallback for networks that block UDP | Planned | |
+
+## Mod support
+
+| Mod | State |
+|---|---|
+| Stock KSP 1.12.5, Making History, Breaking Ground | Available |
+| Harmony, ModuleManager | Required |
+| Scatterer, EVE, MechJeb, Kerbal Engineer Redux, FreeIVA, Atmosphere Autopilot | Planned (tested first) |
+| Others | Request them in [Issues](https://github.com/SpaceODY/Conjunction/issues/new/choose) |
