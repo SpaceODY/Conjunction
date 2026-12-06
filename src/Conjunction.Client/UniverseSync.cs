@@ -175,13 +175,15 @@ namespace Conjunction
             Bubble.Unhook();
         }
 
-        private void OnLevelLoaded(GameScenes scene) { _sceneLoadedAt = Time.realtimeSinceStartup; }
+        private void OnLevelLoaded(GameScenes scene) { _sceneLoadedAt = Time.realtimeSinceStartup; _sceneLoading = false; }
+        private bool _sceneLoading; private float _loadRequestedAt; // between the load request and the loaded scene: the clock still shows the old scene's time
         private void MarkUrgent(Vessel v) { if (v != null) _urgent.Add(v.id); }
         private void OnSituation(GameEvents.HostedFromToAction<Vessel, Vessel.Situations> a) { MarkUrgent(a.host); }
 
         // Leaving flight: vessels are still alive here, so send their final state before KSP unloads them.
         private void OnSceneLeaving(GameScenes next)
         {
+            _sceneLoading = true; _loadRequestedAt = Time.realtimeSinceStartup;
             if (!Active) return;
             var here = HighLogic.LoadedScene;
             if ((here == GameScenes.SPACECENTER || here == GameScenes.TRACKSTATION) && HighLogic.CurrentGame != null && next != GameScenes.MAINMENU)
@@ -232,7 +234,8 @@ namespace Conjunction
                            && (HighLogic.LoadedScene != GameScenes.FLIGHT || FlightGlobals.ready);
             // Time never moves backwards (design.md §3): a scene that loaded an older save (a path that skips the stock save
             // on leaving flight) must not rewind my clock. Seen 2026-12-05: FLIGHT -> SPACECENTER without a save, UT -90 000 s.
-            if (hasVessels && FlightGlobals.fetch != null && (HighLogic.LoadedScene != GameScenes.FLIGHT || FlightGlobals.ready))
+            if (_sceneLoading && Time.realtimeSinceStartup - _loadRequestedAt > 60f) _sceneLoading = false; // a cancelled load
+            if (hasVessels && !_sceneLoading && FlightGlobals.fetch != null && (HighLogic.LoadedScene != GameScenes.FLIGHT || FlightGlobals.ready))
             {
                 double utHere = Planetarium.GetUniversalTime();
                 if (utHere > _highUT) _highUT = utHere;
