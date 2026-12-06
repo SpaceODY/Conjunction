@@ -116,7 +116,11 @@ namespace Conjunction.Shared
         {
             if (string.IsNullOrEmpty(name)) return false;
             var sb = new StringBuilder(name.Length);
-            string n; try { n = name.Normalize(NormalizationForm.FormKD).ToLowerInvariant(); } catch (ArgumentException) { return true; }
+            // Fullwidth forms (U+FF01-FF5E) folded by hand: the server runs with invariant globalization, where Normalize
+            // leaves them as they are (found by the test suite on Windows, 2026-12-06).
+            var folded = new StringBuilder(name.Length);
+            foreach (char c in name) folded.Append(c >= (char)0xFF01 && c <= (char)0xFF5E ? (char)(c - 0xFEE0) : c);
+            string n; try { n = folded.ToString().Normalize(NormalizationForm.FormKD).ToLowerInvariant(); } catch (ArgumentException) { return true; }
             foreach (char c in n)
                 if (c >= 'a' && c <= 'z' || c >= '0' && c <= '9') sb.Append(c == '0' ? 'o' : c);
             string s = sb.ToString();

@@ -171,6 +171,7 @@
             </ListBox>
             <TextBlock x:Name="EmptyHint" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="24" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="420"
                        Text="No servers yet. Choose Add server and type the address your host gave you, for example a playit.gg address."/>
+            <Button x:Name="RetryPublicBtn" Content="Retry" Style="{StaticResource GlassButton}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,110,0,0" Click="RetryPublic_Click"/>
           </Grid>
         </Border>
 
@@ -303,7 +304,11 @@
                       <TextBlock Text="{Binding Name}" FontSize="14"/>
                       <TextBlock Text="{Binding Detail}" Foreground="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="36"/>
                     </StackPanel>
-                    <Button Grid.Column="1" Content="{Binding Action}" Style="{StaticResource Link}" Tag="{Binding Id}" IsEnabled="{Binding CanAdd}" VerticalAlignment="Center" Click="PersonalAdd_Click"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                      <Button Content="{Binding Alt}" Style="{StaticResource Link}" Tag="{Binding AltTag}" IsEnabled="{Binding CanAdd}" Visibility="{Binding AltShown}" Margin="0,0,14,0" Click="PersonalAdd_Click"
+                              ToolTip="Install the version Conjunction was tested with instead of the newest."/>
+                      <Button Content="{Binding Action}" Style="{StaticResource Link}" Tag="{Binding Id}" IsEnabled="{Binding CanAdd}" Click="PersonalAdd_Click"/>
+                    </StackPanel>
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>

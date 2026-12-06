@@ -8,6 +8,7 @@
     <RootNamespace>Conjunction.Shared</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../official/mod-compat.txt" LogicalName="mod-compat.txt" Condition="Exists('../../official/mod-compat.txt')" />
     <!-- security: the server uses the vendored LiteNetLib too (fragment limits patch), not the NuGet package -->
     <Compile Include="../../third_party/LiteNetLib/**/*.cs" Link="LiteNetLib/%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- Ed25519 / X25519 / ChaCha20-Poly1305: see third_party/BouncyCastle/README-CONJUNCTION.md -->

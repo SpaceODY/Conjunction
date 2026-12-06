@@ -41,8 +41,8 @@ namespace Conjunction.Server
                     Launches = P(c.MaxLaunches, a.Launches), LaunchWindowSeconds = Math.Max(1, P(c.LaunchWindowSeconds, a.LaunchWindowSeconds)),
                     DebrisMinutes = P(c.DebrisMinutes, a.DebrisMinutes),
                     AntiExploit = c.AntiExploit == "on" || (c.AntiExploit != "off" && c.Public),
-                    TerrainDetail = c.TerrainDetail == "any" ? 0 : LimitSet.TerrainIndex(c.TerrainDetail) > 0 ? LimitSet.TerrainIndex(c.TerrainDetail) : a.TerrainDetail,
-                    ModTerrainColliders = c.ModTerrainColliders == "on",
+                    TerrainDetail = c.TerrainDetail == "any" ? 0 : LimitSet.TerrainIndex(c.TerrainDetail) > 0 ? LimitSet.TerrainIndex(c.TerrainDetail) : AutoTerrain(a.TerrainDetail),
+                    ModTerrainColliders = c.ModTerrainColliders == "on" || (c.ModTerrainColliders != "off" && AutoDefault("ModTerrainColliders") == "on"),
                 };
             }
         }
@@ -344,5 +344,9 @@ namespace Conjunction.Server
                 recent = _limitEvents.AsEnumerable().Reverse().Take(50).Select(e => new { utc = e.Utc, player = e.Player, kind = e.Kind, text = e.Text }).ToList(),
             };
         }
+    
+        /// <summary>"auto" settings follow SpaceODY's mod compatibility data (ModCompat.Defaults), else the built-in value.</summary>
+        private static string AutoDefault(string key) { lock (ModCompat.Sync) { string v; return ModCompat.Defaults.TryGetValue(key, out v) ? v : null; } }
+        private static int AutoTerrain(int builtIn) { int i = LimitSet.TerrainIndex(AutoDefault("TerrainDetail") ?? ""); return i > 0 ? i : builtIn; }
     }
 }

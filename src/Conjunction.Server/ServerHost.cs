@@ -360,8 +360,29 @@ namespace Conjunction.Server
             foreach (var c in _conns.Values) if (c.InUniverse && c != except) c.Peer.Send(_writer, DeliveryMethod.ReliableOrdered);
         }
 
+        /// <summary>Fetch SpaceODY's mod compatibility data from the repo at start (tests turn it off: no network).</summary>
+        public static bool CompatFetch = true;
+        private volatile string _compatText;
+        private string CompatCache => Path.Combine(_dir, ModCompatData.CacheName);
+
         public bool Start(int portOverride = -1)
         {
+            var compat = ModCompatData.LoadLocal(CompatCache, Log);
+            if (compat != null) Log("Mod compatibility data: " + compat.Source + ", issued " + compat.Issued + ", " + compat.Mods.Count + " mods");
+            if (CompatFetch) System.Threading.Tasks.Task.Run(async () =>
+            {
+                try
+                {
+                    using (var h = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) })
+                    using (var r = await h.GetAsync(ModCompatData.RepoUrl).ConfigureAwait(false))
+                    {
+                        if (!r.IsSuccessStatusCode) return;   // 404 while the repo is private: the built-in copy stays
+                        var b = await r.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                        if (b.Length <= ModCompatData.MaxBytes) _compatText = System.Text.Encoding.UTF8.GetString(b);
+                    }
+                }
+                catch (Exception) { }
+            });
             if (!LoadModPack()) return false;
             _layer = new SecureLayer(true);
             _net = new NetManager(this, _layer) { UnsyncedReceiveEvent = true, AutoRecycle = true, DisconnectTimeout = 10000, UnconnectedMessagesEnabled = true };
@@ -400,6 +421,7 @@ namespace Conjunction.Server
 
         public void Tick()
         {
+            var ct = _compatText; if (ct != null) { _compatText = null; ModCompatData.Offer(ct, CompatCache, Log); } // applied on the server thread
             if (_net == null) return;
             _net.PollEvents();
             ListingTick();

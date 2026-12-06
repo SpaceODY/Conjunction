@@ -56,6 +56,7 @@ namespace Conjunction.Launcher
             else if (kspArg != null) _kspDir = kspArg;
             else if (IsKspDir(_settings.KspDir)) _kspDir = _settings.KspDir;
             UpdateCacheRoot();
+            LoadCompat();
             NameBox.Text = _settings.PlayerName;
             ScanInstall();
             InitTabs();
@@ -64,6 +65,7 @@ namespace Conjunction.Launcher
             if (Array.IndexOf(args, "--shot") < 0) Loaded += (s, e) => FirstRun(); // privacy notice, then setup if needed
             LauncherVer.Text = "Launcher " + Version();
             Loaded += (s, e) => StartUpdateCheck(); // its own update, and an older Start menu copy replaced (docs/compatibility.md)
+            Loaded += (s, e) => FetchCompat(); // SpaceODY's mod compatibility data (MainWindow.Compat.cs)
             ShowModLogo();
             SourceInitialized += (s, e) => DarkTitleBar();
 
@@ -332,6 +334,7 @@ namespace Conjunction.Launcher
             UpdateCounts();
             EmptyHint.Text = EmptyText();
             EmptyHint.Visibility = Current.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            RetryPublicBtn.Visibility = _tab == Tab.Public && _publicDown && Current.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void List_SelectionChanged(object sender, SelectionChangedEventArgs e)

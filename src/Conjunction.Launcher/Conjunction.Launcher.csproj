@@ -19,6 +19,7 @@
     <ApplicationIcon>Assets/ConjunctionLauncher.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../official/mod-compat.txt" LogicalName="mod-compat.txt" Condition="Exists('../../official/mod-compat.txt')" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <Compile Include="../Conjunction.Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <Compile Include="../../third_party/LiteNetLib/**/*.cs" Link="LiteNetLib/%(RecursiveDir)%(Filename)%(Extension)" />

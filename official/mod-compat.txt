@@ -1,0 +1,287 @@
+CJCOMPAT1
+issued 1796588640
+{
+ "mods": [
+  {
+   "id": "Principia",
+   "kind": "blocked",
+   "why": "replaces KSP's orbital physics",
+   "folders": [
+    "Principia"
+   ]
+  },
+  {
+   "id": "FMRS",
+   "kind": "blocked",
+   "why": "flies stages in a parallel save",
+   "folders": [
+    "FMRS"
+   ]
+  },
+  {
+   "id": "KRASH",
+   "kind": "blocked",
+   "why": "simulation saves and reverts",
+   "folders": [
+    "KRASH"
+   ]
+  },
+  {
+   "id": "KSP-Recall",
+   "kind": "blocked",
+   "why": "rewrites part state behind KSP's back",
+   "folders": [
+    "999_KSP-Recall"
+   ]
+  },
+  {
+   "id": "KSP1Retooled",
+   "kind": "blocked",
+   "why": "changes core game systems",
+   "folders": [
+    "KSP1Retooled"
+   ]
+  },
+  {
+   "id": "LunaMultiplayer",
+   "kind": "blocked",
+   "why": "another multiplayer mod",
+   "folders": [
+    "LunaMultiplayer"
+   ]
+  },
+  {
+   "id": "DarkMultiPlayer",
+   "kind": "blocked",
+   "why": "another multiplayer mod",
+   "folders": [
+    "DarkMultiPlayer"
+   ]
+  },
+  {
+   "id": "PhysicsRangeExtender",
+   "kind": "blocked",
+   "why": "changes load ranges that Conjunction manages",
+   "folders": [
+    "PhysicsRangeExtender"
+   ]
+  },
+  {
+   "id": "Kerbalism",
+   "kind": "blocked",
+   "why": "replaces resources, science and crew systems",
+   "folders": [
+    "Kerbalism"
+   ]
+  },
+  {
+   "id": "KerbalConstructionTime",
+   "kind": "blocked",
+   "why": "build and revert timing does not fit shared time",
+   "folders": [
+    "KerbalConstructionTime",
+    "RP-0"
+   ]
+  },
+  {
+   "id": "RP-1",
+   "kind": "blocked",
+   "why": "career overhaul not supported yet",
+   "folders": [
+    "RP-1"
+   ]
+  },
+  {
+   "id": "BDArmory",
+   "kind": "blocked",
+   "why": "air combat needs its own sync (M11)",
+   "folders": [
+    "BDArmory"
+   ]
+  },
+  {
+   "id": "BDArmoryContinued",
+   "kind": "blocked",
+   "why": "air combat needs its own sync (M11)",
+   "folders": []
+  },
+  {
+   "id": "VesselMover",
+   "kind": "blocked",
+   "why": "teleports vessels",
+   "folders": [
+    "VesselMover"
+   ]
+  },
+  {
+   "id": "HyperEdit",
+   "kind": "blocked",
+   "why": "teleports vessels and edits orbits",
+   "folders": [
+    "HyperEdit"
+   ]
+  },
+  {
+   "id": "KAS",
+   "kind": "blocked",
+   "why": "attachments are not synced yet",
+   "folders": [
+    "KAS"
+   ]
+  },
+  {
+   "id": "KIS",
+   "kind": "blocked",
+   "why": "inventories are not synced yet",
+   "folders": [
+    "KIS"
+   ]
+  },
+  {
+   "id": "KerbalJointReinforcementContinued",
+   "kind": "every",
+   "why": "changes how parts are joined (joint physics)",
+   "verified": "3.9.0.0"
+  },
+  {
+   "id": "KerbalJointReinforcementNext",
+   "kind": "every",
+   "why": "changes how parts are joined (joint physics)"
+  },
+  {
+   "id": "KerbalJointReinforcement",
+   "kind": "every",
+   "why": "changes how parts are joined (joint physics)"
+  },
+  {
+   "id": "Scatterer",
+   "kind": "visual",
+   "quick": true,
+   "name": "Scatterer",
+   "blurb": "Atmospheres, oceans and sunlight."
+  },
+  {
+   "id": "Scatterer-config",
+   "kind": "visual"
+  },
+  {
+   "id": "Scatterer-sunflare",
+   "kind": "visual"
+  },
+  {
+   "id": "EnvironmentalVisualEnhancements",
+   "kind": "visual",
+   "quick": true,
+   "name": "Environmental Visual Enhancements",
+   "blurb": "Clouds and city lights (pick a config pack with it)."
+  },
+  {
+   "id": "EnvironmentalVisualEnhancements-HR",
+   "kind": "visual"
+  },
+  {
+   "id": "AstronomersVisualPack",
+   "kind": "visual",
+   "quick": true,
+   "name": "Astronomer's Visual Pack",
+   "blurb": "A complete cloud and planet look for EVE and Scatterer."
+  },
+  {
+   "id": "DistantObject",
+   "kind": "visual",
+   "quick": true,
+   "name": "Distant Object Enhancement",
+   "blurb": "See planets and vessels far away."
+  },
+  {
+   "id": "Deferred",
+   "kind": "visual",
+   "quick": true,
+   "name": "Deferred",
+   "blurb": "Deferred rendering: many more lights, better shadows."
+  },
+  {
+   "id": "TUFX",
+   "kind": "visual",
+   "quick": true,
+   "name": "TUFX",
+   "blurb": "Post-processing: bloom, colour grading, ambient occlusion."
+  },
+  {
+   "id": "PlanetShine",
+   "kind": "visual",
+   "quick": true,
+   "name": "PlanetShine",
+   "blurb": "Light reflected from the planet below."
+  },
+  {
+   "id": "TextureReplacer",
+   "kind": "visual",
+   "quick": true,
+   "name": "TextureReplacer",
+   "blurb": "Kerbal suits, skyboxes and reflections."
+  },
+  {
+   "id": "Waterfall",
+   "kind": "visual",
+   "quick": true,
+   "name": "Waterfall",
+   "blurb": "Engine plume effects (add a plume pack such as Stock Waterfall Effects).",
+   "verified": "0.11.1",
+   "tested": "client"
+  },
+  {
+   "id": "StockWaterfallEffects",
+   "kind": "visual",
+   "quick": true,
+   "name": "Stock Waterfall Effects",
+   "blurb": "Waterfall plumes for the stock engines.",
+   "verified": "0.8.0",
+   "tested": "client"
+  },
+  {
+   "id": "RocketSoundEnhancement",
+   "kind": "visual",
+   "verified": "0.9.13",
+   "tested": "client"
+  },
+  {
+   "id": "RocketSoundEnhancement-Config-Default",
+   "kind": "visual",
+   "quick": true,
+   "name": "Rocket Sound Enhancement",
+   "blurb": "Engine, staging and impact sounds (the plugin with its stock sound pack).",
+   "verified": "1.3.1",
+   "tested": "client"
+  },
+  {
+   "id": "Firefly",
+   "kind": "visual",
+   "quick": true,
+   "name": "Firefly",
+   "blurb": "Re-entry heating effects.",
+   "verified": "1.0.6",
+   "tested": "client"
+  },
+  {
+   "id": "Chatterer",
+   "kind": "visual",
+   "quick": true,
+   "name": "Chatterer",
+   "blurb": "Radio chatter and capsule ambience."
+  },
+  {
+   "id": "HUDReplacer",
+   "kind": "visual"
+  },
+  {
+   "id": "ZTheme",
+   "kind": "visual"
+  }
+ ],
+ "defaults": {
+  "TerrainDetail": "High",
+  "ModTerrainColliders": "off"
+ }
+}
+Z+SVOdw3teojz32qt+/ar3YMtUm9aEBblVIEFrbfxk8SQ5M5gex25R9DCx/LYyah1T4kMb4WiD0gxHKWs91qCg==

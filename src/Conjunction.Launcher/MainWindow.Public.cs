@@ -64,7 +64,7 @@ namespace Conjunction.Launcher
             switch (_tab)
             {
                 case Tab.Public:
-                    if (_publicDown) return "The public server list is unavailable right now. Your saved and recent servers still work.";
+                    if (_publicDown) return "Public server list unavailable right now. Direct connect and your saved servers still work.";
                     if (_publicFetchedUtc == DateTime.MinValue || _proving > 0) return "Looking for public servers …";
                     return "No public servers are online right now. Servers appear here when their host turns on Public in the server settings.";
                 case Tab.Recent: return "Servers you join show up here, so you can find them again.";
@@ -188,6 +188,13 @@ namespace Conjunction.Launcher
             }
         }
 
+        /// <summary>Retry under the "unavailable" note: fetch the list again now.</summary>
+        private void RetryPublic_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
+            _publicDown = false; _publicFetchedUtc = DateTime.MinValue;
+            UpdateButtons(); RefreshPublic();
+        }
+
         private static async Task<string> FetchList()
         {
             try
@@ -195,7 +202,7 @@ namespace Conjunction.Launcher
                 if (_listHttp == null)
                 {
                     System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
-                    _listHttp = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(10) };
+                    _listHttp = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(8) };
                     _listHttp.DefaultRequestHeaders.UserAgent.ParseAdd("ConjunctionLauncher/" + Protocol.ModVersion);
                 }
                 using (var resp = await _listHttp.GetAsync(ListUrl + "/v1/servers", HttpCompletionOption.ResponseHeadersRead))

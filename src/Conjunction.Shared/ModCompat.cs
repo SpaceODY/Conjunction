@@ -23,7 +23,7 @@ namespace Conjunction.Shared
         }
 
         // Ids are CKAN identifiers; folders are the GameData folder names the mod installs (for installs made without CKAN).
-        public static readonly Blocked[] BlockList =
+        public static readonly List<Blocked> BlockList = new List<Blocked>
         {
             new Blocked("Principia", "replaces KSP's orbital physics", "Principia"),
             new Blocked("FMRS", "flies stages in a parallel save", "FMRS"),
@@ -94,9 +94,44 @@ namespace Conjunction.Shared
             "RocketSoundEnhancement-Config-Default", "Firefly", "Chatterer", "HUDReplacer", "ZTheme",
         };
 
+        // The lists here are the built-in defaults; ModCompatData.Apply replaces them with SpaceODY's signed file (newer copies
+        // fetched from the repo need no new build). Readers on other threads take Sync.
+        public static readonly object Sync = new object();
+        /// <summary>Visual mods tested to need nothing from other players or the server, and the version tested (id -> version).</summary>
+        public static readonly Dictionary<string, string> TestedOn = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "Waterfall", "0.11.1" }, { "StockWaterfallEffects", "0.8.0" }, { "Firefly", "1.0.6" },
+            { "RocketSoundEnhancement", "0.9.13" }, { "RocketSoundEnhancement-Config-Default", "1.3.1" },
+        };
+        public sealed class Suggestion { public string Id = "", Name = "", Blurb = ""; }
+        /// <summary>The personal-mods quick list (suggestions only: any CKAN mod can be added).</summary>
+        public static readonly List<Suggestion> Quick = new List<Suggestion>
+        {
+            new Suggestion { Id = "Scatterer", Name = "Scatterer", Blurb = "Atmospheres, oceans and sunlight." },
+            new Suggestion { Id = "EnvironmentalVisualEnhancements", Name = "Environmental Visual Enhancements", Blurb = "Clouds and city lights (pick a config pack with it)." },
+            new Suggestion { Id = "AstronomersVisualPack", Name = "Astronomer's Visual Pack", Blurb = "A complete cloud and planet look for EVE and Scatterer." },
+            new Suggestion { Id = "DistantObject", Name = "Distant Object Enhancement", Blurb = "See planets and vessels far away." },
+            new Suggestion { Id = "Deferred", Name = "Deferred", Blurb = "Deferred rendering: many more lights, better shadows." },
+            new Suggestion { Id = "TUFX", Name = "TUFX", Blurb = "Post-processing: bloom, colour grading, ambient occlusion." },
+            new Suggestion { Id = "PlanetShine", Name = "PlanetShine", Blurb = "Light reflected from the planet below." },
+            new Suggestion { Id = "Waterfall", Name = "Waterfall", Blurb = "Engine plume effects (add a plume pack such as Stock Waterfall Effects)." },
+            new Suggestion { Id = "StockWaterfallEffects", Name = "Stock Waterfall Effects", Blurb = "Waterfall plumes for the stock engines." },
+            new Suggestion { Id = "RocketSoundEnhancement-Config-Default", Name = "Rocket Sound Enhancement", Blurb = "Engine, staging and impact sounds (the plugin with its stock sound pack)." },
+            new Suggestion { Id = "Firefly", Name = "Firefly", Blurb = "Re-entry heating effects." },
+            new Suggestion { Id = "TextureReplacer", Name = "TextureReplacer", Blurb = "Kerbal suits, skyboxes and reflections." },
+            new Suggestion { Id = "Chatterer", Name = "Chatterer", Blurb = "Radio chatter and capsule ambience." },
+        };
+        /// <summary>Server defaults for gameplay settings left on "auto" (TerrainDetail, ModTerrainColliders).</summary>
+        public static readonly Dictionary<string, string> Defaults = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "TerrainDetail", "High" }, { "ModTerrainColliders", "off" },
+        };
+        /// <summary>The version a visual mod was tested client-side on, or null.</summary>
+        public static string TestedVersion(string id) { lock (Sync) { string v; return id != null && TestedOn.TryGetValue(id, out v) ? v : null; } }
+
         public static Blocked FindBlocked(string idOrFolder)
         {
-            foreach (var b in BlockList)
+            foreach (var b in BlockList.ToArray())
             {
                 if (string.Equals(b.Id, idOrFolder, StringComparison.OrdinalIgnoreCase)) return b;
                 foreach (var f in b.Folders) if (string.Equals(f, idOrFolder, StringComparison.OrdinalIgnoreCase)) return b;

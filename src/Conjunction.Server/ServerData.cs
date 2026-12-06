@@ -91,9 +91,9 @@ namespace Conjunction.Server
         /// <summary>Terrain detail every player uses while connected: auto (= High, KSP's default), Low, Default, High, or any
         /// (each player's own; landed vessels may then sit a few cm apart between players).</summary>
         public string TerrainDetail { get; set; } = "auto";
-        /// <summary>"off" (default): colliders that mods add to the ground (Parallax rocks and the like) are turned off for every
-        /// player. "on" only when every player runs the same such mod with the same collision settings.</summary>
-        public string ModTerrainColliders { get; set; } = "off";
+        /// <summary>"auto" (SpaceODY's mod compatibility default: off), "off": colliders that mods add to the ground (Parallax
+        /// rocks and the like) are turned off for every player; "on" only when every player runs the same such mod and settings.</summary>
+        public string ModTerrainColliders { get; set; } = "auto";
         /// <summary>"auto" (on when Public), "on" or "off": refuse vessels with parts the server's part list lacks, research
         /// only with the science paid, flag impossible position jumps to the admin.</summary>
         public string AntiExploit { get; set; } = "auto";

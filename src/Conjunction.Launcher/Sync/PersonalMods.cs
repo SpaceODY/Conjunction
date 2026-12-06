@@ -16,25 +16,8 @@ namespace Conjunction.Launcher.Sync
     /// </summary>
     public static class PersonalMods
     {
-        public sealed class Suggestion { public string Id, Name, Blurb; }
-
-        /// <summary>Popular visual and sound mods, shown first. Only suggestions: any CKAN mod can be added.</summary>
-        public static readonly Suggestion[] Popular =
-        {
-            new Suggestion { Id = "Scatterer", Name = "Scatterer", Blurb = "Atmospheres, oceans and sunlight." },
-            new Suggestion { Id = "EnvironmentalVisualEnhancements", Name = "Environmental Visual Enhancements", Blurb = "Clouds and city lights (pick a config pack with it)." },
-            new Suggestion { Id = "AstronomersVisualPack", Name = "Astronomer's Visual Pack", Blurb = "A complete cloud and planet look for EVE and Scatterer." },
-            new Suggestion { Id = "DistantObject", Name = "Distant Object Enhancement", Blurb = "See planets and vessels far away." },
-            new Suggestion { Id = "Deferred", Name = "Deferred", Blurb = "Deferred rendering: many more lights, better shadows." },
-            new Suggestion { Id = "TUFX", Name = "TUFX", Blurb = "Post-processing: bloom, colour grading, ambient occlusion." },
-            new Suggestion { Id = "PlanetShine", Name = "PlanetShine", Blurb = "Light reflected from the planet below." },
-            new Suggestion { Id = "Waterfall", Name = "Waterfall", Blurb = "Engine plume effects (add a plume pack such as Stock Waterfall Effects)." },
-            new Suggestion { Id = "StockWaterfallEffects", Name = "Stock Waterfall Effects", Blurb = "Waterfall plumes for the stock engines." },
-            new Suggestion { Id = "RocketSoundEnhancement-Config-Default", Name = "Rocket Sound Enhancement", Blurb = "Engine, staging and impact sounds (the plugin with its stock sound pack)." },
-            new Suggestion { Id = "Firefly", Name = "Firefly", Blurb = "Re-entry heating effects." },
-            new Suggestion { Id = "TextureReplacer", Name = "TextureReplacer", Blurb = "Kerbal suits, skyboxes and reflections." },
-            new Suggestion { Id = "Chatterer", Name = "Chatterer", Blurb = "Radio chatter and capsule ambience." },
-        };
+        /// <summary>The quick list: SpaceODY's mod compatibility data (ModCompat.Quick, updated without a new launcher).</summary>
+        public static ModCompat.Suggestion[] Popular { get { lock (ModCompat.Sync) return ModCompat.Quick.ToArray(); } }
 
         public sealed class Item
         {
@@ -112,7 +95,23 @@ namespace Conjunction.Launcher.Sync
 
         /// <summary>On the quick list: Conjunction tested it with one player having it and another not (launcher.md "Personal
         /// mods, tested client-side"). Everything else is the player's own risk.</summary>
-        public static bool Tested(string id) => Popular.Any(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        /// <summary>On the curated quick list (known look-only mods).</summary>
+        public static bool Curated(string id) => Popular.Any(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>"Tested client-side on X", or "Untested with V; verified working on X" when the version offered is newer.</summary>
+        public static string TestNote(string id, string version)
+        {
+            string t = ModCompat.TestedVersion(id);
+            if (t == null) return "";
+            string v = System.Text.RegularExpressions.Regex.Replace(version ?? "", "^[0-9]+:", "");
+            return string.IsNullOrEmpty(v) || ModCompat.CompareVersions(v, t) <= 0 ? "Tested client-side on " + t + "." : "Untested with " + v + "; verified working on " + t + ".";
+        }
+        /// <summary>The tested version when the newest one offered is newer (the player may pin the tested one), else null.</summary>
+        public static string OlderTested(string id, string version)
+        {
+            string t = ModCompat.TestedVersion(id);
+            return t != null && !string.IsNullOrEmpty(version) && ModCompat.CompareVersions(version, t) > 0 ? t : null;
+        }
 
         public static IEnumerable<Item> Search(List<Item> all, string q)
         {
@@ -126,7 +125,9 @@ namespace Conjunction.Launcher.Sync
         public static SyncPlan Plan(IEnumerable<string> ids, InstalledMods mine, Manifest man, CkanMeta meta)
         {
             var pack = new ModPack { Name = "personal" };
-            foreach (var id in ids) pack.Depends.Add(new ModPack.Dep { Id = id });
+            // "id@version" pins that version (the one a mod was tested on)
+            foreach (var id in ids) { int at = id.IndexOf('@'); pack.Depends.Add(at > 0 ? new ModPack.Dep { Id = id.Substring(0, at), Version = id.Substring(at + 1) } : new ModPack.Dep { Id = id }); }
+            ids = ids.Select(i => i.IndexOf('@') > 0 ? i.Substring(0, i.IndexOf('@')) : i).ToList();
             var plan = Resolver.Plan(pack, mine, man, meta);
             foreach (var e in plan.Unneeded) plan.Remove.Remove(e);
             plan.Unneeded.Clear();
@@ -157,7 +158,7 @@ namespace Conjunction.Launcher.Sync
 
             // already installed by the launcher (for a server): just mark it as the player's own
             bool marked = false;
-            foreach (var id in ids)
+            foreach (var id in ids.Select(i => i.IndexOf('@') > 0 ? i.Substring(0, i.IndexOf('@')) : i))
                 if (man.Mods.TryGetValue(id, out var e) && !e.Personal && !plan.Install.Any(m => m.Id.Equals(id, StringComparison.OrdinalIgnoreCase)))
                 { e.Personal = true; marked = true; _log(id + " is now one of your own mods."); }
             if (marked) man.Save(_ksp);

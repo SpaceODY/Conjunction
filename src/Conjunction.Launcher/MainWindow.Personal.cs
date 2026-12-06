@@ -24,6 +24,10 @@ namespace Conjunction.Launcher
             public string Detail { get; set; }
             public string Action { get; set; }
             public bool CanAdd { get; set; }
+            /// <summary>"Add 0.11.1": pins the version a mod was tested on when CKAN offers a newer one ("id@version").</summary>
+            public string Alt { get; set; }
+            public string AltTag { get; set; }
+            public Visibility AltShown => Alt == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private List<PersonalMods.Item> _catalog; private DateTime _catalogTime;
@@ -91,10 +95,12 @@ namespace Conjunction.Launcher
             {
                 bool mine = man.Mods.TryGetValue(i.Id, out var en) && en.Personal;
                 bool hand = have.Contains(i.Id) && !man.Mods.ContainsKey(i.Id);
+                string note = PersonalMods.TestNote(i.Id, i.Version), older = PersonalMods.OlderTested(i.Id, i.Version);
                 return new ModRow
                 {
+                    Alt = older != null && !mine && !hand ? "Add " + older : null, AltTag = older != null ? i.Id + "@" + older : null,
                     Id = i.Id, Name = i.Name, Detail = (i.Author.Length > 0 ? "by " + i.Author + ". " : "") + (i.Abstract.Length > 0 ? i.Abstract : i.Id) + "  " + System.Text.RegularExpressions.Regex.Replace(i.Version, "^[0-9]+:", "") // epoch is CKAN's, not the mod's
-                        + (PersonalMods.Tested(i.Id) ? "  Tested client-side." : ""),
+                        + (note.Length > 0 ? "  " + note : ""),
                     Action = mine ? "Added" : hand ? "Installed" : "Add", CanAdd = !mine && !hand && !_modsBusy,
                 };
             }).ToList();
@@ -122,8 +128,9 @@ namespace Conjunction.Launcher
 
         private async void PersonalAdd_Click(object sender, RoutedEventArgs e)
         {
-            string id = (sender as Button)?.Tag as string;
-            if (id == null || _modsBusy || KspRunning()) { if (KspRunning()) ModsStatus.Text = "Close KSP first, then add mods."; return; }
+            string pick = (sender as Button)?.Tag as string;
+            if (pick == null || _modsBusy || KspRunning()) { if (KspRunning()) ModsStatus.Text = "Close KSP first, then add mods."; return; }
+            string id = pick.IndexOf('@') > 0 ? pick.Substring(0, pick.IndexOf('@')) : pick;
             var inst = NewInstaller();
             // nothing is downloaded until the player has seen every mod, version and the site it comes from
             inst.Confirm = plan =>
@@ -134,7 +141,9 @@ namespace Conjunction.Launcher
                     long total = plan.Install.Sum(m => m.Size);
                     var hosts = plan.Install.Select(m => { Uri u; return Uri.TryCreate(m.Urls.FirstOrDefault() ?? "", UriKind.Absolute, out u) ? u.Host : "?"; }).Distinct().ToList();
                     var extra = plan.Install.Where(m => !m.Id.Equals(id, StringComparison.OrdinalIgnoreCase)).Select(m => m.Id).ToList();
-                    ModsStatus.Text = (PersonalMods.Tested(id) ? "" : CustomModWarning + "\n\n") + "Install " + string.Join(", ", plan.Install.Where(m => m.Id.Equals(id, StringComparison.OrdinalIgnoreCase)).Select(m => m.ToString()))
+                    var main = plan.Install.FirstOrDefault(m => m.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+                    string tnote = main != null ? PersonalMods.TestNote(id, main.Version) : "";
+                    ModsStatus.Text = (PersonalMods.Curated(id) || ModCompat.TestedVersion(id) != null ? (tnote.Length > 0 ? tnote + "\n\n" : "") : CustomModWarning + "\n\n") + "Install " + string.Join(", ", plan.Install.Where(m => m.Id.Equals(id, StringComparison.OrdinalIgnoreCase)).Select(m => m.ToString()))
                         + (extra.Count > 0 ? " with " + Names(extra) : "") + (total > 0 ? ", " + (total / 1048576.0).ToString("0.0") + " MB" : "")
                         + ". Source: CKAN's open mod index, downloaded from " + Names(hosts) + " and checked against CKAN's published checksum.";
                     ModsConfirm.Visibility = Visibility.Visible; ModsClose.Content = "Cancel"; ModsClose.IsEnabled = true;
@@ -148,7 +157,7 @@ namespace Conjunction.Launcher
             };
             SetBusy(true);
             string err;
-            try { err = await inst.InstallPersonal(new[] { id }, _installed); }
+            try { err = await inst.InstallPersonal(new[] { pick }, _installed); }
             catch (Exception ex) { err = "Install failed: " + ex.Message; }
             ModsDone(err, err != null && err.StartsWith("Cancelled"));
         }
