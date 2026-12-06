@@ -70,7 +70,8 @@ namespace Conjunction.Launcher.Sync
     public sealed class SyncPlan
     {
         public readonly List<CkanModule> Install = new List<CkanModule>();
-        public readonly List<Manifest.Entry> Remove = new List<Manifest.Entry>(); // older versions the launcher put there
+        public readonly List<Manifest.Entry> Remove = new List<Manifest.Entry>(); // everything to take out: old versions + Unneeded
+        public readonly List<Manifest.Entry> Unneeded = new List<Manifest.Entry>(); // launcher-installed mods this server does not use
         public readonly List<string> Errors = new List<string>();
         public readonly List<string> Notes = new List<string>();
         public bool Ok => Errors.Count == 0;
@@ -107,6 +108,8 @@ namespace Conjunction.Launcher.Sync
         {
             var plan = new SyncPlan();
             var chosen = new Dictionary<string, CkanModule>(StringComparer.OrdinalIgnoreCase);
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // installed mods this server's set relies on
+            Action<string> keep = null;
             var queue = new Queue<Want>();
             string ksp = mine.KspVersion;
 
@@ -117,6 +120,21 @@ namespace Conjunction.Launcher.Sync
                 string.IsNullOrEmpty(v) ||
                 ((w.Pin == null || CkanVersion.Matches(w.Pin, v)) && (w.Min == null || CkanVersion.Compare(v, w.Min) >= 0 || CkanVersion.Matches(w.Min, v))
                  && (w.Max == null || CkanVersion.Compare(v, w.Max) <= 0 || CkanVersion.Matches(w.Max, v)));
+
+            // a launcher-installed mod that stays: its own dependencies stay too (looked up in CKAN-meta by its version)
+            keep = id =>
+            {
+                if (!used.Add(id) || !man.Mods.TryGetValue(id, out var e)) return;
+                if (!meta.Known(id)) { missing.Add(id); return; }
+                var mod = meta.Mods[id].FirstOrDefault(x => x.Version == e.Version);
+                if (mod?.Depends == null) return;
+                foreach (var rel in mod.Depends)
+                {
+                    var anyOf = MiniJson.Arr(rel, "any_of");
+                    var names = anyOf != null ? anyOf.Select(o => MiniJson.Str(o, "name")).Where(n => n != null).ToList() : new List<string> { MiniJson.Str(rel, "name") };
+                    foreach (var n in names) if (n != null) { if (mine.Find(n) != null) keep(n); else if (meta.Providers.TryGetValue(n, out var ps)) foreach (var pv in ps) if (mine.Find(pv) != null) keep(pv); }
+                }
+            };
 
             foreach (var d in pack.Depends)
             {
@@ -134,8 +152,8 @@ namespace Conjunction.Launcher.Sync
                     continue;
                 }
                 var inst = mine.Find(w.Id);
-                if (inst != null && inst.Version.Length > 0 && fits(w, inst.Version)) continue;  // already right
-                if (inst != null && inst.Version.Length == 0 && w.Pin == null && w.Min == null && w.Max == null) continue;
+                if (inst != null && inst.Version.Length > 0 && fits(w, inst.Version)) { keep(w.Id); continue; }  // already right
+                if (inst != null && inst.Version.Length == 0 && w.Pin == null && w.Min == null && w.Max == null) { keep(w.Id); continue; }
                 if (inst != null && !man.Mods.ContainsKey(w.Id))
                 {
                     plan.Errors.Add(w.Id + " " + (inst.Version.Length > 0 ? inst.Version : "(unknown version)") + " is installed, but " + w.From + " needs " + Describe(w) +
@@ -148,7 +166,8 @@ namespace Conjunction.Launcher.Sync
                 {
                     if (meta.Providers.TryGetValue(w.Id, out var provs) && provs.Count > 0)
                     {
-                        if (provs.Any(p => chosen.ContainsKey(p) || mine.Find(p) != null)) continue;
+                        var have1 = provs.FirstOrDefault(p => chosen.ContainsKey(p) || mine.Find(p) != null);
+                        if (have1 != null) { if (!chosen.ContainsKey(have1)) keep(have1); continue; }
                         if (provs.Count == 1) { queue.Enqueue(new Want { Id = provs.First(), From = w.From }); continue; }
                         plan.Errors.Add(w.Id + " can come from several mods (" + string.Join(", ", provs.OrderBy(x => x)) + "). The server's mod list must name one.");
                         continue;
@@ -172,7 +191,8 @@ namespace Conjunction.Launcher.Sync
                     if (anyOf != null)
                     {
                         var names = anyOf.Select(o => MiniJson.Str(o, "name")).Where(n => n != null).ToList();
-                        if (names.Any(n => chosen.ContainsKey(n) || have(n) != null || providedByChosen(n))) continue;
+                        var hit = names.FirstOrDefault(n => chosen.ContainsKey(n) || have(n) != null || providedByChosen(n));
+                        if (hit != null) { if (have(hit) != null) keep(hit); continue; }
                         if (names.Count > 0) queue.Enqueue(ToWant(anyOf[0], m));
                         continue;
                     }
@@ -199,6 +219,10 @@ namespace Conjunction.Launcher.Sync
                 plan.Install.Add(m);
                 if (man.Mods.TryGetValue(m.Id, out var old)) plan.Remove.Add(old);
             }
+            // switching servers: mods the launcher installed for another server, and nothing here needs, come out
+            foreach (var e in man.Mods.Values.OrderBy(x => x.Id, StringComparer.OrdinalIgnoreCase))
+                if (!used.Contains(e.Id) && !chosen.ContainsKey(e.Id) && !chosen.Values.Any(c => c.Provides.Contains(e.Id, StringComparer.OrdinalIgnoreCase)))
+                { plan.Unneeded.Add(e); plan.Remove.Add(e); }
             return plan;
         }
 
@@ -232,10 +256,12 @@ namespace Conjunction.Launcher.Sync
         private readonly string _ksp, _kspFull;
         private readonly HttpClient _http;
         private readonly Action<string> _log;
+        public readonly LocalCache Cache;
 
-        public ModInstaller(string kspDir, HttpClient http, Action<string> log)
+        public ModInstaller(string kspDir, HttpClient http, Action<string> log, LocalCache cache = null)
         {
             _ksp = kspDir; _kspFull = Path.GetFullPath(kspDir).TrimEnd('\\', '/') + Path.DirectorySeparatorChar; _http = http; _log = log;
+            Cache = cache ?? new LocalCache();
         }
 
         public static HttpClient NewHttp(string version)
@@ -264,8 +290,9 @@ namespace Conjunction.Launcher.Sync
             foreach (var n in plan.Notes) _log(n);
             if (!plan.Ok) return string.Join("\n", plan.Errors);
             if (plan.Install.Count > MaxMods) return "The server's list needs " + plan.Install.Count + " mods; the launcher installs at most " + MaxMods + ".";
-            if (plan.Install.Count == 0) { _log("Nothing to install."); return null; }
-            _log("To install: " + string.Join(", ", plan.Install.Select(m => m.ToString())));
+            if (plan.Install.Count == 0 && plan.Unneeded.Count == 0) { _log("Nothing to install."); return null; }
+            if (plan.Install.Count > 0) _log("To install: " + string.Join(", ", plan.Install.Select(m => m.ToString())));
+            if (plan.Unneeded.Count > 0) _log("To remove (not used by this server): " + string.Join(", ", plan.Unneeded.Select(e => e.Id + " " + e.Version)));
             if (Confirm != null && !await Confirm(plan).ConfigureAwait(false)) return "Cancelled. Nothing was installed.";
             return await Apply(plan, man).ConfigureAwait(false);
         }
@@ -293,10 +320,9 @@ namespace Conjunction.Launcher.Sync
             if (m.Urls.Count == 0) return (null, m + " has no download link in CKAN's list.");
             if (m.Size > MaxDownload) return (null, m + " is larger than " + Mb(MaxDownload) + "; install it by hand.");
             if (string.IsNullOrEmpty(m.Sha256) && string.IsNullOrEmpty(m.Sha1)) return (null, m + " has no published checksum, so the launcher will not install it.");
-            string dir = Path.Combine(Manifest.DataDir(_ksp), "downloads");
-            Directory.CreateDirectory(dir);
-            string path = Path.Combine(dir, Regex.Replace(m.Id + "-" + m.Version, @"[^A-Za-z0-9._+-]", "_") + ".zip");
-            if (File.Exists(path) && Verify(m, path) == null) { _log(m + ": already downloaded."); return (path, null); }
+            string path;
+            try { path = Cache.DownloadPath(m); } catch (InvalidDataException e) { return (null, e.Message); }
+            if (File.Exists(path) && Verify(m, path) == null) { LocalCache.Touch(path); _log(m + ": already downloaded."); return (path, null); }
 
             string last = null;
             foreach (var url in m.Urls)
@@ -319,6 +345,7 @@ namespace Conjunction.Launcher.Sync
                     if (bad != null) { File.Delete(part); last = bad; _log(bad); continue; }
                     if (File.Exists(path)) File.Delete(path);
                     File.Move(part, path);
+                    Cache.Trim();
                     return (path, null);
                 }
                 catch (Exception e)
@@ -491,6 +518,9 @@ namespace Conjunction.Launcher.Sync
             catch (InvalidDataException e) { return e.Message; }
             catch (Exception e) { return "Could not read a download: " + e.Message; }
 
+            // ModuleManager's cache belongs to the mod set it was built for: keep it before the set changes
+            if (Cache.SaveMm(_ksp)) _log("Kept ModuleManager's cache for the previous mod set.");
+
             // 2. old versions aside, new files in; any failure puts everything back
             string aside = Path.Combine(Manifest.DataDir(_ksp), "rollback", DateTime.UtcNow.Ticks.ToString());
             var moved = new List<KeyValuePair<string, string>>(); var written = new List<string>();
@@ -542,7 +572,9 @@ namespace Conjunction.Launcher.Sync
             man.Save(_ksp);
             PruneDirs(moved.Select(kv => kv.Key));
             try { Directory.Delete(aside, true); } catch (Exception) { }
+            foreach (var r in removes.Where(r => !plans.Any(p => p.mod.Id.Equals(r.Id, StringComparison.OrdinalIgnoreCase)))) _log("Removed " + r.Id + " " + r.Version + ".");
             foreach (var p in plans) _log("Installed " + p.mod + ".");
+            if (Cache.RestoreMm(_ksp)) _log("Restored ModuleManager's cache for this mod set: KSP will start faster.");
             return null;
         }
 

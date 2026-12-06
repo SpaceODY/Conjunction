@@ -124,6 +124,7 @@ namespace Conjunction.Launcher
         private InstalledMods _installed;
         private void ScanInstall()
         {
+            try { UpdateCacheLink(); } catch (Exception) { }
             KspDirText.Text = _kspDir.Length > 0 ? _kspDir : "";
             KspDirText.ToolTip = _kspDir;
             if (_kspDir.Length == 0)
@@ -210,6 +211,19 @@ namespace Conjunction.Launcher
         private void DarkTitleBar()
         {
             try { int on = 1; DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(this).Handle, 20, ref on, 4); } catch (Exception) { }
+        }
+
+        private void UpdateCacheLink()
+        {
+            long b = new Sync.LocalCache().Size();
+            ClearCacheBtn.Content = b > 0 ? "Clear download cache (" + (b / 1048576.0).ToString(b < 10L << 20 ? "0.0" : "0") + " MB)" : "Download cache is empty";
+            ClearCacheBtn.IsEnabled = b > 0;
+        }
+        private void ClearCache_Click(object sender, RoutedEventArgs e)
+        {
+            if (JoinOverlay.Visibility == Visibility.Visible) return; // not while a sync may be using it
+            new Sync.LocalCache().Clear();
+            UpdateCacheLink();
         }
 
         private void Folder_Click(object sender, RoutedEventArgs e)
@@ -325,8 +339,10 @@ namespace Conjunction.Launcher
 
         private void Join_Click(object sender, RoutedEventArgs e) { if (Selected != null) StartJoin(Selected); }
 
+        private bool _tidied; // the launcher already synced mods during this join: don't offer it again
         private async void StartJoin(ServerItem it)
         {
+            _tidied = false;
             int seq = ++_joinSeq;
             _joining = it;
             JoinTitle.Text = "Joining " + it.Title;
@@ -398,6 +414,15 @@ namespace Conjunction.Launcher
                 return;
             }
             _sync = null;
+            // switching from another server: mods the launcher installed for it can come out (once per join)
+            var leftovers = _installed.Mods.Where(m => m.Source == "launcher" && pack.Find(m.Id) == null).ToList();
+            if (leftovers.Count > 0 && !_tidied)
+            {
+                JoinStatus.Text = "Your required mods match. " + leftovers.Count + " mod" + (leftovers.Count == 1 ? "" : "s") + " the launcher installed for another server can be removed (kept in its cache, so switching back is quick).";
+                _sync = () => InstallMods(it, pack, lines);
+                LaunchBtn.Content = "Update mods"; LaunchBtn.Visibility = Visibility.Visible;
+                return;
+            }
             JoinStatus.Text = warned ? "Your mods match the server, with warnings." : "Your mods match the server.";
             LaunchBtn.Content = warned ? "Start anyway" : "Start KSP";
             LaunchBtn.Visibility = Visibility.Visible;
@@ -438,11 +463,16 @@ namespace Conjunction.Launcher
                         var m = plan.Install[k]; Uri u; Uri.TryCreate(m.Urls.FirstOrDefault() ?? "", UriKind.Absolute, out u);
                         list[k].Text += Environment.NewLine + "from " +(u != null ? u.Host : "?") + (m.Size > 0 ? ", " + (m.Size / 1048576.0).ToString("0.0") + " MB" : "") + (m.License.Length > 0 ? ", " + m.License : "");
                     }
+                    foreach (var e in plan.Unneeded)
+                        list.Add(new Line { Text = "Remove " + e.Id + " " + e.Version + Environment.NewLine + "not used by this server (switching back reuses the download)", Brush = B("Muted"), Glyph = "" });
                     Findings.ItemsSource = list;
-                    JoinStatus.Text = "The launcher will download " + list.Count + " mod" + (list.Count == 1 ? "" : "s") + (total > 0 ? " (" + (total / 1048576.0).ToString("0.0") + " MB)" : "")
-                                    + " from their authors' own sites, check each file against CKAN's published checksum, and install them into GameData.";
+                    int n = plan.Install.Count;
+                    JoinStatus.Text = (n > 0 ? "The launcher will download " + n + " mod" + (n == 1 ? "" : "s") + (total > 0 ? " (" + (total / 1048576.0).ToString("0.0") + " MB)" : "")
+                                          + " from their authors' own sites (or its cache), check each file against CKAN's published checksum, and install them into GameData."
+                                        : "The launcher will remove mods it installed for another server.")
+                                    + (plan.Unneeded.Count > 0 && n > 0 ? " Mods only another server uses come out." : "");
                     JoinStatus.Foreground = B("Muted");
-                    LaunchBtn.Content = "Download and install"; LaunchBtn.Visibility = Visibility.Visible;
+                    LaunchBtn.Content = plan.Install.Count > 0 ? "Download and install" : "Remove"; LaunchBtn.Visibility = Visibility.Visible;
                     JoinCancel.IsEnabled = true;
                     _confirm = tcs;
                 }));
@@ -456,6 +486,7 @@ namespace Conjunction.Launcher
                     return t.Result;
                 });
             };
+            _tidied = true;
             string err;
             try { err = await inst.Sync(pack, _installed); }
             catch (Exception e) { err = "Install failed: " + e.Message; }

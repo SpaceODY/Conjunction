@@ -241,8 +241,19 @@ The launcher installs the mods a server requires by itself, using the public met
    removes those files. Mods you installed yourself, or with CKAN, are never touched: if one is at the wrong version,
    the launcher tells you which folder to delete.
 
-Downloads and CKAN's mod list are cached in `ConjunctionLauncher/` inside your KSP folder, and nothing outside that
-KSP folder is written. Conjunction itself is not in CKAN: it comes with the launcher.
+**Switching servers.** When you join a server that needs a different set of mods, the launcher takes out the mods it
+installed for the previous server that this one does not use (never mods you installed yourself), and puts in the
+ones this server needs. Two caches make switching back quick:
+
+- Mod downloads are kept on this PC in `%LOCALAPPDATA%\Conjunction\cache\downloads`, named by their checksum and
+  checked again before every use, so a mod is downloaded once whichever server or KSP folder needs it.
+- ModuleManager's cache (`ModuleManager.ConfigCache` and friends in `GameData`) is saved for each exact set of mods
+  before the set changes, and put back when that same set returns, so KSP skips the slow first-load patching.
+  ModuleManager still checks its own checksum and rebuilds if anything differs.
+
+The cache keeps the most recently used 4 GB of downloads and 24 mod sets; **Clear download cache** in the launcher
+empties it (your installed mods stay). CKAN's mod list is cached in `ConjunctionLauncher/` in your KSP folder.
+Conjunction itself is not in CKAN: it comes with the launcher.
 
 ## Hosting a server
 
