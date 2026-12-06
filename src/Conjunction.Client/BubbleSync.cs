@@ -432,7 +432,9 @@ namespace Conjunction
                     var e = part.Modules[m] as ModuleEngines;
                     if (e != null && e.EngineIgnited && !e.flameout && e.currentThrottle >= lvl) { lvl = e.currentThrottle; running = e; }
                 }
-                if (lvl <= 0.004f) continue;
+                // Ignited at zero throttle still goes out (as the lowest code, 1/255): the copies must keep the engine ignited,
+                // or whoever flies the ship next (Request control, a new simulator) finds it shut down (2026-12-06).
+                if (running == null) continue;
                 var mme = part.FindModuleImplementing<MultiModeEngine>();
                 int mode = mme == null ? EngineCode.Single : running != null && running.engineID == mme.secondaryEngineID ? EngineCode.Secondary : EngineCode.Primary;
                 uint id = part.flightID;
@@ -475,9 +477,10 @@ namespace Conjunction
                     // Two modes: only the running mode's module shows its plume (RAPIER: air-breathing or closed cycle).
                     float lvl = mme == null || e.engineID == (secondary ? mme.secondaryEngineID : mme.primaryEngineID) ? all : 0f;
                     bool on = lvl > 0f;
+                    if (lvl <= EngineCode.IdleMax) lvl = 0f; // ignited, throttle at zero
                     if (!on && !e.EngineIgnited && e.currentThrottle <= 0f) continue; // idle and already shown idle
                     e.EngineIgnited = on; e.flameout = false;
-                    e.requestedThrottle = lvl; e.currentThrottle = lvl; e.finalThrust = on ? lvl * e.maxThrust : 0f;
+                    e.requestedThrottle = lvl; e.currentThrottle = lvl; e.finalThrust = lvl * e.maxThrust;
                     try { e.FXUpdate(); } catch (Exception) { }
                 }
             }

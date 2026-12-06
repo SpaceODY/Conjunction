@@ -11,6 +11,8 @@ namespace Conjunction.Shared
     public static class EngineCode
     {
         public const int Single = 0, Primary = 1, Secondary = 2;
+        /// <summary>Codes 1 and 2 (the lowest output) mean "ignited, throttle at zero": shown as ignited with no output.</summary>
+        public const float IdleMax = 2.5f / 255f;
 
         public static byte Encode(float level, int mode)
         {
