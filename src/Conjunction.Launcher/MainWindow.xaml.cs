@@ -50,6 +50,7 @@ namespace Conjunction.Launcher
             Loaded += (s, e) => GlassBackdrop(this);
             if (Array.IndexOf(args, "--shot") < 0) Loaded += (s, e) => FirstRun(); // privacy notice, then setup if needed
             LauncherVer.Text = "Launcher " + Version();
+            ShowModLogo();
             SourceInitialized += (s, e) => DarkTitleBar();
 
             _timer.Tick += (s, e) =>
@@ -65,6 +66,19 @@ namespace Conjunction.Launcher
 
         // Dev only: with CONJ_SHOT_DIR set, writing a file name into <dir>/shot.req saves the window there as a PNG.
         // Used by the cold end-user test, which drives the real window through UI Automation while it stays off-screen.
+        /// <summary>Fills the header's logo slot from Assets/mod-logo.png when the build carries one; the slot stays hidden otherwise.</summary>
+        private void ShowModLogo()
+        {
+            try
+            {
+                var uri = new Uri("pack://application:,,,/Assets/mod-logo.png");
+                if (Application.GetResourceStream(uri) == null) return;
+                ModLogo.Source = new System.Windows.Media.Imaging.BitmapImage(uri);
+                ModLogo.Visibility = Visibility.Visible;
+            }
+            catch (Exception) { } // no logo in this build
+        }
+
         private void ShotOnRequest()
         {
             string dir = Environment.GetEnvironmentVariable("CONJ_SHOT_DIR");

@@ -31,7 +31,9 @@
     <!-- Conjunction itself (GameData/Conjunction), zipped by tools/build.sh: installed into the player's KSP by the setup -->
     <EmbeddedResource Include="$(ConjPayload)" LogicalName="ConjunctionPayload.zip" Condition="'$(ConjPayload)' != '' And Exists('$(ConjPayload)')" />
     <!-- ODY logo and the NASA wallpapers + credits: the same files as the web admin (Theme.md) -->
-    <Resource Include="Assets/logo-192.png" />
+    <Resource Include="Assets/ody-glow.png" />
+    <Resource Include="Assets/ody-fill.png" />
+    <Resource Include="Assets/mod-logo.png" Condition="Exists('Assets/mod-logo.png')" />
     <Resource Include="Assets/ConjunctionLauncher.ico" />
     <Resource Include="Assets/Wallpapers/*.jpg" />
     <Resource Include="Assets/Wallpapers/wallpapers.json" />

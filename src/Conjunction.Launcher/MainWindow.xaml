@@ -1,4 +1,5 @@
 <Window x:Class="Conjunction.Launcher.MainWindow"
+        xmlns:local="clr-namespace:Conjunction.Launcher"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Conjunction" Width="1180" Height="720" MinWidth="940" MinHeight="600"
@@ -41,14 +42,13 @@
       <!-- side rail: who you are and what is installed -->
       <Border Background="{StaticResource Side}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
         <DockPanel Margin="24,24,24,20" LastChildFill="False">
-          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
-            <Border Width="36" Height="36" CornerRadius="8" ClipToBounds="True">
-              <Border.Background><ImageBrush ImageSource="Assets/logo-192.png" Stretch="UniformToFill"/></Border.Background>
-            </Border>
-            <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-              <TextBlock Text="Conjunction" FontFamily="{StaticResource Display}" FontSize="17" FontWeight="SemiBold"/>
-              <TextBlock x:Name="LauncherVer" Foreground="{StaticResource Muted}" FontSize="12.5"/>
+          <StackPanel DockPanel.Dock="Top">
+            <StackPanel Orientation="Horizontal" Height="40">
+              <!-- mod logo slot: shows Assets/mod-logo.png when the project has one (MainWindow.ShowModLogo) -->
+              <Image x:Name="ModLogo" Width="40" Height="40" Margin="0,0,12,0" Visibility="Collapsed" RenderOptions.BitmapScalingMode="HighQuality"/>
+              <local:OdyMark Width="77" Height="32" VerticalAlignment="Center"/>
             </StackPanel>
+            <TextBlock Margin="0,12,0,0" FontSize="13.5"><Run Text="Conjunction" FontFamily="{StaticResource Display}" FontWeight="SemiBold"/><Run Text="  "/><Run x:Name="LauncherVer" Foreground="{StaticResource Muted}"/></TextBlock>
           </StackPanel>
 
           <StackPanel DockPanel.Dock="Top" Margin="0,40,0,0">

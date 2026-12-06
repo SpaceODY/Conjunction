@@ -1,0 +1,29 @@
+<UserControl x:Class="Conjunction.Launcher.OdyMark"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False" IsTabStop="False" AutomationProperties.Name="ODY">
+  <!-- The ODY wordmark: a white fill over its own halo. The halo and a blue bloom carry the life: they breathe slowly,
+       and a band of the accent blue drifts through it. Both images share one frame (Assets/ody-*.png),
+       so they line up at any size. Off when Windows animations are turned off (see OdyMark.xaml.cs). -->
+  <Grid x:Name="Root">
+    <!-- bloom: a soft blue aura behind the letters -->
+    <Rectangle x:Name="Bloom" Fill="#4FB3FF" Opacity="0.35">
+      <Rectangle.OpacityMask><ImageBrush ImageSource="Assets/ody-fill.png" Stretch="Uniform"/></Rectangle.OpacityMask>
+      <Rectangle.Effect><BlurEffect Radius="12" KernelType="Gaussian"/></Rectangle.Effect>
+    </Rectangle>
+    <Rectangle x:Name="Halo" Opacity="0.55">
+      <Rectangle.OpacityMask><ImageBrush ImageSource="Assets/ody-glow.png" Stretch="Uniform"/></Rectangle.OpacityMask>
+      <Rectangle.Fill>
+        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5" MappingMode="RelativeToBoundingBox">
+          <LinearGradientBrush.RelativeTransform><TranslateTransform x:Name="Drift" X="-1"/></LinearGradientBrush.RelativeTransform>
+          <GradientStop Color="#FFFFFFFF" Offset="0"/>
+          <GradientStop Color="#FF4FB3FF" Offset="0.5"/>
+          <GradientStop Color="#FFFFFFFF" Offset="1"/>
+        </LinearGradientBrush>
+      </Rectangle.Fill>
+    </Rectangle>
+    <Rectangle Fill="White">
+      <Rectangle.OpacityMask><ImageBrush ImageSource="Assets/ody-fill.png" Stretch="Uniform"/></Rectangle.OpacityMask>
+    </Rectangle>
+  </Grid>
+</UserControl>
