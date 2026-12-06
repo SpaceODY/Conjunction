@@ -286,8 +286,10 @@ namespace Conjunction
         private void DrawLog()
         {
             if (_session.Feed.Count != _logSeen) { _logSeen = _session.Feed.Count; _scroll.y = float.MaxValue; }
-            if (_session.Feed.Count == 0) { UiStyle.Hint("Joins, syncs and space-race firsts appear here."); return; }
+            if (_session.Feed.Count == 0) UiStyle.Hint("Joins, syncs and space-race firsts appear here.");
             for (int i = 0; i < _session.Feed.Count; i++) GUILayout.Label(_session.Feed[i], UiStyle.Small);
+            GUILayout.Space(8);
+            DrawReportIssue();
         }
 
         // ---------- Options ----------
