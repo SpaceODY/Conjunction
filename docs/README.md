@@ -1,5 +1,7 @@
 # Conjunction documentation
 
+These pages are also published as a website: [spaceody.github.io/Conjunction](https://spaceody.github.io/Conjunction/).
+
 Pick the guide that fits you:
 
 | You want to... | Read |
