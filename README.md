@@ -243,7 +243,8 @@ There are no release downloads yet (see Status). Full steps: [Getting started](d
   the launcher; the Connect tab shows only in developer mode (`dev = True` in `settings.cfg`).
 - **Status strip:** ping, who simulates a close approach, and a red banner if the connection is lost.
 - **Chat:** the **`** key or the Chat button on the Players tab (see [Chat](#chat)).
-- **Report an issue** (Log tab): writes a scrubbed diagnostics zip and opens a prefilled GitHub bug form.
+- **Report an issue** (KSP's Esc menu in flight and at the Space Center, *Report an Issue...*; at the main menu the
+  window's Log tab): writes a scrubbed diagnostics zip and opens a prefilled GitHub bug form.
 - **Data folder:** settings, window layout and reports live in `%APPDATA%\Conjunction\client` (Linux
   `~/.config/conjunction/client`, macOS `~/Library/Application Support/Conjunction/client`), so they survive mod updates.
 - **Your identity:** a key pair made on first start and kept in your user profile (`%APPDATA%\Conjunction` on Windows,

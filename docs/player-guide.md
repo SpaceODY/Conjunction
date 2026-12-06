@@ -171,7 +171,11 @@ Every vessel has an owner and a nation. Access levels, each including the ones b
 
 ## 9. Reporting a problem
 
-Open an issue with the [issue templates](https://github.com/SpaceODY/Conjunction/issues/new/choose):
+The quickest way: press **Esc** in flight or at the Space Center and choose **Report an Issue...**. Conjunction saves a
+diagnostics zip (names, addresses, paths and passwords removed) and opens a prefilled GitHub bug form; you attach the
+zip and press Submit. Nothing is sent by itself.
+
+Or open an issue with the [issue templates](https://github.com/SpaceODY/Conjunction/issues/new/choose):
 
 - **Bug report:** what happened, how to make it happen, your Conjunction version (shown in the Conjunction window),
   your other mods, and your `KSP.log` (in the KSP folder; lines with `[Conjunction]` matter most).

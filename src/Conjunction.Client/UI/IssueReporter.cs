@@ -25,6 +25,9 @@ namespace Conjunction
                 Confirm("Report an issue", "Conjunction will save a diagnostics file and open GitHub's bug form in your browser. Nothing is sent by itself: you attach the file and press Submit.\n\nNames, addresses, paths and passwords are removed from the file.", "Continue", ReportIssue);
         }
 
+        /// <summary>From the Esc menu (EscReport): same report, description from its dialog.</summary>
+        private void ReportFromMenu(string what) { _issueWhat = what ?? ""; ReportIssue(); }
+
         private void ReportIssue()
         {
             try

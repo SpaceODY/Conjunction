@@ -223,7 +223,8 @@ namespace Conjunction
             if (_session.Feed.Count == 0) UiStyle.Hint("Joins, syncs and space-race firsts appear here.");
             for (int i = 0; i < _session.Feed.Count; i++) GUILayout.Label(UiSafe(_session.Feed[i]), UiStyle.Small);
             GUILayout.Space(8);
-            DrawReportIssue();
+            if (InMenu) DrawReportIssue(); // in game it is in KSP's Esc menu (EscReport)
+            else UiStyle.Hint("Report an issue: Esc menu → Report an Issue...");
         }
 
         // ---------- Options ----------
