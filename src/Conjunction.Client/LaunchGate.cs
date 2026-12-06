@@ -111,6 +111,9 @@ namespace Conjunction
                 // TextProButton3D.Text is a TextMeshPro; set it by reflection so we need no TMPro reference.
                 var tmp = AccessTools.Property(typeof(TextProButton3D), "Text").GetValue(menu.startBtn, null);
                 if (tmp != null) AccessTools.Property(tmp.GetType(), "text").SetValue(tmp, Ok ? "Enter Universe" : "Conjunction launcher", null);
+                // Quit closes KSP; the launcher that started it comes back on its own when KSP exits (launcher.md "While you play")
+                var q = Ok && menu.quitBtn != null ? AccessTools.Property(typeof(TextProButton3D), "Text").GetValue(menu.quitBtn, null) : null;
+                if (q != null) AccessTools.Property(q.GetType(), "text").SetValue(q, "Return to Launcher", null);
             }
             catch (Exception e) { Debug.LogWarning("[Conjunction] Could not relabel Start Game: " + e.Message); }
         }

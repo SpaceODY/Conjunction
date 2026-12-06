@@ -19,7 +19,7 @@ namespace Conjunction
     /// Main menu, "no panel" design (ui.md "Main menu"). The stock KSP logo is left exactly as it is. Under it, centred on it,
     /// floating in the scene with only a soft shadow: the Conjunction mark + name, the server's name and "players / ping",
     /// a faint divider, then the stock 3D buttons that stay (Enter Universe = stock Start Game, so LaunchGate's startGame
-    /// prefix runs; Settings, Credits, Quit), and a footnote. The other stock buttons are hidden at runtime.
+    /// prefix runs; Settings, Credits, Quit relabelled Return to Launcher), and a footnote. The other stock buttons are hidden at runtime.
     /// The server is never shown by address: only its own name, from the status query (ServerPing).
     /// </summary>
     [KSPAddon(KSPAddon.Startup.MainMenu, false)]
@@ -69,6 +69,7 @@ namespace Conjunction
                 _startScale = _menu.startBtn.transform.localScale;
                 _menu.startBtn.transform.localScale = _startScale * EnterScale;
                 Glow(_menu.startBtn.Text);
+                if (_menu.quitBtn.Text != null) _menu.quitBtn.Text.enableWordWrapping = false; // "Return to Launcher" wrapped in the stock box
                 BuildOverlay();
                 FindLogo();
                 Debug.Log("[Conjunction] Menu: no-panel layout on, " + _hidden.Count + " stock buttons hidden, camera " + (_cam != null ? _cam.name : "none"));
@@ -116,25 +117,27 @@ namespace Conjunction
             }
             Vector3 hs = ToScreen(_startHome), hg = ToScreen(_settingHome);
             float sp = Mathf.Clamp(Mathf.Abs(hs.y - hg.y), 30 * u, 90 * u); // stock button spacing at this camera pose
-            float y = top - 34 * u;
-            // brand row: mark + CONJUNCTION, centred as one
-            float fb = Mathf.Max(14f, 17 * u); Size(_brand, fb);
-            float bw = _brand.preferredWidth, mw = Mathf.Max(24f, 30 * u), gap = 8 * u, row = mw + gap + bw;
+            float y = top - 40 * u;
+            // brand row: mark + CONJUNCTION, centred as one (2026-12-06 sizing pass: both about twice the first cut)
+            float fb = Mathf.Max(24f, 34 * u); Size(_brand, fb);
+            float bw = _brand.preferredWidth, mw = Mathf.Max(44f, 60 * u), gap = 14 * u, row = mw + gap + bw;
             Put(_mark.rectTransform, cx - row / 2 + mw / 2, y, mw, mw);
             Put(_brand.rectTransform, cx - row / 2 + mw + gap + bw / 2, y, bw + 4, 2.2f * fb);
-            float fs = Mathf.Max(18f, 24 * u), ft = Mathf.Max(13f, 15 * u); // server name, stats (px)
-            y -= 0.5f * mw + 0.9f * fs; Size(_server, fs); Put(_server.rectTransform, cx, y, 900 * u, 2.2f * fs);
-            y -= 0.6f * fs + 0.7f * ft; Size(_stats, ft); Put(_stats.rectTransform, cx, y, 600 * u, 2.2f * ft);
+            // server name about the size of Settings / Credits, stats a step smaller;
+            // Enter Universe (stock size x EnterScale) stays the biggest line
+            float fs = Mathf.Max(32f, 48 * u), ft = Mathf.Max(20f, 30 * u); // the 3D menu font reads smaller than its size
+            y -= 0.5f * mw + 0.95f * fs; Size(_server, fs); Put(_server.rectTransform, cx, y, 900 * u, 2.2f * fs);
+            y -= 0.65f * fs + 0.75f * ft; Size(_stats, ft); Put(_stats.rectTransform, cx, y, 700 * u, 2.2f * ft);
             y -= 0.6f * ft + 14 * u; Put(_divider.rectTransform, cx, y, 180 * u, Mathf.Max(1f, u));
             y -= sp; Move(_menu.startBtn, cx, y);
             var eb = ScreenBounds(_menu.startBtn);
             Put(_underline.rectTransform, cx, (eb.height > 0 ? eb.yMin : y - 18 * u) - Mathf.Max(6f, 0.2f * sp), 64 * u, Mathf.Max(1f, 2 * u));
             y -= sp * 1.3f; Move(_menu.settingBtn, cx, y);
             y -= sp; Move(_menu.creditsBtn, cx, y);
-            y -= sp; Move(_menu.quitBtn, cx, y);
+            y -= sp; Move(_menu.quitBtn, cx, y); FitCollider(_menu.quitBtn);
             float ff = Mathf.Max(12f, 13 * u); y -= sp; Size(_foot, ff); Put(_foot.rectTransform, cx, y, 600 * u, 2.2f * ff);
             if (++_layouts > 1) return; // once per menu in the log: the camera glide relays out every frame
-            Debug.Log("[Conjunction] Menu layout " + Screen.width + "x" + Screen.height + ": logo " + (_logoFound ? "found" : "estimated") + " centre x " + (int)cx + ", bottom y " + (int)top);
+            Debug.Log("[Conjunction] Menu layout " + Screen.width + "x" + Screen.height + ": server " + (int)fs + " px, stats " + (int)ft + " px, logo " + (_logoFound ? "found" : "estimated") + " centre x " + (int)cx + ", bottom y " + (int)top);
         }
 
         /// <summary>Puts a stock 3D button so its text's centre is at the screen point (x, y).</summary>
@@ -147,6 +150,15 @@ namespace Conjunction
             Vector3 at = ToScreen(t.position);
             Vector2 off = r.height > 0 ? r.center - new Vector2(at.x, at.y) : Vector2.zero; // text centre vs pivot
             t.position = _cam.ScreenToWorldPoint(new Vector3(x - off.x, y - off.y, at.z));
+        }
+
+        /// <summary>The longer "Return to Launcher" label is wider than the stock Quit hit box: widen the box to the text.</summary>
+        private static void FitCollider(TextProButton3D b)
+        {
+            var col = b.GetComponent<BoxCollider>(); var rend = b.Text != null ? b.Text.GetComponent<Renderer>() : null;
+            if (col == null || rend == null) return;
+            float w = Mathf.Abs(b.transform.InverseTransformVector(new Vector3(rend.bounds.size.x, 0, 0)).x);
+            if (w > col.size.x) col.size = new Vector3(w * 1.05f, col.size.y, col.size.z);
         }
 
         private Rect ScreenBounds(TextProButton3D b)
@@ -240,7 +252,7 @@ namespace Conjunction
             _mark.preserveAspect = true;
             var sh = _mark.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(0, 0, 0, 0.6f); sh.effectDistance = new Vector2(1, -1);
             var sans = UISkinManager.TMPFont ?? font; // KSP's own UI font: small grey lines stay readable
-            _brand = Label("Brand", sans, Grey); _brand.fontStyle = FontStyles.Bold; _brand.text = "CONJUNCTION"; _brand.characterSpacing = 24;
+            _brand = Label("Brand", sans, Grey); _brand.fontStyle = FontStyles.Bold; _brand.text = "CONJUNCTION"; _brand.characterSpacing = 20;
             _server = Label("Server", font, Color.white);
             _stats = Label("Stats", sans, Quiet);
             _divider = Img("Divider", new Color(1, 1, 1, 0.2f));
