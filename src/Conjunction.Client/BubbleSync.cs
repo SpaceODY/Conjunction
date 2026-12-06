@@ -369,26 +369,28 @@ namespace Conjunction
             _engBuf.Clear();
             for (int i = 0; i < a.parts.Count && _engBuf.Count < VesselState.MaxEngines * 5; i++)
             {
-                var part = a.parts[i]; float lvl = 0f;
+                var part = a.parts[i]; float lvl = 0f; ModuleEngines running = null;
                 for (int m = 0; m < part.Modules.Count; m++)
                 {
                     var e = part.Modules[m] as ModuleEngines;
-                    if (e != null && e.EngineIgnited && !e.flameout) lvl = Math.Max(lvl, e.currentThrottle);
+                    if (e != null && e.EngineIgnited && !e.flameout && e.currentThrottle >= lvl) { lvl = e.currentThrottle; running = e; }
                 }
                 if (lvl <= 0.004f) continue;
+                var mme = part.FindModuleImplementing<MultiModeEngine>();
+                int mode = mme == null ? EngineCode.Single : running != null && running.engineID == mme.secondaryEngineID ? EngineCode.Secondary : EngineCode.Primary;
                 uint id = part.flightID;
                 _engBuf.Add((byte)id); _engBuf.Add((byte)(id >> 8)); _engBuf.Add((byte)(id >> 16)); _engBuf.Add((byte)(id >> 24));
-                _engBuf.Add((byte)Mathf.Clamp(Mathf.RoundToInt(lvl * 255f), 1, 255));
+                _engBuf.Add(EngineCode.Encode(lvl, mode));
             }
             st.Engines = _engBuf.ToArray(); st.Flags |= VesselState.FlagEngines; // also when empty: "all engines off"
         }
 
-        private static float EngineLevel(byte[] e, uint id)
+        private static byte EngineByte(byte[] e, uint id)
         {
-            if (e == null) return 0f;
+            if (e == null) return 0;
             for (int i = 0; i + 4 < e.Length; i += 5)
-                if ((uint)(e[i] | e[i + 1] << 8 | e[i + 2] << 16 | e[i + 3] << 24) == id) return e[i + 4] / 255f;
-            return 0f;
+                if ((uint)(e[i] | e[i + 1] << 8 | e[i + 2] << 16 | e[i + 3] << 24) == id) return e[i + 4];
+            return 0;
         }
 
         /// <summary>Show the simulator's engine output on a copy that is not simulated here (puppet, or my ship while followed).</summary>
@@ -398,12 +400,23 @@ namespace Conjunction
             for (int i = 0; i < v.parts.Count; i++)
             {
                 var part = v.parts[i];
-                float lvl = -1f;
+                float all = -1f; bool secondary = false; MultiModeEngine mme = null;
                 for (int m = 0; m < part.Modules.Count; m++)
                 {
                     var e = part.Modules[m] as ModuleEngines;
                     if (e == null) continue;
-                    if (lvl < 0f) lvl = EngineLevel(st.Engines, part.flightID);
+                    if (all < 0f)
+                    {
+                        mme = part.FindModuleImplementing<MultiModeEngine>();
+                        all = EngineCode.Decode(EngineByte(st.Engines, part.flightID), mme != null, out secondary);
+                        if (mme != null && all > 0f && mme.runningPrimary == secondary)
+                        {
+                            mme.runningPrimary = !secondary;
+                            Debug.Log("[Conjunction] " + v.vesselName + ": " + part.partInfo.name + " shows mode " + (secondary ? mme.secondaryEngineID : mme.primaryEngineID));
+                        }
+                    }
+                    // Two modes: only the running mode's module shows its plume (RAPIER: air-breathing or closed cycle).
+                    float lvl = mme == null || e.engineID == (secondary ? mme.secondaryEngineID : mme.primaryEngineID) ? all : 0f;
                     bool on = lvl > 0f;
                     if (!on && !e.EngineIgnited && e.currentThrottle <= 0f) continue; // idle and already shown idle
                     e.EngineIgnited = on; e.flameout = false;
