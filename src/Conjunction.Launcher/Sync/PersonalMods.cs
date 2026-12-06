@@ -30,7 +30,7 @@ namespace Conjunction.Launcher.Sync
             new Suggestion { Id = "PlanetShine", Name = "PlanetShine", Blurb = "Light reflected from the planet below." },
             new Suggestion { Id = "Waterfall", Name = "Waterfall", Blurb = "Engine plume effects (add a plume pack such as Stock Waterfall Effects)." },
             new Suggestion { Id = "StockWaterfallEffects", Name = "Stock Waterfall Effects", Blurb = "Waterfall plumes for the stock engines." },
-            new Suggestion { Id = "RocketSoundEnhancement", Name = "Rocket Sound Enhancement", Blurb = "Engine, staging and impact sounds." },
+            new Suggestion { Id = "RocketSoundEnhancement-Config-Default", Name = "Rocket Sound Enhancement", Blurb = "Engine, staging and impact sounds (the plugin with its stock sound pack)." },
             new Suggestion { Id = "Firefly", Name = "Firefly", Blurb = "Re-entry heating effects." },
             new Suggestion { Id = "TextureReplacer", Name = "TextureReplacer", Blurb = "Kerbal suits, skyboxes and reflections." },
             new Suggestion { Id = "Chatterer", Name = "Chatterer", Blurb = "Radio chatter and capsule ambience." },
@@ -38,7 +38,7 @@ namespace Conjunction.Launcher.Sync
 
         public sealed class Item
         {
-            public string Id = "", Name = "", Version = "", Abstract = "";
+            public string Id = "", Name = "", Version = "", Abstract = "", Author = "";
             public bool Popular;
             public override string ToString() { return Name; }
         }
@@ -50,7 +50,7 @@ namespace Conjunction.Launcher.Sync
         private const char Tab = (char)9;
         public static List<Item> Catalog(string archivePath, string ksp)
         {
-            string cache = Path.Combine(Path.GetDirectoryName(archivePath), "catalog-" + string.Concat(ksp.Where(char.IsLetterOrDigit)) + ".tsv");
+            string cache = Path.Combine(Path.GetDirectoryName(archivePath), "catalog2-" + string.Concat(ksp.Where(char.IsLetterOrDigit)) + ".tsv");
             string stamp = File.GetLastWriteTimeUtc(archivePath).Ticks + "|" + new FileInfo(archivePath).Length;
             var best = new Dictionary<string, Item>(StringComparer.OrdinalIgnoreCase);
             try
@@ -60,7 +60,7 @@ namespace Conjunction.Launcher.Sync
                     var lines = File.ReadAllLines(cache, Encoding.UTF8);
                     if (lines.Length > 0 && lines[0] == stamp)
                     {
-                        foreach (var l in lines.Skip(1)) { var c = l.Split(Tab); if (c.Length == 4) best[c[0]] = new Item { Id = c[0], Name = c[1], Version = c[2], Abstract = c[3] }; }
+                        foreach (var l in lines.Skip(1)) { var c = l.Split(Tab); if (c.Length == 5) best[c[0]] = new Item { Id = c[0], Name = c[1], Version = c[2], Abstract = c[3], Author = c[4] }; }
                         return Order(best);
                     }
                 }
@@ -70,7 +70,7 @@ namespace Conjunction.Launcher.Sync
             try
             {
                 Func<string, string> clean = x => new string((x ?? "").Select(ch => char.IsControl(ch) ? ' ' : ch).ToArray());
-                File.WriteAllLines(cache, new[] { stamp }.Concat(best.Values.Select(i => string.Join(Tab.ToString(), clean(i.Id), clean(i.Name), clean(i.Version), clean(i.Abstract)))), Encoding.UTF8);
+                File.WriteAllLines(cache, new[] { stamp }.Concat(best.Values.Select(i => string.Join(Tab.ToString(), clean(i.Id), clean(i.Name), clean(i.Version), clean(i.Abstract), clean(i.Author)))), Encoding.UTF8);
             }
             catch (Exception) { }
             return Order(best);
@@ -88,9 +88,16 @@ namespace Conjunction.Launcher.Sync
                     try { m = CkanModule.Parse(text); } catch (Exception) { return; }
                     if (m.Id.Length == 0 || !m.IsPackage || !m.CompatibleWith(ksp) || ModCompat.IsDlc(m.Id)) return;
                     if (best.TryGetValue(m.Id, out var have) && CkanVersion.Compare(m.Version, have.Version) <= 0) return;
-                    string abs = "";
-                    try { abs = MiniJson.Str(MiniJson.Parse(text), "abstract") ?? ""; } catch (Exception) { }
-                    best[m.Id] = new Item { Id = m.Id, Name = m.Name.Length > 0 ? m.Name : m.Id, Version = m.Version, Abstract = abs };
+                    string abs = "", by = "";
+                    try
+                    {
+                        var o = MiniJson.Parse(text);
+                        abs = MiniJson.Str(o, "abstract") ?? "";
+                        var a = (o as Dictionary<string, object>)?.TryGetValue("author", out var au) == true ? au : null;
+                        by = a as string ?? (a is List<object> al ? string.Join(", ", al.OfType<string>()) : "");
+                    }
+                    catch (Exception) { }
+                    best[m.Id] = new Item { Id = m.Id, Name = m.Name.Length > 0 ? m.Name : m.Id, Version = m.Version, Abstract = abs, Author = by };
                 });
         }
 
@@ -102,6 +109,10 @@ namespace Conjunction.Launcher.Sync
             return best.Values.Where(it => ModCompat.FindBlocked(it.Id) == null && !ModCompat.IsEveryPlayer(it.Id) && !it.Id.Equals("Conjunction", StringComparison.OrdinalIgnoreCase))
                 .OrderBy(it => pop.TryGetValue(it.Id, out var i) ? i : int.MaxValue).ThenBy(it => it.Name, StringComparer.OrdinalIgnoreCase).ToList();
         }
+
+        /// <summary>On the quick list: Conjunction tested it with one player having it and another not (launcher.md "Personal
+        /// mods, tested client-side"). Everything else is the player's own risk.</summary>
+        public static bool Tested(string id) => Popular.Any(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
 
         public static IEnumerable<Item> Search(List<Item> all, string q)
         {

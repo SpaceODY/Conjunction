@@ -198,12 +198,15 @@ namespace Conjunction.Launcher.Sync
 
                 if (!meta.Known(w.Id))
                 {
+                    // Not read from the index yet (it is read lazily): ask for it first, so a real mod of that name wins over
+                    // mods that only "provide" it (ParallaxContinued-Planet-Textures, seen 2026-12-06).
+                    if (!meta.Tried(w.Id)) { missing.Add(w.Id); continue; }
                     if (meta.Providers.TryGetValue(w.Id, out var provs) && provs.Count > 0)
                     {
                         var have1 = provs.FirstOrDefault(p => chosen.ContainsKey(p) || mine.Find(p) != null);
                         if (have1 != null) { if (!chosen.ContainsKey(have1)) keep(have1); continue; }
                         if (provs.Count == 1) { queue.Enqueue(new Want { Id = provs.First(), From = w.From }); continue; }
-                        plan.Errors.Add(w.Id + " can come from several mods (" + string.Join(", ", provs.OrderBy(x => x)) + "). The server's mod list must name one.");
+                        plan.Errors.Add(w.Id + " can come from several mods (" + string.Join(", ", provs.OrderBy(x => x)) + "). Pick one: the server's mod list names it, or add it yourself in Personal mods.");
                         continue;
                     }
                     missing.Add(w.Id);
@@ -411,7 +414,7 @@ namespace Conjunction.Launcher.Sync
 
         // Safety (server lists are untrusted): the launcher only ever writes inside GameData. Mods whose .ckan installs
         // elsewhere (GameRoot, Ships, Missions, …) are refused; the player can install those by hand.
-        public const long MaxDownload = 512L << 20, MaxModBytes = 2L << 30, MaxMods = 200;
+        public const long MaxDownload = 2L << 30, MaxModBytes = 4L << 30, MaxMods = 200; // texture packs (Parallax scatters) pass 512 MB; size is shown and the hash checked
 
         /// <summary>Zip entry name to target path (relative to the KSP folder) for every file the module installs.</summary>
         public static List<KeyValuePair<string, string>> Map(CkanModule m, IEnumerable<string> zipEntries)

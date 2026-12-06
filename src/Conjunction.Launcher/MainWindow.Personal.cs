@@ -93,7 +93,8 @@ namespace Conjunction.Launcher
                 bool hand = have.Contains(i.Id) && !man.Mods.ContainsKey(i.Id);
                 return new ModRow
                 {
-                    Id = i.Id, Name = i.Name, Detail = (i.Abstract.Length > 0 ? i.Abstract : i.Id) + "  " + System.Text.RegularExpressions.Regex.Replace(i.Version, "^[0-9]+:", ""), // epoch is CKAN's, not the mod's
+                    Id = i.Id, Name = i.Name, Detail = (i.Author.Length > 0 ? "by " + i.Author + ". " : "") + (i.Abstract.Length > 0 ? i.Abstract : i.Id) + "  " + System.Text.RegularExpressions.Regex.Replace(i.Version, "^[0-9]+:", "") // epoch is CKAN's, not the mod's
+                        + (PersonalMods.Tested(i.Id) ? "  Tested client-side." : ""),
                     Action = mine ? "Added" : hand ? "Installed" : "Add", CanAdd = !mine && !hand && !_modsBusy,
                 };
             }).ToList();
@@ -133,7 +134,7 @@ namespace Conjunction.Launcher
                     long total = plan.Install.Sum(m => m.Size);
                     var hosts = plan.Install.Select(m => { Uri u; return Uri.TryCreate(m.Urls.FirstOrDefault() ?? "", UriKind.Absolute, out u) ? u.Host : "?"; }).Distinct().ToList();
                     var extra = plan.Install.Where(m => !m.Id.Equals(id, StringComparison.OrdinalIgnoreCase)).Select(m => m.Id).ToList();
-                    ModsStatus.Text = "Install " + string.Join(", ", plan.Install.Where(m => m.Id.Equals(id, StringComparison.OrdinalIgnoreCase)).Select(m => m.ToString()))
+                    ModsStatus.Text = (PersonalMods.Tested(id) ? "" : CustomModWarning + "\n\n") + "Install " + string.Join(", ", plan.Install.Where(m => m.Id.Equals(id, StringComparison.OrdinalIgnoreCase)).Select(m => m.ToString()))
                         + (extra.Count > 0 ? " with " + Names(extra) : "") + (total > 0 ? ", " + (total / 1048576.0).ToString("0.0") + " MB" : "")
                         + ". Source: CKAN's open mod index, downloaded from " + Names(hosts) + " and checked against CKAN's published checksum.";
                     ModsConfirm.Visibility = Visibility.Visible; ModsClose.Content = "Cancel"; ModsClose.IsEnabled = true;
@@ -151,6 +152,10 @@ namespace Conjunction.Launcher
             catch (Exception ex) { err = "Install failed: " + ex.Message; }
             ModsDone(err, err != null && err.StartsWith("Cancelled"));
         }
+
+        /// <summary>Shown before adding any mod that is not on the tested quick list.</summary>
+        public const string CustomModWarning = "Not on Conjunction's tested list. Only add mods that are purely visual or audio: ones that do not change vessels, parts, saves, physics or the universe. "
+            + "Mods that do can be refused by a server, flagged by its anti-exploit checks, or make your vessels behave differently for other players. Servers never get this mod from you, and other players do not need it.";
 
         private void ModsConfirm_Click(object sender, RoutedEventArgs e) { _modsConfirm?.TrySetResult(true); }
 

@@ -239,6 +239,8 @@ namespace Conjunction.Launcher.Sync
         }
 
         public bool Known(string id) { return Mods.ContainsKey(id); }
+        /// <summary>This id was looked up in the index already (found or not).</summary>
+        public bool Tried(string id) { return _read.Contains(id); }
 
         /// <summary>The version to install: the pinned one, else the newest that fits this KSP. Null if none.</summary>
         public CkanModule Pick(string id, string pin, string ksp)

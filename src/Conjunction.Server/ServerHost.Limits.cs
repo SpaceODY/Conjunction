@@ -42,6 +42,7 @@ namespace Conjunction.Server
                     DebrisMinutes = P(c.DebrisMinutes, a.DebrisMinutes),
                     AntiExploit = c.AntiExploit == "on" || (c.AntiExploit != "off" && c.Public),
                     TerrainDetail = c.TerrainDetail == "any" ? 0 : LimitSet.TerrainIndex(c.TerrainDetail) > 0 ? LimitSet.TerrainIndex(c.TerrainDetail) : a.TerrainDetail,
+                    ModTerrainColliders = c.ModTerrainColliders == "on",
                 };
             }
         }
