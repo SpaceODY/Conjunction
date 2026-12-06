@@ -14,6 +14,8 @@ formation flight, rovers bumping into each other and crew boarding another playe
 
 ## Documentation
 
+Read it online at **[spaceody.github.io/Conjunction](https://spaceody.github.io/Conjunction/)**, or in the files below.
+
 | For | Read |
 |---|---|
 | New players | [Getting started](docs/getting-started.md): from a clean KSP to your first launch, with screenshots |
