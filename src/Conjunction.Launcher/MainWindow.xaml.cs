@@ -337,7 +337,9 @@ namespace Conjunction.Launcher
         {
             UpdateButtons();
             var it = Selected;
-            if (it != null && it.Punch) OpenPath(it, err => { if (err == null) Ping(it); else it.SetStatus(it.Address, "Could not open the connection: " + err, tag: "Unreachable", tagBrush: B("Muted"), dim: true); });
+            // the server punches back a moment after the order: ping right away and once more 2 s later, so the first
+            // answer does not read "Not answering" while the path is still opening
+            if (it != null && it.Punch) OpenPath(it, err => { if (err == null) { Ping(it); PingLater(it, 2000); } else it.SetStatus(it.Address, "Could not open the connection: " + err, tag: "Unreachable", tagBrush: B("Muted"), dim: true); });
         }
 
         private void UpdateHero()
@@ -367,10 +369,20 @@ namespace Conjunction.Launcher
             else foreach (var it in Current) Ping(it);
         }
 
+        private async void PingLater(ServerItem it, int ms)
+        {
+            await System.Threading.Tasks.Task.Delay(ms);
+            if (Selected == it) Ping(it);
+        }
+
         private async void Ping(ServerItem it)
         {
             string host; int port;
             if (!LaunchTicket.ParseAddress(it.Address, out host, out port)) { it.SetStatus("Not a valid address: " + it.Address, "This address is not valid. Edit the server to fix it.", tag: "Bad address", tagBrush: B("Bad"), dim: true); return; }
+            // the selected server behind a home router stays live: its path is reopened (at most every 20 s) and pinged again,
+            // so ping and the exact player count keep updating; other punch rows show their signed listing until selected
+            if (it.Punch && DateTime.UtcNow - it.PunchedUtc > TimeSpan.FromSeconds(25) && it == Selected && _tab == Tab.Public)
+            { OpenPath(it, err => { if (err == null && DateTime.UtcNow - it.PunchedUtc <= TimeSpan.FromSeconds(25)) Ping(it); }); return; }
             if (it.Punch && DateTime.UtcNow - it.PunchedUtc > TimeSpan.FromSeconds(25)) { if (it.Listing != null) ShowListed(it); else if (it.Status == null) it.SetStatus(it.Address + ", behind a home router", "Hosted behind a home router: select it to open the connection."); return; }
             if (it.Status == null) it.SetStatus(it.Address, "", tag: "Checking", tagBrush: B("Muted"));
             System.Net.IPEndPoint ep;

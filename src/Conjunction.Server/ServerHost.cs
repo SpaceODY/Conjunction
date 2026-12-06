@@ -1393,6 +1393,7 @@ namespace Conjunction.Server
             SendBoard(c);
             if (MuteLeft(c.Name) != 0) SendChatState(c);
             SendFeed(c.Name + " joined");
+            _announceNow = true; // the public list shows the new player count at the next allowed heartbeat (>= 65 s apart)
             if (c.Warning != null) SendFeed("Warning for " + c.Name + ": " + c.Warning, FeedKind.Alert);
             if (c.Admit.Note != null) SendFeedTo(c, c.Admit.Note);
         }
@@ -1408,6 +1409,7 @@ namespace Conjunction.Server
             _writer.Reset(); _writer.Put((byte)MsgType.PlayerLeft); _writer.Put(c.Id);
             foreach (var other in _conns.Values) other.Peer.Send(_writer, DeliveryMethod.ReliableOrdered);
             SendFeed(c.Name + " left (" + (info.Reason == DisconnectReason.Timeout ? "timed out" : "disconnected") + ")");
+            _announceNow = true; // the public list shows the new player count at the next allowed heartbeat (>= 65 s apart)
         }
 
         void INetEventListener.OnNetworkError(IPEndPoint endPoint, SocketError error) { Log("Socket error from " + endPoint + ": " + error); }
