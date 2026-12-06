@@ -47,13 +47,26 @@ namespace Conjunction
             return s;
         }
 
-        /// <summary>A size x size copy (bilinear), for drawing on top of.</summary>
+        /// <summary>A size x size copy for drawing on top of: each output pixel averages an n x n grid of bilinear samples
+        /// over its footprint, alpha-weighted (one tap per pixel aliases thin art when shrinking 128 to 38).</summary>
         public static Color32[] Scaled(Texture2D t, int size)
         {
             var px = new Color32[size * size];
+            int n = Mathf.Clamp(Mathf.CeilToInt((float)Mathf.Max(t.width, t.height) / size), 1, 8);
+            float step = 1f / (size * n);
             for (int y = 0; y < size; y++)
                 for (int x = 0; x < size; x++)
-                    px[y * size + x] = t.GetPixelBilinear((x + 0.5f) / size, (y + 0.5f) / size);
+                {
+                    float r = 0, g = 0, b = 0, a = 0;
+                    for (int j = 0; j < n; j++)
+                        for (int i = 0; i < n; i++)
+                        {
+                            var c = t.GetPixelBilinear((x * n + i + 0.5f) * step, (y * n + j + 0.5f) * step);
+                            r += c.r * c.a; g += c.g * c.a; b += c.b * c.a; a += c.a;
+                        }
+                    px[y * size + x] = a <= 0f ? new Color32(0, 0, 0, 0)
+                        : (Color32)new Color(r / a, g / a, b / a, a / (n * n));
+                }
             return px;
         }
     }

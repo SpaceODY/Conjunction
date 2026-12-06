@@ -51,11 +51,13 @@ namespace Conjunction
             if (light != _shown) { _shown = light; _button.SetTexture(Icon(light)); }
         }
 
-        // 38x38: the toolbar.png art (or two crossing orbits drawn in code) and a status dot drawn over it.
+        // 64x64 (the launcher shows it at 38 px x UI scale, so 150% still gets real pixels): toolbar.png (official orbit-red mark,
+        // light variant, as the launcher icon) or two drawn orbits, with a status dot in the bottom-right corner, the one corner
+        // the mark leaves empty (Unity rows run bottom-up, so a small y is near the bottom).
         private Texture2D Icon(Light light)
         {
             if (_icons[(int)light] != null) return _icons[(int)light];
-            const int S = 38;
+            const int S = 64; const float k = S / 38f;
             var t = new Texture2D(S, S, TextureFormat.ARGB32, false);
             Color32[] px;
             var art = Icons.Texture("toolbar"); // GameData/Conjunction/Icons/toolbar.png; drawn orbits if missing
@@ -67,7 +69,7 @@ namespace Conjunction
                 for (int y = 0; y < S; y++)
                     for (int x = 0; x < S; x++)
                     {
-                        float a = Ring(x, y, 15f, 19f, 14f, 1.6f) + Ring(x, y, 23f, 19f, 14f, 1.6f);
+                        float a = Ring(x, y, 15f * k, 19f * k, 14f * k, 1.6f * k) + Ring(x, y, 23f * k, 19f * k, 14f * k, 1.6f * k);
                         px[y * S + x] = a > 0 ? new Color32(white.r, white.g, white.b, (byte)(Mathf.Clamp01(a) * 255)) : new Color32(0, 0, 0, 0);
                     }
             }
@@ -77,8 +79,8 @@ namespace Conjunction
                 for (int y = 0; y < S; y++)
                     for (int x = 0; x < S; x++)
                     {
-                        float d = Mathf.Sqrt((x - 31.5f) * (x - 31.5f) + (y - 31.5f) * (y - 31.5f));
-                        if (d < 6f) px[y * S + x] = d < 4.6f ? dot : new Color32(20, 20, 20, 255);
+                        float d = Mathf.Sqrt((x + 0.5f - 32f * k) * (x + 0.5f - 32f * k) + (y + 0.5f - 6f * k) * (y + 0.5f - 6f * k));
+                        if (d < 6f * k) px[y * S + x] = d < 4.6f * k ? dot : new Color32(20, 20, 20, 255);
                     }
             }
             t.SetPixels32(px); t.Apply(false, true);
