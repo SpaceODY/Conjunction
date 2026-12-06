@@ -14,6 +14,16 @@ namespace Conjunction.Shared
     {
         public const int HeaderSize = 20;
         public static string DefaultServer = "stun.cloudflare.com"; public static int DefaultPort = 3478; // free, no account (Cloudflare docs); tests point these at a fake
+        /// <summary>The STUN server's endpoint, IPv4 first: many hosts (home servers, VPSs) have no IPv6 route, and the public
+        /// list needs the server's IPv4 internet address anyway.</summary>
+        public static IPEndPoint Endpoint()
+        {
+            var all = Dns.GetHostAddresses(DefaultServer);
+            if (all.Length == 0) throw new IOException("no address for " + DefaultServer);
+            var v4 = Array.Find(all, a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork);
+            return new IPEndPoint(v4 ?? all[0], DefaultPort);
+        }
+
         private static readonly byte[] Cookie = { 0x21, 0x12, 0xA4, 0x42 };
 
         public static bool LooksLikeStun(byte[] d, int o, int len)

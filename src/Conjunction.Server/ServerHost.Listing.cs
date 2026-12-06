@@ -92,7 +92,7 @@ namespace Conjunction.Server
             _punchMode = string.Equals((Config.PublicAddress ?? "").Trim(), "punch", StringComparison.OrdinalIgnoreCase);
             if (_punchMode)
             {
-                try { _stunEp = LiteNetLib.NetUtils.MakeEndPoint(Stun.DefaultServer, Stun.DefaultPort); }
+                try { _stunEp = Stun.Endpoint(); }
                 catch (Exception e) { _punchMode = false; ListingStatus = "not listed: cannot reach STUN (" + e.Message + ")"; Log("Public list: " + ListingStatus); return; }
                 _layer.AllowRaw(_stunEp); _stunNextUs = 0; PunchStatus = "finding this server's internet address";
                 Log("Public list: punch-through on. Your internet address will be shown publicly and to every player who joins.");

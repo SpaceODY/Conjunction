@@ -329,7 +329,7 @@ namespace Conjunction.Shared
 
         private bool StartPunch()
         {
-            try { _stunEp = NetUtils.MakeEndPoint(Stun.DefaultServer, Stun.DefaultPort); }
+            try { _stunEp = Stun.Endpoint(); }
             catch (Exception e) { PunchResult = "no STUN (" + e.Message + ")"; Log("Punch-through skipped: " + PunchResult); return false; }
             _layer.AllowRaw(_stunEp);
             _punchStep = 1; _stunTries = 0; _punchNextUs = 0;
