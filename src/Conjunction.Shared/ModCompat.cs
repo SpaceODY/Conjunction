@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace Conjunction.Shared
@@ -304,7 +305,7 @@ namespace Conjunction.Shared
             foreach (var dir in Directory.GetDirectories(gd))
             {
                 string name = Path.GetFileName(dir);
-                if (Stock.Contains(name) || owned.ContainsKey(name)) continue;
+                if (Stock.Contains(name) || owned.ContainsKey(name) || IsRuntimeCache(dir, name)) continue;
                 r.Mods.Add(FromFolder(dir, name));
             }
             foreach (var file in Directory.GetFiles(gd, "*.dll"))
@@ -316,6 +317,16 @@ namespace Conjunction.Shared
                 else r.Mods.Add(new Mod { Id = Path.GetFileNameWithoutExtension(name), Version = FileVer(file), Folder = name, Source = "file" });
             }
             return r;
+        }
+
+        // Folders a mod writes into GameData while KSP runs (caches, not mods). Skipped only while they hold no code or config.
+        private static readonly HashSet<string> RuntimeCaches = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ScattererAtmosphereCache" };
+
+        private static bool IsRuntimeCache(string dir, string name)
+        {
+            if (!RuntimeCaches.Contains(name)) return false;
+            try { return !Directory.EnumerateFiles(dir, "*.dll", SearchOption.AllDirectories).Any() && !Directory.EnumerateFiles(dir, "*.cfg", SearchOption.AllDirectories).Any(); }
+            catch (IOException) { return false; } catch (UnauthorizedAccessException) { return false; }
         }
 
         // Folders whose CKAN identifier differs from the folder name.
