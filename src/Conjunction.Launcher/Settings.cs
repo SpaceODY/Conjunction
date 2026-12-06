@@ -20,9 +20,13 @@ namespace Conjunction.Launcher
         public Brush Dot { get; private set; } = Brushes.Gray;
         public ServerPing.Status Status { get; private set; }
 
-        public void SetStatus(string line2, string right, Brush dot, ServerPing.Status st = null)
+        public string Summary { get; private set; } = "";
+        public event Action StatusChanged;
+
+        public void SetStatus(string line2, string right, Brush dot, string summary, ServerPing.Status st = null)
         {
-            Line2 = line2; Right = right; Dot = dot; Status = st;
+            Line2 = line2; Right = right; Dot = dot; Status = st; Summary = summary;
+            StatusChanged?.Invoke();
             Changed(nameof(Line2)); Changed(nameof(Right)); Changed(nameof(Dot));
         }
         public void Refresh() { Changed(nameof(Title)); }

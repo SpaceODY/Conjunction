@@ -33,7 +33,7 @@ namespace Conjunction.Launcher
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             _settingsPath = Settings.PathFor(Writable(exeDir) ? exeDir : AppDataDir());
             _settings = Settings.Load(_settingsPath);
-            foreach (var s in _settings.Servers) _items.Add(s);
+            foreach (var s in _settings.Servers) Track(s);
             List.ItemsSource = _items;
             NameBox.Text = _settings.PlayerName;
 
@@ -42,6 +42,9 @@ namespace Conjunction.Launcher
             else if (IsKspDir(_settings.KspDir)) _kspDir = _settings.KspDir;
             ScanInstall();
             UpdateButtons();
+            LoadWallpaper();
+            LauncherVer.Text = "Launcher " + Version();
+            SourceInitialized += (s, e) => DarkTitleBar();
 
             _timer.Tick += (s, e) =>
             {
@@ -73,14 +76,13 @@ namespace Conjunction.Launcher
                 {
                     if (row >= 0 && row < _items.Count) { List.SelectedIndex = row; StartJoin(_items[row]); }
                     else if (edit) OpenEditor(_items.Count > 0 ? _items[0] : null);
+                    else if (_items.Count > 0) List.SelectedIndex = 0;
                     return;
                 }
                 t.Stop();
                 var root = (FrameworkElement)Content;
                 var bmp = new RenderTargetBitmap((int)root.ActualWidth * 2, (int)root.ActualHeight * 2, 192, 192, PixelFormats.Pbgra32);
-                var dv = new DrawingVisual();
-                using (var dc = dv.RenderOpen()) { dc.DrawRectangle(B("Bg"), null, new Rect(0, 0, root.ActualWidth, root.ActualHeight)); dc.DrawRectangle(new VisualBrush(root), null, new Rect(0, 0, root.ActualWidth, root.ActualHeight)); }
-                bmp.Render(dv);
+                bmp.Render(root);
                 var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(bmp));
                 using (var f = File.Create(png)) enc.Save(f);
                 Close();
@@ -113,23 +115,60 @@ namespace Conjunction.Launcher
         private InstalledMods _installed;
         private void ScanInstall()
         {
-            KspDirText.Text = _kspDir.Length > 0 ? _kspDir : "No KSP folder chosen";
+            KspDirText.Text = _kspDir.Length > 0 ? _kspDir : "";
+            KspDirText.ToolTip = _kspDir;
             if (_kspDir.Length == 0)
             {
-                InstallText.Text = "Put ConjunctionLauncher.exe in your Conjunction KSP folder (next to KSP_x64.exe), or choose the folder.";
+                KspVer.Text = "No KSP folder"; ConjVer.Text = "";
+                InstallText.Text = "Put ConjunctionLauncher.exe next to KSP_x64.exe in your Conjunction KSP folder, or choose the folder.";
                 InstallText.Foreground = B("Warn"); _installed = null; return;
             }
             _installed = InstalledMods.Scan(_kspDir);
-            var conj = _installed.Find("Conjunction");
-            var parts = new List<string> { "KSP " + (_installed.KspVersion.Length > 0 ? _installed.KspVersion : "?") };
-            parts.Add(conj != null ? "Conjunction " + conj.Version : "Conjunction not installed");
+            var conj = _installed.Find("Conjunction"); var h = _installed.Find("Harmony2"); var mm = _installed.Find("ModuleManager");
+            KspVer.Text = "KSP " + (_installed.KspVersion.Length > 0 ? _installed.KspVersion : "version unknown");
+            ConjVer.Text = conj != null ? "Conjunction " + conj.Version : "Conjunction not installed";
+            ConjVer.Foreground = conj != null ? B("Text") : B("Warn");
+            var missing = new List<string>();
+            if (h == null) missing.Add("Harmony"); if (mm == null) missing.Add("ModuleManager");
             int others = _installed.Mods.Count(m => !new[] { "Conjunction", "Harmony2", "ModuleManager" }.Contains(m.Id, StringComparer.OrdinalIgnoreCase));
-            var h = _installed.Find("Harmony2"); var mm = _installed.Find("ModuleManager");
-            parts.Add(h != null ? "Harmony " + h.Version : "no Harmony");
-            parts.Add(mm != null ? "ModuleManager " + mm.Version : "no ModuleManager");
-            if (others > 0) parts.Add(others + " other mod" + (others == 1 ? "" : "s"));
-            InstallText.Text = string.Join("  ·  ", parts);
-            InstallText.Foreground = conj != null && h != null && mm != null ? B("Dim") : B("Warn");
+            InstallText.Text = missing.Count > 0 ? "Missing " + string.Join(" and ", missing) + ", which Conjunction needs."
+                             : "Harmony " + h.Version + ", ModuleManager " + mm.Version + (others > 0 ? ", and " + others + " other mod" + (others == 1 ? "" : "s") : "") + ".";
+            InstallText.Foreground = missing.Count > 0 ? B("Warn") : B("Muted");
+        }
+
+        private static string Version()
+        {
+            var v = typeof(MainWindow).Assembly.GetName().Version;
+            return v.Major + "." + v.Minor + "." + v.Build;
+        }
+
+        // Theme.md: the newest photo whose release is not after this version (a photo with no release counts as the oldest).
+        private void LoadWallpaper()
+        {
+            try
+            {
+                var res = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/Wallpapers/wallpapers.json"));
+                string json; using (var r = new StreamReader(res.Stream)) json = r.ReadToEnd();
+                var list = MiniJson.Parse(json) as List<object>;
+                object pick = null; string best = null;
+                foreach (var o in list)
+                {
+                    string rel = MiniJson.Str(o, "release") ?? "";
+                    if (rel.Length > 0 && ModCompat.CompareVersions(rel, Version()) > 0) continue;
+                    if (pick == null || (rel.Length > 0 && (best == null || best.Length == 0 || ModCompat.CompareVersions(rel, best) >= 0))) { pick = o; best = rel; }
+                }
+                if (pick == null) return;
+                Wallpaper.Source = new BitmapImage(new Uri("pack://application:,,,/Assets/Wallpapers/" + MiniJson.Str(pick, "id") + ".jpg"));
+                CreditText.Text = MiniJson.Str(pick, "title") + ". " + MiniJson.Str(pick, "credit");
+            }
+            catch (Exception) { /* the plain background is fine */ }
+        }
+
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+        private void DarkTitleBar()
+        {
+            try { int on = 1; DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(this).Handle, 20, ref on, 4); } catch (Exception) { }
         }
 
         private void Folder_Click(object sender, RoutedEventArgs e)
@@ -143,15 +182,26 @@ namespace Conjunction.Launcher
 
         // ---------------- list ----------------
         private ServerItem Selected => List.SelectedItem as ServerItem;
+        private void Track(ServerItem it) { _items.Add(it); it.StatusChanged += () => { if (Selected == it) UpdateHero(); }; }
 
         private void UpdateButtons()
         {
             bool has = Selected != null;
             JoinBtn.IsEnabled = has; EditBtn.IsEnabled = has; RemoveBtn.IsEnabled = has;
+            UpdateHero();
             EmptyHint.Visibility = _items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void List_SelectionChanged(object sender, SelectionChangedEventArgs e) { UpdateButtons(); }
+
+        private void UpdateHero()
+        {
+            var it = Selected;
+            if (it == null) { HeroTitle.Text = _items.Count == 0 ? "Add your first server" : "Choose a server"; HeroStat.Text = "Pick one from the list to see who is playing."; HeroDot.Fill = B("Muted"); return; }
+            HeroTitle.Text = it.Title;
+            HeroStat.Text = it.Summary.Length > 0 ? it.Summary : "Asking the server …";
+            HeroDot.Fill = it.Dot;
+        }
         private void List_MouseDoubleClick(object sender, MouseButtonEventArgs e) { if (Selected != null) StartJoin(Selected); }
         private void NameBox_TextChanged(object sender, TextChangedEventArgs e) { if (_settings != null) { _settings.PlayerName = NameBox.Text.Trim(); Save(); } }
         private void Refresh_Click(object sender, RoutedEventArgs e) { RefreshAll(); ScanInstall(); }
@@ -165,18 +215,19 @@ namespace Conjunction.Launcher
         private async void Ping(ServerItem it)
         {
             string host; int port;
-            if (!LaunchTicket.ParseAddress(it.Address, out host, out port)) { it.SetStatus("Not a valid address: " + it.Address, "", B("Bad")); return; }
-            if (it.Status == null) it.SetStatus(it.Address, "asking …", B("Dim"));
+            if (!LaunchTicket.ParseAddress(it.Address, out host, out port)) { it.SetStatus("Not a valid address: " + it.Address, "", B("Bad"), "This address is not valid. Edit the server to fix it."); return; }
+            if (it.Status == null) it.SetStatus(it.Address, "asking …", B("Muted"), "");
             System.Net.IPEndPoint ep;
             try { ep = await ServerNet.Resolve(host, port); }
-            catch (Exception) { it.SetStatus(it.Address + "  —  address not found", "", B("Bad")); return; }
+            catch (Exception) { it.SetStatus(it.Address + ", address not found", "", B("Bad"), "The address " + host + " was not found. Check it with your host."); return; }
             _net.Ping(ep, (st, ms) =>
             {
-                if (st == null) { it.SetStatus(it.Address + "  —  no answer", "offline", B("Bad")); return; }
+                if (st == null) { it.SetStatus(it.Address + ", not answering", "offline", B("Bad"), "Not answering. The server may be off, or the address or port is wrong."); return; }
                 bool match = st.Protocol == Protocol.Version;
-                string line2 = st.Name + "  ·  " + it.Address + (match ? "" : "  ·  runs Conjunction " + st.ModVersion + ", you have " + Protocol.ModVersion);
-                string right = st.Players + "/" + st.MaxPlayers + " players   " + ms + " ms" + (st.Password ? "   🔒" : "");
-                it.SetStatus(line2, right, match ? (ms < 200 ? B("Good") : B("Warn")) : B("Warn"), st);
+                string line2 = st.Name + ", " + it.Address + (match ? "" : ". Runs Conjunction " + st.ModVersion + ", you have " + Protocol.ModVersion);
+                string right = st.Players + "/" + st.MaxPlayers + " players    " + ms + " ms" + (st.Password ? "    password" : "");
+                string summary = (match ? "Online" : "Online, Conjunction " + st.ModVersion) + ", " + st.Players + " of " + st.MaxPlayers + " players, " + ms + " ms";
+                it.SetStatus(line2, right, match ? (ms < 200 ? B("Good") : B("Warn")) : B("Warn"), summary, st);
             });
         }
 
@@ -206,7 +257,7 @@ namespace Conjunction.Launcher
         {
             var it = _editing ?? new ServerItem();
             it.Name = EdName.Text.Trim(); it.Address = EdAddr.Text.Trim(); it.Password = EdPass.Password.Replace("\r", "").Replace("\n", "");
-            if (_editing == null) { _items.Add(it); List.SelectedItem = it; }
+            if (_editing == null) { Track(it); List.SelectedItem = it; }
             it.Refresh();
             EditOverlay.Visibility = Visibility.Collapsed;
             Save(); UpdateButtons(); Ping(it);
@@ -280,7 +331,7 @@ namespace Conjunction.Launcher
                     lines.Add(new Line { Text = d.Id + " " + m.Version + ": matches the server.", Brush = B("Good") });
             }
             Findings.ItemsSource = lines;
-            JoinStatus.Foreground = B("Dim");
+            JoinStatus.Foreground = B("Muted");
             JoinCancel.Content = "Cancel";
 
             bool blocked = ModCompat.Blocks(found);
@@ -317,16 +368,16 @@ namespace Conjunction.Launcher
         {
             int seq = _joinSeq;
             LaunchBtn.Visibility = Visibility.Collapsed;
-            JoinStatus.Text = "CKAN is installing the server's mods …"; JoinStatus.Foreground = B("Dim");
+            JoinStatus.Text = "CKAN is installing the server's mods …"; JoinStatus.Foreground = B("Muted");
             var log = new ObservableCollection<Line>(lines);
             Findings.ItemsSource = log;
             string err = await CkanRunner.Sync(ckan, _kspDir, pack, fixable, _installed,
-                line => Dispatcher.BeginInvoke(new Action(() => { log.Add(new Line { Text = line, Brush = B("Dim") }); while (log.Count > 300) log.RemoveAt(0); })));
+                line => Dispatcher.BeginInvoke(new Action(() => { log.Add(new Line { Text = line, Brush = B("Muted") }); while (log.Count > 300) log.RemoveAt(0); })));
             if (seq != _joinSeq || JoinOverlay.Visibility != Visibility.Visible) return;
             if (err != null) { JoinFail(err); return; }
             ShowCheck(it, pack); // check again: launches if everything now matches
         }
-        private void JoinCancel_Click(object sender, RoutedEventArgs e) { _joinSeq++; JoinOverlay.Visibility = Visibility.Collapsed; JoinStatus.Foreground = B("Dim"); }
+        private void JoinCancel_Click(object sender, RoutedEventArgs e) { _joinSeq++; JoinOverlay.Visibility = Visibility.Collapsed; JoinStatus.Foreground = B("Muted"); }
 
         private bool KspRunning()
         {

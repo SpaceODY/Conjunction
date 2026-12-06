@@ -50,8 +50,13 @@ namespace Conjunction.Launcher
         }
 
         /// <summary>Runs the steps; each output line goes to log (from a worker thread). Returns null on success, else why not.</summary>
+        private static string _kspDir = "";
+        public static string ConfigFor(string kspDir) { return Path.Combine(kspDir, "CKAN", "conjunction-ckan-config.json"); }
+
         public static async Task<string> Sync(string ckan, string kspDir, ModPack pack, List<ModCompat.Finding> fixable, InstalledMods mine, Action<string> log)
         {
+            _kspDir = kspDir;
+            Directory.CreateDirectory(Path.Combine(kspDir, "CKAN"));
             string gd = "--gamedir \"" + kspDir.TrimEnd('\\', '/') + "\" --headless";
             string packFile = Path.Combine(Path.GetTempPath(), "conjunction-sync-" + Guid.NewGuid().ToString("N") + ".ckan");
             File.WriteAllText(packFile, PackFor(pack, fixable));
@@ -91,6 +96,10 @@ namespace Conjunction.Launcher
                 },
                 EnableRaisingEvents = true,
             };
+            // CKAN's own config (registered game instances) is kept private to this KSP folder, so CKAN never sees or touches
+            // the player's other KSP installs (it creates CKAN/ folders in every registered instance on start). CKAN v1.36
+            // reads CKAN_CONFIG_FILE (Core/Configuration/JsonConfiguration.cs). The download cache stays CKAN's default.
+            p.StartInfo.EnvironmentVariables["CKAN_CONFIG_FILE"] = ConfigFor(_kspDir);
             p.OutputDataReceived += (s, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) log(e.Data); };
             p.ErrorDataReceived += (s, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) log(e.Data); };
             p.Exited += (s, e) => { p.WaitForExit(); tcs.TrySetResult(p.ExitCode); p.Dispose(); };

@@ -1,136 +1,196 @@
 <Window x:Class="Conjunction.Launcher.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Conjunction Launcher" Width="820" Height="580" MinWidth="640" MinHeight="460"
-        Background="{StaticResource Bg}" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI">
+        Title="Conjunction" Width="1180" Height="720" MinWidth="940" MinHeight="600"
+        Background="{StaticResource Bg}" WindowStartupLocation="CenterScreen"
+        Foreground="{StaticResource Text}" FontFamily="{StaticResource Sans}" Icon="Assets/ConjunctionLauncher.ico"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
   <Grid>
-    <Grid Margin="22,18,22,16">
-      <Grid.RowDefinitions>
-        <RowDefinition Height="Auto"/>
-        <RowDefinition Height="*"/>
-        <RowDefinition Height="Auto"/>
-        <RowDefinition Height="Auto"/>
-      </Grid.RowDefinitions>
+    <!-- wallpaper + scrim (Theme.md) -->
+    <Image x:Name="Wallpaper" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    <Rectangle>
+      <Rectangle.Fill>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+          <GradientStop Color="#D1090D14" Offset="0"/>
+          <GradientStop Color="#73090D14" Offset="0.6"/>
+          <GradientStop Color="#73090D14" Offset="1"/>
+        </LinearGradientBrush>
+      </Rectangle.Fill>
+    </Rectangle>
+    <Rectangle>
+      <Rectangle.Fill>
+        <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
+          <GradientStop Color="#8C090D14" Offset="0"/>
+          <GradientStop Color="#00090D14" Offset="0.55"/>
+        </LinearGradientBrush>
+      </Rectangle.Fill>
+    </Rectangle>
 
-      <!-- header -->
-      <Grid Grid.Row="0" Margin="0,0,0,14">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <StackPanel>
-          <TextBlock Text="CONJUNCTION" FontSize="26" FontWeight="Bold" Foreground="{StaticResource Accent}"/>
-          <TextBlock Text="Multiplayer Kerbal Space Program — pick a server and enter its universe" Foreground="{StaticResource Dim}" FontSize="12"/>
-        </StackPanel>
-        <StackPanel Grid.Column="1" VerticalAlignment="Bottom">
-          <TextBlock Text="Player name" Foreground="{StaticResource Dim}" FontSize="11" Margin="0,0,0,3"/>
-          <TextBox x:Name="NameBox" Width="200" MaxLength="32" TextChanged="NameBox_TextChanged"/>
-        </StackPanel>
-      </Grid>
+    <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="264"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 
-      <!-- server list -->
-      <Border Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="6">
-        <Grid>
-          <ListBox x:Name="List" Background="Transparent" BorderThickness="0" Margin="4" HorizontalContentAlignment="Stretch"
-                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="List_SelectionChanged" MouseDoubleClick="List_MouseDoubleClick">
-            <ListBox.ItemContainerStyle>
-              <Style TargetType="ListBoxItem">
-                <Setter Property="Template">
-                  <Setter.Value>
-                    <ControlTemplate TargetType="ListBoxItem">
-                      <Border x:Name="row" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="4" Padding="12,9" Margin="0,1">
-                        <ContentPresenter/>
-                      </Border>
-                      <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="row" Property="Background" Value="{StaticResource PanelHi}"/></Trigger>
-                        <Trigger Property="IsSelected" Value="True">
-                          <Setter TargetName="row" Property="Background" Value="{StaticResource PanelHi}"/>
-                          <Setter TargetName="row" Property="BorderBrush" Value="{StaticResource Accent}"/>
-                        </Trigger>
-                      </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                  </Setter.Value>
-                </Setter>
-              </Style>
-            </ListBox.ItemContainerStyle>
-            <ListBox.ItemTemplate>
-              <DataTemplate>
-                <Grid>
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                  <Ellipse Width="10" Height="10" Fill="{Binding Dot}" VerticalAlignment="Top" Margin="0,6,0,0"/>
-                  <StackPanel Grid.Column="1">
-                    <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold"/>
-                    <TextBlock Text="{Binding Line2}" FontSize="12" Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis"/>
-                  </StackPanel>
-                  <TextBlock Grid.Column="2" Text="{Binding Right}" FontSize="12" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                </Grid>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-          <TextBlock x:Name="EmptyHint" TextWrapping="Wrap" Foreground="{StaticResource Dim}" Margin="24" FontSize="13" VerticalAlignment="Center" TextAlignment="Center"
-                     Text="No servers yet. Press Add Server and type the address your host gave you (for example a playit.gg address)."/>
-        </Grid>
+      <!-- side rail: who you are and what is installed -->
+      <Border Background="{StaticResource Side}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+        <DockPanel Margin="24,24,24,20" LastChildFill="False">
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+            <Border Width="36" Height="36" CornerRadius="8" ClipToBounds="True">
+              <Border.Background><ImageBrush ImageSource="Assets/logo-192.png" Stretch="UniformToFill"/></Border.Background>
+            </Border>
+            <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+              <TextBlock Text="Conjunction" FontFamily="{StaticResource Display}" FontSize="17" FontWeight="SemiBold"/>
+              <TextBlock x:Name="LauncherVer" Foreground="{StaticResource Muted}" FontSize="12.5"/>
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel DockPanel.Dock="Top" Margin="0,40,0,0">
+            <TextBlock Text="Player name" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,0,0,6"/>
+            <TextBox x:Name="NameBox" MaxLength="32" TextChanged="NameBox_TextChanged"/>
+            <TextBlock Text="Other players and servers know you by this name." Foreground="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0"/>
+          </StackPanel>
+
+          <StackPanel DockPanel.Dock="Bottom">
+            <TextBlock Text="This KSP" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,0,0,8"/>
+            <TextBlock x:Name="KspVer" FontSize="14"/>
+            <TextBlock x:Name="ConjVer" FontSize="14" Margin="0,2,0,0"/>
+            <TextBlock x:Name="InstallText" Foreground="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0"/>
+            <TextBlock x:Name="KspDirText" Foreground="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,10,0,0"/>
+            <Button Content="Change folder" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="-6,4,0,0" Click="Folder_Click"/>
+          </StackPanel>
+        </DockPanel>
       </Border>
 
-      <!-- buttons -->
-      <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
-        <Button x:Name="JoinBtn" Content="Join Server" Style="{StaticResource Primary}" Click="Join_Click" MinWidth="130"/>
-        <Button Content="Add Server" Style="{StaticResource Btn}" Click="Add_Click"/>
-        <Button x:Name="EditBtn" Content="Edit" Style="{StaticResource Btn}" Click="Edit_Click"/>
-        <Button x:Name="RemoveBtn" Content="Remove" Style="{StaticResource Btn}" Click="Remove_Click"/>
-        <Button Content="Refresh" Style="{StaticResource Btn}" Click="Refresh_Click"/>
-      </StackPanel>
+      <!-- main: the server list, then the chosen server over the photo -->
+      <Grid Grid.Column="1" Margin="48,36,48,20">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="3*" MinHeight="236" MaxHeight="420"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="2*"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
 
-      <!-- install status -->
-      <Grid Grid.Row="3" Margin="0,12,0,0">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <StackPanel>
-          <TextBlock x:Name="InstallText" FontSize="12" Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis"/>
-          <TextBlock x:Name="KspDirText" FontSize="11" Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis" Opacity="0.7"/>
+        <Grid Margin="0,0,0,20">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <TextBlock Text="Servers" FontFamily="{StaticResource Display}" FontSize="34" FontWeight="Light" VerticalAlignment="Bottom"/>
+          <Button Grid.Column="1" Content="Add server" Style="{StaticResource Ghost}" Click="Add_Click" VerticalAlignment="Bottom"/>
+        </Grid>
+
+        <Border Grid.Row="1" Background="{StaticResource Glass}" CornerRadius="{StaticResource R}" Padding="8">
+          <Grid>
+            <ListBox x:Name="List" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch" FocusVisualStyle="{x:Null}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="List_SelectionChanged" MouseDoubleClick="List_MouseDoubleClick">
+              <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                  <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                  <Setter Property="Foreground" Value="{StaticResource Text}"/>
+                  <Setter Property="Template">
+                    <Setter.Value>
+                      <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="row" Background="Transparent" BorderBrush="Transparent" BorderThickness="3,0,0,0" CornerRadius="2" Padding="16,11,16,11" Margin="0,1" Cursor="Hand">
+                          <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="row" Property="Background" Value="{StaticResource Hover}"/></Trigger>
+                          <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="row" Property="Background" Value="{StaticResource AccentWash}"/>
+                            <Setter TargetName="row" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                          </Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Setter.Value>
+                  </Setter>
+                </Style>
+              </ListBox.ItemContainerStyle>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Ellipse Width="8" Height="8" Fill="{Binding Dot}" VerticalAlignment="Top" Margin="0,8,0,0" HorizontalAlignment="Left"/>
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Text="{Binding Title}" FontSize="15.5" FontWeight="SemiBold"/>
+                      <TextBlock Text="{Binding Line2}" FontSize="13" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Text="{Binding Right}" FontSize="13.5" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock x:Name="EmptyHint" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="24" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="420"
+                       Text="No servers yet. Choose Add server and type the address your host gave you, for example a playit.gg address."/>
+          </Grid>
+        </Border>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
+          <Button x:Name="EditBtn" Content="Edit" Style="{StaticResource Ghost}" Click="Edit_Click" Margin="0,0,8,0"/>
+          <Button x:Name="RemoveBtn" Content="Remove" Style="{StaticResource Ghost}" Click="Remove_Click" Margin="0,0,8,0"/>
+          <Button Content="Refresh" Style="{StaticResource Ghost}" Click="Refresh_Click"/>
         </StackPanel>
-        <Button Grid.Column="1" Content="KSP folder…" Style="{StaticResource Btn}" Margin="0" Padding="10,4" FontSize="12" Click="Folder_Click"/>
+
+        <!-- the chosen server, large, over the photo -->
+        <Grid Grid.Row="4" Margin="0,24,0,0">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Bottom">
+            <TextBlock x:Name="HeroTitle" Text="Choose a server" FontFamily="{StaticResource Display}" FontSize="44" FontWeight="Light" TextTrimming="CharacterEllipsis"/>
+            <StackPanel Orientation="Horizontal" Margin="2,6,0,0">
+              <Ellipse x:Name="HeroDot" Width="8" Height="8" Fill="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,1,10,0"/>
+              <TextBlock x:Name="HeroStat" Text="Pick one from the list to see who is playing." Foreground="{StaticResource Muted}" FontSize="15"/>
+            </StackPanel>
+          </StackPanel>
+          <Button x:Name="JoinBtn" Grid.Column="1" Content="Join server" Style="{StaticResource Primary}" Click="Join_Click" FontSize="16" Padding="32,12" VerticalAlignment="Bottom"/>
+        </Grid>
+
+        <TextBlock x:Name="CreditText" Grid.Row="5" Foreground="{StaticResource Muted}" FontSize="12" HorizontalAlignment="Right" Margin="0,20,0,0" Opacity="0.85"/>
       </Grid>
     </Grid>
 
     <!-- add / edit server -->
-    <Grid x:Name="EditOverlay" Background="#C0000000" Visibility="Collapsed">
-      <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="6" Width="440" Padding="22" VerticalAlignment="Center">
+    <Grid x:Name="EditOverlay" Background="#B3090D14" Visibility="Collapsed">
+      <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="460" Padding="28,24" VerticalAlignment="Center">
+        <Border.Effect><DropShadowEffect BlurRadius="60" ShadowDepth="20" Direction="270" Color="#03060A" Opacity="0.55"/></Border.Effect>
         <StackPanel>
-          <TextBlock x:Name="EditTitle" Text="Add server" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
-          <TextBlock Text="Name (shown in your list)" Foreground="{StaticResource Dim}" FontSize="11" Margin="0,0,0,3"/>
-          <TextBox x:Name="EdName" MaxLength="40" Margin="0,0,0,10"/>
-          <TextBlock Text="Address — host or IP, with :port if not 7654" Foreground="{StaticResource Dim}" FontSize="11" Margin="0,0,0,3"/>
-          <TextBox x:Name="EdAddr" MaxLength="200" Margin="0,0,0,10" TextChanged="EdAddr_TextChanged"/>
-          <TextBlock Text="Password (only if the server has one)" Foreground="{StaticResource Dim}" FontSize="11" Margin="0,0,0,3"/>
-          <PasswordBox x:Name="EdPass" MaxLength="64" Margin="0,0,0,16"/>
+          <TextBlock x:Name="EditTitle" Text="Add server" FontFamily="{StaticResource Display}" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,20"/>
+          <TextBlock Text="Name" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,0,0,6"/>
+          <TextBox x:Name="EdName" MaxLength="40" Margin="0,0,0,4"/>
+          <TextBlock Text="Any name you like, shown in your list." Foreground="{StaticResource Muted}" FontSize="12.5" Margin="0,0,0,16"/>
+          <TextBlock Text="Address" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,0,0,6"/>
+          <TextBox x:Name="EdAddr" MaxLength="200" Margin="0,0,0,4" TextChanged="EdAddr_TextChanged"/>
+          <TextBlock Text="Host name or IP, with :port unless it is 7654." Foreground="{StaticResource Muted}" FontSize="12.5" Margin="0,0,0,16"/>
+          <TextBlock Text="Password" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,0,0,6"/>
+          <PasswordBox x:Name="EdPass" MaxLength="64" Margin="0,0,0,4"/>
+          <TextBlock Text="Only if the server has one. Kept on this PC." Foreground="{StaticResource Muted}" FontSize="12.5" Margin="0,0,0,24"/>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="EdSave" Content="Save" Style="{StaticResource Primary}" Click="EdSave_Click" MinWidth="90"/>
-            <Button Content="Cancel" Style="{StaticResource Btn}" Margin="0" Click="EdCancel_Click"/>
+            <Button Content="Cancel" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="EdCancel_Click"/>
+            <Button x:Name="EdSave" Content="Save server" Style="{StaticResource Primary}" Click="EdSave_Click"/>
           </StackPanel>
         </StackPanel>
       </Border>
     </Grid>
 
     <!-- join: mod check and launch -->
-    <Grid x:Name="JoinOverlay" Background="#C0000000" Visibility="Collapsed">
-      <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="6" Width="580" Padding="22" VerticalAlignment="Center" MaxHeight="460">
+    <Grid x:Name="JoinOverlay" Background="#B3090D14" Visibility="Collapsed">
+      <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="620" Padding="28,24" VerticalAlignment="Center" MaxHeight="500">
+        <Border.Effect><DropShadowEffect BlurRadius="60" ShadowDepth="20" Direction="270" Color="#03060A" Opacity="0.55"/></Border.Effect>
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <TextBlock x:Name="JoinTitle" FontSize="18" FontWeight="SemiBold"/>
-          <TextBlock x:Name="JoinStatus" Grid.Row="1" Margin="0,8,0,8" TextWrapping="Wrap" Foreground="{StaticResource Dim}"/>
+          <TextBlock x:Name="JoinTitle" FontFamily="{StaticResource Display}" FontSize="22" FontWeight="SemiBold"/>
+          <TextBlock x:Name="JoinStatus" Grid.Row="1" Margin="0,8,0,16" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="14.5"/>
           <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
             <ItemsControl x:Name="Findings">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <Grid Margin="0,3">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Ellipse Width="9" Height="9" Fill="{Binding Brush}" VerticalAlignment="Top" Margin="0,5,0,0"/>
-                    <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" FontSize="13"/>
+                  <Grid Margin="0,4">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Ellipse Width="8" Height="8" Fill="{Binding Brush}" VerticalAlignment="Top" Margin="0,7,0,0" HorizontalAlignment="Left"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" FontSize="14"/>
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </ScrollViewer>
-          <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
-            <Button x:Name="LaunchBtn" Content="Start KSP" Style="{StaticResource Primary}" Click="Launch_Click" MinWidth="110"/>
-            <Button x:Name="JoinCancel" Content="Cancel" Style="{StaticResource Btn}" Margin="0" Click="JoinCancel_Click"/>
+          <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button x:Name="JoinCancel" Content="Cancel" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="JoinCancel_Click"/>
+            <Button x:Name="LaunchBtn" Content="Start KSP" Style="{StaticResource Primary}" Click="Launch_Click"/>
           </StackPanel>
         </Grid>
       </Border>
