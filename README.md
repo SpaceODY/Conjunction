@@ -547,6 +547,10 @@ Branches: open pull requests against `dev`. See [CONTRIBUTING.md](CONTRIBUTING.m
   [CKAN-meta](https://github.com/KSP-CKAN/CKAN-meta) (CC0).
 - **Privacy.** Servers are run by players, not by SpaceODY, and each host is responsible for the data on their server.
   See [PRIVACY.md](PRIVACY.md) for what players, hosts and the public server list handle.
+- **Content from other players.** Server names, player and nation names, vessel names and *(coming)* chat are written
+  by other players and hosts. SpaceODY does not review or moderate any of it, and you see it at your own risk. Each
+  person is responsible for what they post, and each host for their own server. See
+  [Content from other players](docs/player-guide.md#10-content-from-other-players).
 - **No warranty.** Conjunction is provided "as is", without warranty of any kind, under the [MIT license](LICENSE).
   Keep backups of anything you care about.
 - **Names and logos.** See [TRADEMARKS.md](TRADEMARKS.md).

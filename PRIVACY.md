@@ -69,7 +69,7 @@ When you join, you send the server:
   used only for bans;
 - your **IP address**, as with any online game.
 
-While you play, the server receives and keeps your vessels, astronauts, nation membership and progress, your game time,
+While you play, the server receives and keeps your vessels, *(coming)* your chat messages, astronauts, nation membership and progress, your game time,
 and the scene you are in. It keeps your name, last IP address and PC ID for as long as the host keeps the universe,
 so that bans can work. The server's host can see all of this.
 
@@ -163,7 +163,8 @@ it.** It contains:
 **Who runs the list:** SpaceODY, on Cloudflare Workers (`conjunction-list.spaceody.workers.dev`). Cloudflare processes
 the IP address of every request, as it does for any website it serves. The list keeps only a salted hash of the source
 IP for rate limiting, not the IP itself. An entry disappears about 10 minutes after the last heartbeat, or at once
-when the server shuts down. SpaceODY may hide entries with offensive names or that abuse the list.
+when the server shuts down. SpaceODY does not review or moderate entries; it may remove an entry that breaks the law
+or abuses the list, but is not obliged to. Hosts are responsible for their server's name and what it shows.
 
 ---
 

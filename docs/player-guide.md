@@ -19,6 +19,7 @@ see [status.md](status.md).*
 - [7. Flying near other players](#7-flying-near-other-players)
 - [8. Permissions](#8-permissions)
 - [9. Reporting a problem](#9-reporting-a-problem)
+- [10. Content from other players](#10-content-from-other-players)
 
 ---
 
@@ -181,3 +182,20 @@ Before you attach a log, open it and check it: `KSP.log` can contain your Window
 may want to replace. **Never attach `settings.cfg`.**
 
 Found a security problem? Open an issue that only says *security*, without details, and you will be contacted.
+
+## 10. Content from other players
+
+Server names, player names, nation names, vessel names and, once it arrives, chat are all written by other people.
+
+- **Nobody moderates it.** SpaceODY does not review, filter or moderate server names, the public server list, names or
+  chat, and cannot remove what someone says on a server it does not run. You see this content at your own risk.
+- **Each person is responsible for what they post,** and each host for their own server and its rules. Hosts can
+  kick and ban players.
+- If someone on a server bothers you, leave the server and tell its host. To report a server on the public server
+  list that breaks the law, open an [issue](https://github.com/SpaceODY/Conjunction/issues) that only says *list*,
+  and you will be contacted.
+
+> **Planned: chat.** A chat window with two tabs, **Global** (everyone on the server) and **Nation** (your nation
+> only). It may come with a simple word filter that runs on your own PC, which you can turn on; a filter like that
+> misses plenty and is no guarantee.
+

@@ -8,6 +8,9 @@ the current build; see [status.md](status.md).*
 
 **Privacy:** see [PRIVACY.md](../PRIVACY.md) for what your server stores, and your responsibilities to your players.
 
+**Your server, your rules.** SpaceODY does not moderate server names, player names or *(planned)* chat. You are
+responsible for your server's name, and for what happens on your server: set rules, and use kick and ban when needed.
+
 - [1. What you need](#1-what-you-need)
 - [2. Install on Windows](#2-install-on-windows)
 - [3. Install on Linux (systemd)](#3-install-on-linux-systemd)
