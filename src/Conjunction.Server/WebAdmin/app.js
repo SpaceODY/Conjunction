@@ -289,7 +289,12 @@
         h("td", { class: "actions" }, h("button", { class: "small", onclick: () => act("/api/chat/unmute", { name: m.name }, "Unmuted " + m.name) }, "Unmute"))));
       const words = h("textarea", { rows: "4", placeholder: "one word or phrase per line" }); words.value = (c.blocklist || []).join(String.fromCharCode(10));
       const saveWords = () => act("/api/settings", { values: { ChatBlocklist: words.value.split(/\r?\n/).map((w) => w.trim()).filter((w) => w) } }, "Blocked words saved");
+      const notice = h("input", { maxlength: "180", placeholder: "for example: restarting in 10 minutes" });
+      const sendNotice = async () => { if (notice.value.trim() && await act("/api/chat/notice", { text: notice.value }, "Notice sent")) notice.value = ""; };
       el.replaceChildren(
+        h("div", { class: "card" }, h("h2", { text: "Notice to every player" }),
+          h("p", { class: "hint", text: "Shown in each player's message app in game, up to 180 characters." }),
+          h("div", { class: "row" }, notice, h("button", { class: "small primary", onclick: sendNotice }, "Send"))),
         h("div", { class: "card" }, h("div", { class: "row between" }, h("h2", { text: "Chat" }), h("button", { class: "small", onclick: () => mute("") }, "Mute a player…")),
           h("p", { class: "hint", text: c.sent + " lines sent, " + c.refused + " refused since the server started. The last " + c.kept + " lines are kept in memory only, never on disk." }),
           table(["When", "To", "From", "Text", ""], lines, "Nobody has written yet.")),
