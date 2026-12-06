@@ -17,6 +17,7 @@ namespace Conjunction
     ///   fires the "shown" events; on close the live rate is kept.
     /// - First-visit intros (ScenarioNewGameIntro: KSC, VAB/SPH, Tracking Station) are marked seen and never set up.
     /// - The physics-warp warning dialog never shows.
+    /// - Stock bug fix: selecting (TS) or targeting a vessel while patched conics are locked hid its map icon for good.
     /// - The game keeps simulating while unfocused (Application.runInBackground), set at runtime only; settings.cfg is not written.
     /// </summary>
     public static class StockBehaviour
@@ -35,6 +36,13 @@ namespace Conjunction
             Hook(h, AccessTools.Method(typeof(ActionGroupsFlightController), "ExitPanelActions"), nameof(ExitPanelPrefix), null, on, failed);
             Hook(h, AccessTools.Method(typeof(ScenarioNewGameIntro), "OnTutorialSetup"), nameof(IntroPrefix), "no first-visit intros", on, failed);
             Hook(h, AccessTools.Method(typeof(TimeWarp), "ShowPWarpWarning"), nameof(PWarpPrefix), "no physics-warp warning", on, failed);
+            try
+            {
+                var att = AccessTools.Method(typeof(Vessel), "AttachPatchedConicsSolver");
+                if (att == null) failed.Add("map icons kept on select");
+                else { h.Patch(att, prefix: new HarmonyMethod(typeof(StockBehaviour), nameof(AttachPrefix)), postfix: new HarmonyMethod(typeof(StockBehaviour), nameof(AttachPostfix))); on.Add("map icons kept on select"); }
+            }
+            catch (Exception e) { failed.Add("map icons kept on select"); Debug.LogError("[Conjunction] Stock hook map icons failed: " + e.Message); }
             _prevScale = AccessTools.Field(typeof(ActionGroupsFlightController), "previousTimeScale");
             _showPhyWarn = AccessTools.Field(typeof(TimeWarp), "showPhyWarpWarning");
             on.Add("run in background");
@@ -94,6 +102,26 @@ namespace Conjunction
             foreach (var f in StockRules.IntroFlags) { var fi = AccessTools.Field(typeof(ScenarioNewGameIntro), f); if (fi != null) fi.SetValue(__instance, true); }
             return false;
         }
+
+        // Stock bug (IL-confirmed, seen in the Tracking Station on slot 3): with patched conics still locked (Tracking Station /
+        // Mission Control not upgraded), Vessel.AttachPatchedConicsSolver attaches nothing but still switches the orbit
+        // renderer's icon off (drawNodes = false). DetachPatchedConicsSolver returns early when nothing is attached, so the icon
+        // never comes back: every vessel selected in the Tracking Station (or targeted in flight) loses its map icon for good.
+        // When the call attached nothing, put the renderer back as it was.
+        private static void AttachPrefix(Vessel __instance, out IconState __state)
+        {
+            var r = __instance != null ? __instance.orbitRenderer : null;
+            __state = r == null ? default(IconState) : new IconState { Valid = true, Nodes = r.drawNodes, Icons = r.drawIcons };
+        }
+
+        private static void AttachPostfix(Vessel __instance, IconState __state)
+        {
+            if (!__state.Valid || __instance == null || __instance.PatchedConicsAttached || __instance.orbitRenderer == null) return;
+            __instance.orbitRenderer.drawNodes = __state.Nodes;
+            __instance.orbitRenderer.drawIcons = __state.Icons;
+        }
+
+        public struct IconState { public bool Valid, Nodes; public OrbitRendererBase.DrawIcons Icons; }
 
         private static bool PWarpPrefix(TimeWarp __instance)
         {
