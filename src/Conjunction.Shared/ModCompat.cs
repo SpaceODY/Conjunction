@@ -211,7 +211,7 @@ namespace Conjunction.Shared
         {
             public string Id = "", Version = "", Folder = "", Source = "";
             public bool Personal;                         // the player's own mod (launcher Personal mods): kept across servers
-            public string Name => Id.StartsWith("import:", StringComparison.OrdinalIgnoreCase) ? Id.Substring(7) : Id;
+            public string Name => Id.StartsWith("import:", StringComparison.OrdinalIgnoreCase) || Id.StartsWith("drop:", StringComparison.OrdinalIgnoreCase) ? Id.Substring(Id.IndexOf(':') + 1) : Id;
         }
         public string KspVersion = "";
         public readonly List<Mod> Mods = new List<Mod>();

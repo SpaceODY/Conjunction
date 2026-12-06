@@ -64,9 +64,19 @@ namespace Conjunction.Launcher
             var rows = man.Mods.Values.Where(m => m.Personal).OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase).Select(m => new ModRow
             {
                 Id = m.Id,
-                Name = m.Imported ? m.Id.Substring(Manifest.ImportPrefix.Length) : (_catalog?.FirstOrDefault(c => c.Id.Equals(m.Id, StringComparison.OrdinalIgnoreCase))?.Name ?? m.Id),
-                Detail = m.Imported ? "imported by you, " + m.Version : m.Version + ", from CKAN",
+                Name = m.Imported ? m.Folder : (_catalog?.FirstOrDefault(c => c.Id.Equals(m.Id, StringComparison.OrdinalIgnoreCase))?.Name ?? m.Id),
+                Detail = m.Dropped ? "from your Personal GameData" : m.Imported ? "imported by you, " + m.Version : m.Version + ", from CKAN",
             }).ToList();
+            // folders dropped into Personal GameData since the last launch: copied in when you press Play
+            try
+            {
+                if (Directory.Exists(PersonalDir))
+                    foreach (var d in Directory.GetDirectories(PersonalDir).Select(Path.GetFileName))
+                        if (!rows.Any(r => r.Id.Equals(Manifest.DropPrefix + d, StringComparison.OrdinalIgnoreCase)))
+                            rows.Add(new ModRow { Id = Manifest.DropPrefix + d, Name = d, Detail = "in your Personal GameData, copied in when you press Play" });
+            }
+            catch (Exception) { }
+            rows = rows.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList();
             MineList.ItemsSource = rows;
             MineEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -104,7 +114,7 @@ namespace Conjunction.Launcher
         private void SetBusy(bool busy)
         {
             _modsBusy = busy;
-            ImportFolderBtn.IsEnabled = ImportZipBtn.IsEnabled = !busy;
+            ImportFolderBtn.IsEnabled = ImportZipBtn.IsEnabled = OpenDropBtn.IsEnabled = !busy;
             ModsClose.IsEnabled = !busy || _modsConfirm != null;
             ShowResults();
         }
@@ -150,6 +160,7 @@ namespace Conjunction.Launcher
             if (id == null || _modsBusy) return;
             if (KspRunning()) { ModsStatus.Text = "Close KSP first, then remove mods."; return; }
             string err;
+            if (id.StartsWith(Manifest.DropPrefix, StringComparison.OrdinalIgnoreCase)) { RemoveDropped(id.Substring(Manifest.DropPrefix.Length)); return; }
             try { err = NewInstaller().RemovePersonal(id); } catch (Exception ex) { err = "Could not remove it: " + ex.Message; }
             ModsDone(err ?? "Removed. Settings you changed in it are kept, and come back if you add it again.", err == null);
         }
@@ -176,11 +187,64 @@ namespace Conjunction.Launcher
             if (KspRunning()) { ModsStatus.Text = "Close KSP first, then import."; return; }
             SetBusy(true);
             var inst = NewInstaller();
-            List<string> got = null;
-            string err;
-            try { err = await Task.Run(() => inst.Import(source, out got)); }
+            List<string> got = null; var notes = new List<string>();
+            string err, drop = PersonalDir;
+            try
+            {
+                err = await Task.Run(() => inst.ImportToPersonal(source, drop, out got, notes));
+                if (err == null) err = await Task.Run(() => inst.MirrorPersonal(drop, notes));
+            }
             catch (Exception ex) { err = "Import failed: " + ex.Message; }
-            ModsDone(err ?? "Imported " + string.Join(", ", got) + ". It stays on this PC only: the launcher never uploads or shares it.", err == null);
+            ModsDone(err ?? "Imported " + string.Join(", ", got) + " into your Personal GameData. It stays on this PC only: the launcher never uploads or shares it."
+                         + (notes.Count > 0 ? " " + string.Join(" ", notes) : ""), err == null);
+        }
+
+        private void RemoveDropped(string folder)
+        {
+            string drop = PersonalDir, src = Path.Combine(drop, folder);
+            string aside = Path.Combine(Path.GetDirectoryName(drop), ModInstaller.PersonalFolderName + " (removed)");
+            Ask("Remove " + folder, "Move " + folder + " out of your Personal GameData? It goes to \"" + Path.GetFileName(aside) + "\" beside it, so you can put it back. Settings you changed in game are kept.", "Remove", "Cancel", async () =>
+            {
+                SetBusy(true);
+                string err = null; var notes = new List<string>();
+                try
+                {
+                    if (Directory.Exists(src))
+                    {
+                        Directory.CreateDirectory(aside);
+                        string to = Path.Combine(aside, folder);
+                        if (Directory.Exists(to)) to += " " + DateTime.Now.ToString("yyyy-MM-dd HHmmss");
+                        Directory.Move(src, to);
+                    }
+                    var inst = NewInstaller();
+                    err = await Task.Run(() => inst.MirrorPersonal(drop, notes));
+                }
+                catch (Exception ex) { err = "Could not remove it: " + ex.Message; }
+                ModsDone(err ?? "Removed " + folder + " from your Personal GameData and from the game.", err == null);
+            });
+        }
+
+        private void OpenDrop_Click(object sender, RoutedEventArgs e)
+        {
+            string dir = PersonalDir;
+            try { Directory.CreateDirectory(dir); } catch (Exception ex) { ModsStatus.Text = "Could not make the folder: " + ex.Message; return; }
+            if (DevKsp) { DevLog("open Personal GameData: " + dir); ModsStatus.Text = dir; return; } // dev runs never open windows
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + dir + "\"") { UseShellExecute = true }); } catch (Exception) { }
+            ModsStatus.Text = "Drop mod folders in there, the way they sit in KSP's GameData. They are copied into the game each time you press Play.";
+        }
+
+        private void PersonalHow_Click(object sender, RoutedEventArgs e)
+        {
+            Tell("Your own mods",
+                "Your own mods go with you to every server. Click Open Personal GameData and drop mod folders in, the way they sit in KSP's GameData. "
+                + "Each time you press Play, the launcher copies them into your game after it sets up the server's mods.\n\n"
+                + "Bought a mod? Download the zip yourself from where you got it (for example Blackrack's volumetric clouds from his Patreon), then click Import zip. "
+                + "Conjunction never downloads, uploads or shares your files: they stay on this PC.\n\n"
+                + "What belongs here: visuals and sound, such as clouds, atmospheres, plumes, textures and sound packs. Other players never see them. "
+                + "Servers can refuse a mod that changes how parts behave, and craft that use parts the server does not have.\n\n"
+                + "If a server uses the same mod, its version is used while you play there and yours comes back afterwards. "
+                + "To remove a mod, click Remove or delete its folder. Settings you changed in game are kept.\n\n"
+                + "Modded installs aren't guaranteed to work. Expect bugs and continue at your own risk.");
         }
 
         private void ModsDone(string message, bool ok = false)

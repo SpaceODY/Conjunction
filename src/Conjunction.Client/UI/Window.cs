@@ -68,7 +68,7 @@ namespace Conjunction
             var st = _session.State;
             if (st != _lastState)
             {
-                if (st == SessionState.Refused)
+                if (st == SessionState.Refused && HighLogic.LoadedScene != GameScenes.MAINMENU) // the menu's Enter Universe shows its own
                 {
                     string why = UiSafe(_session.StatusText);
                     if (why != _lastRefusal) { Popup("Conjunction: could not join", why); _lastRefusal = why; }

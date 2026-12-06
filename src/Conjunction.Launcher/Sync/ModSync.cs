@@ -26,9 +26,13 @@ namespace Conjunction.Launcher.Sync
             public readonly List<string> Files = new List<string>(); // relative to the KSP folder, '/' separators
             /// <summary>SHA-256 of each text config file as installed; a file whose content differs was tweaked by the player and is kept.</summary>
             public readonly Dictionary<string, string> Hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            public bool Imported => Id.StartsWith(ImportPrefix, StringComparison.OrdinalIgnoreCase);
+            /// <summary>The player's own files (import:, or drop: from Personal GameData), not a CKAN mod.</summary>
+            public bool Imported => Id.StartsWith(ImportPrefix, StringComparison.OrdinalIgnoreCase) || Dropped;
+            public bool Dropped => Id.StartsWith(DropPrefix, StringComparison.OrdinalIgnoreCase);
+            public string Folder => Id.Substring(Id.IndexOf(':') + 1);
         }
         public const string ImportPrefix = "import:";
+        public const string DropPrefix = "drop:";
 
         public readonly Dictionary<string, Entry> Mods = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
 
@@ -173,6 +177,13 @@ namespace Conjunction.Launcher.Sync
                 {
                     if (!fits(w, already.Version)) plan.Errors.Add(w.From + " needs " + Describe(w) + ", but " + already + " is being installed.");
                     continue;
+                }
+                // a dependency (not something the server lists itself) that the player's Personal GameData supplies, e.g. the paid
+                // build of EVE: counts as met, so a config pack never pulls the public build over it
+                if (w.From != "the server")
+                {
+                    var drop = man.Mods.Values.FirstOrDefault(e => e.Dropped && ModInstaller.Supplies(e.Folder).Contains(w.Id, StringComparer.OrdinalIgnoreCase));
+                    if (drop != null) { plan.Notes.Add(w.Id + " comes from your Personal GameData (" + drop.Folder + ")."); continue; }
                 }
                 var inst = mine.Find(w.Id);
                 if (inst != null && inst.Version.Length > 0 && fits(w, inst.Version)) { keep(w.Id); continue; }  // already right

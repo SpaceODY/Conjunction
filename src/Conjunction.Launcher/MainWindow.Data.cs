@@ -17,6 +17,9 @@ namespace Conjunction.Launcher
     {
         private static string UserCacheParent => Path.Combine(DevUserFolder("CONJ_LOCALAPPDATA") ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Conjunction");
 
+        /// <summary>The player's Personal GameData (launcher.md "Personal GameData"): beside the launcher's settings, so it follows the storage choice.</summary>
+        private string PersonalDir => Path.Combine(_settings != null && _settings.Storage == "ksp" && IsKspDir(_kspDir) ? UserData.PluginData(_kspDir) : AppDataDir(), Sync.ModInstaller.PersonalFolderName);
+
         private void UpdateCacheRoot()
         {
             Sync.LocalCache.DefaultRoot = _settings != null && _settings.Storage == "ksp" && IsKspDir(_kspDir) ? Path.Combine(UserData.PluginData(_kspDir), "cache") : Path.Combine(UserCacheParent, "cache");
@@ -28,8 +31,8 @@ namespace Conjunction.Launcher
         private string WhereText()
         {
             return _settings.Storage == "ksp"
-                ? "Everything Conjunction keeps on this PC is inside your KSP folder, in GameData\\Conjunction\\PluginData: the launcher's settings and server list, its download cache, and in game your identity key and settings. Deleting that KSP folder deletes them too."
-                : "The launcher keeps its settings and server list in %APPDATA%\\Conjunction and its download cache in %LOCALAPPDATA%\\Conjunction. In game, Conjunction keeps your identity key and settings in %APPDATA%\\Conjunction too, so they survive reinstalling KSP.";
+                ? "Everything Conjunction keeps on this PC is inside your KSP folder, in GameData\\Conjunction\\PluginData: the launcher's settings and server list, your Personal GameData, its download cache, and in game your identity key and settings. Deleting that KSP folder deletes them too."
+                : "The launcher keeps its settings, server list and your Personal GameData in %APPDATA%\\Conjunction and its download cache in %LOCALAPPDATA%\\Conjunction. In game, Conjunction keeps your identity key and settings in %APPDATA%\\Conjunction too, so they survive reinstalling KSP.";
         }
 
         private void ShowDataSection()
@@ -74,6 +77,7 @@ namespace Conjunction.Launcher
                     if (File.Exists(appJson)) File.Delete(appJson); // rewritten below at its new place by Save
                     UserData.MoveData(app, kspBase);
                     UserData.MoveTree(Path.Combine(UserCacheParent, "cache"), Path.Combine(pd, "cache"));
+                    UserData.MoveTree(Path.Combine(app, Sync.ModInstaller.PersonalFolderName), Path.Combine(pd, Sync.ModInstaller.PersonalFolderName));
                     try { if (Directory.Exists(UserCacheParent) && Directory.GetFileSystemEntries(UserCacheParent).Length == 0) Directory.Delete(UserCacheParent); } catch (Exception) { }
                 }
                 else
@@ -82,6 +86,7 @@ namespace Conjunction.Launcher
                     if (File.Exists(kspJson)) File.Delete(kspJson);
                     UserData.MoveData(kspBase, app);
                     UserData.MoveTree(Path.Combine(pd, "cache"), Path.Combine(UserCacheParent, "cache"));
+                    UserData.MoveTree(Path.Combine(pd, Sync.ModInstaller.PersonalFolderName), Path.Combine(app, Sync.ModInstaller.PersonalFolderName));
                     _settingsPath = Path.Combine(app, "launcher.json");
                 }
             }

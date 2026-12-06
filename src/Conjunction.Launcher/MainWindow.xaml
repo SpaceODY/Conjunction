@@ -239,8 +239,10 @@
           </Grid.RowDefinitions>
           <TextBlock Text="Personal mods" FontFamily="{StaticResource Display}" FontSize="22" FontWeight="SemiBold"/>
           <TextBlock Grid.Row="1" Margin="0,8,0,14" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="14">
-            Visual and sound mods you choose for yourself. They stay installed on every server, and your settings in them are never overwritten. Each server checks them when you join.
-            Mods come from <Hyperlink NavigateUri="https://github.com/KSP-CKAN/CKAN" RequestNavigate="Link_Navigate" Foreground="{StaticResource Accent}">CKAN</Hyperlink>'s open mod index, or from files you import yourself.
+            Visual and sound mods you choose for yourself go with you to every server. Add them from <Hyperlink NavigateUri="https://github.com/KSP-CKAN/CKAN" RequestNavigate="Link_Navigate" Foreground="{StaticResource Accent}">CKAN</Hyperlink>'s open mod index,
+            or drop mod folders into your Personal GameData: the launcher copies them into the game each time you press Play.
+            Modded installs aren't guaranteed to work; expect bugs and continue at your own risk.
+            <Hyperlink Click="PersonalHow_Click" Foreground="{StaticResource Accent}">How your own mods work</Hyperlink>
           </TextBlock>
           <StackPanel Grid.Row="2">
             <TextBlock x:Name="MineHead" Text="On this KSP" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,0,0,6"/>
@@ -260,7 +262,7 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
             </ScrollViewer>
-            <TextBlock x:Name="MineEmpty" Text="None yet. Add one below, or import a mod you already have." Foreground="{StaticResource Muted}" FontSize="13.5"/>
+            <TextBlock x:Name="MineEmpty" Text="None yet. Add one below, drop a mod folder into Personal GameData, or import a mod you already have." Foreground="{StaticResource Muted}" FontSize="13.5"/>
           </StackPanel>
           <Grid Grid.Row="3" Margin="0,18,0,8">
             <TextBox x:Name="ModSearch" TextChanged="ModSearch_TextChanged"/>
@@ -285,10 +287,12 @@
           <TextBlock x:Name="ModsStatus" Grid.Row="5" Margin="0,12,0,0" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="13.5"/>
           <Grid Grid.Row="6" Margin="0,18,0,0">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+              <Button x:Name="OpenDropBtn" Content="Open Personal GameData" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="OpenDrop_Click"
+                      ToolTip="Drop mod folders here, the way they sit in KSP's GameData. They are copied into the game each time you press Play."/>
               <Button x:Name="ImportFolderBtn" Content="Import folder" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="ImportFolder_Click"
-                      ToolTip="A mod you already have, such as a paid or Patreon pack: copied from your files, never downloaded or shared."/>
+                      ToolTip="A mod you already have, such as a paid or Patreon pack: copied into Personal GameData from your files, never downloaded or shared."/>
               <Button x:Name="ImportZipBtn" Content="Import zip" Style="{StaticResource Ghost}" Click="ImportZip_Click"
-                      ToolTip="A mod you already have, such as a paid or Patreon pack: copied from your files, never downloaded or shared."/>
+                      ToolTip="A mod's zip you downloaded yourself, such as Blackrack's volumetric clouds from Patreon: unpacked into Personal GameData, never uploaded or shared."/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
               <Button x:Name="ModsClose" Content="Close" Style="{StaticResource Ghost}" Click="ModsClose_Click"/>
@@ -473,7 +477,9 @@
         <Border.Effect><DropShadowEffect BlurRadius="60" ShadowDepth="20" Direction="270" Color="#03060A" Opacity="0.55"/></Border.Effect>
         <StackPanel>
           <TextBlock x:Name="DialogTitle" FontFamily="{StaticResource Display}" FontSize="22" FontWeight="SemiBold"/>
-          <TextBlock x:Name="DialogText" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="14.5"/>
+          <ScrollViewer MaxHeight="440" VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
+            <TextBlock x:Name="DialogText" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="14.5"/>
+          </ScrollViewer>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
             <Button x:Name="DialogNo" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="DialogNo_Click"/>
             <Button x:Name="DialogYes" Style="{StaticResource Primary}" Click="DialogYes_Click"/>

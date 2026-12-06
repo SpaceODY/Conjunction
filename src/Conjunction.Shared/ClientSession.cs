@@ -407,7 +407,7 @@ namespace Conjunction.Shared
             if (_known != null && _known.Check(_host, _port, keys.ServerId) == KnownServers.Result.Changed)
             {
                 ServerKeyChanged = true;
-                Fail(SessionState.Refused, "Refused: the server at " + _host + ":" + _port + " has a different identity than last time (now " + ServerFingerprint
+                Fail(SessionState.Refused, "Refused: " + _host + ":" + _port + " now has a different identity than last time (now " + ServerFingerprint
                     + ", before " + _known.FingerprintOf(_host, _port) + "). Someone may be in between. If the host says they reinstalled the server, "
                     + "use Forget server key and connect again.");
                 return;

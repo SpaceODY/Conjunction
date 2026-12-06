@@ -12,6 +12,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Conjunction.Shared;
+using Conjunction.Launcher.Sync;
 using Microsoft.Win32;
 
 namespace Conjunction.Launcher
@@ -539,7 +540,9 @@ namespace Conjunction.Launcher
             var untested = found.Where(x => (x.Status == "untested" || x.Status == "newer") && pack.Find(x.Mod) != null).ToList(); // the server's mods; extras have their own line
             foreach (var f in untested) all.Add(new Line { Text = f.Text, Brush = B("Muted"), Glyph = "\uE946" });
             if (ready > 0) lines.Add(new Line { Text = Count(ready, "mod") + (_synced ? " synced" : " ready") + (ready == pack.Depends.Count ? ", everything the server lists." : "."), Brush = B("Good"), Glyph = "\uE73E" });
-            if (untested.Count > 0) lines.Add(new Line { Text = Count(untested.Count, "mod") + " not yet tested with Conjunction. Most mods work; the host chose these.", Brush = B("Accent"), Glyph = "\uE946" });
+            // a modded server: one plain disclaimer, never a claim that a mod is approved (blocked mods are refused outright)
+            if (pack.Depends.Any(d => !ModCompat.IsDlc(d.Id) && !CoreMods.Contains(d.Id)))
+                lines.Add(new Line { Text = "This server is modded. Modded installs aren't guaranteed to work; expect bugs and continue at your own risk.", Brush = B("Accent"), Glyph = "" });
             var personal = found.Where(x => x.Status == "personal").ToList();
             foreach (var f in personal) all.Add(new Line { Text = f.Text, Brush = B("Muted"), Glyph = "" });
             if (personal.Count > 0) lines.Add(new Line { Text = Count(personal.Count, "personal mod") + " of yours come" + (personal.Count == 1 ? "s" : "") + " along. The server checks " + (personal.Count == 1 ? "it" : "them") + " when you join.", Brush = B("Muted"), Glyph = "" });
@@ -728,6 +731,8 @@ namespace Conjunction.Launcher
         }
         private void JoinCancel_Click(object sender, RoutedEventArgs e) { _confirm?.TrySetResult(false); _joinSeq++; JoinOverlay.Visibility = Visibility.Collapsed; JoinStatus.Foreground = B("Muted"); }
 
+        private static readonly HashSet<string> CoreMods = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Conjunction", "Harmony2", "ModuleManager" };
+
         private bool KspRunning()
         {
             string exe = Path.GetFullPath(Path.Combine(_kspDir, "KSP_x64.exe"));
@@ -743,7 +748,28 @@ namespace Conjunction.Launcher
             return false;
         }
 
-        private void Launch(ServerItem it)
+        /// <summary>Copies the player's Personal GameData into the game (after the server's mods are in place), then starts KSP.</summary>
+        private async void Launch(ServerItem it)
+        {
+            int seq = _joinSeq;
+            LaunchBtn.Visibility = Visibility.Collapsed;
+            string drop = PersonalDir, err = null; var notes = new List<string>();
+            bool any = Directory.Exists(drop);
+            try { any = any || Manifest.Load(_kspDir).Mods.Values.Any(m => m.Dropped); } catch (Exception) { }
+            if (any)
+            {
+                JoinStatus.Text = "Copying your Personal GameData into the game …"; JoinStatus.Foreground = B("Muted");
+                var inst = new ModInstaller(_kspDir, _http ?? (_http = ModInstaller.NewHttp(Version())), l => Dispatcher.BeginInvoke(new Action(() => JoinStatus.Text = l)));
+                try { err = await Task.Run(() => inst.MirrorPersonal(drop, notes)); }
+                catch (Exception e) { err = "Could not copy your Personal GameData: " + e.Message; }
+                if (seq != _joinSeq || JoinOverlay.Visibility != Visibility.Visible) return;
+                if (err != null) { JoinFail(err); return; }
+                if (notes.Count > 0) { var ls = notes.Select(n => new Line { Text = n, Brush = B("Muted"), Glyph = "" }).ToList(); ShowLines(ls, ls); }
+            }
+            StartKsp(it);
+        }
+
+        private void StartKsp(ServerItem it)
         {
             string host; int port;
             LaunchTicket.ParseAddress(it.Address, out host, out port);

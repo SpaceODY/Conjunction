@@ -234,7 +234,7 @@ namespace Conjunction
         {
             Debug.Log("[Conjunction] Enter Universe failed: " + text);
             PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new MultiOptionDialog("ConjunctionEnterError", text, "Could not enter the universe", HighLogic.UISkin, 400f,
+                new MultiOptionDialog("ConjunctionEnterError", UiSafe(text), "Could not enter the universe", HighLogic.UISkin, 400f,
                     new DialogGUIButton("Quit KSP", Application.Quit, true),
                     new DialogGUIButton("OK", () => { }, true)),
                 false, HighLogic.UISkin);
