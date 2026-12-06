@@ -26,6 +26,9 @@
     <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Windows.Forms" />
+    <Reference Include="Microsoft.CSharp" />
+    <!-- Conjunction itself (GameData/Conjunction), zipped by tools/build.sh: installed into the player's KSP by the setup -->
+    <EmbeddedResource Include="$(ConjPayload)" LogicalName="ConjunctionPayload.zip" Condition="'$(ConjPayload)' != '' And Exists('$(ConjPayload)')" />
     <!-- ODY logo and the NASA wallpapers + credits: the same files as the web admin (Theme.md) -->
     <Resource Include="Assets/logo-192.png" />
     <Resource Include="Assets/ConjunctionLauncher.ico" />

@@ -65,7 +65,7 @@ namespace Conjunction.Launcher
             {
                 Id = m.Id,
                 Name = m.Imported ? m.Id.Substring(Manifest.ImportPrefix.Length) : (_catalog?.FirstOrDefault(c => c.Id.Equals(m.Id, StringComparison.OrdinalIgnoreCase))?.Name ?? m.Id),
-                Detail = m.Imported ? "imported " + m.Version : m.Version,
+                Detail = m.Imported ? "imported by you, " + m.Version : m.Version + ", from CKAN",
             }).ToList();
             MineList.ItemsSource = rows;
             MineEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -125,7 +125,7 @@ namespace Conjunction.Launcher
                     var extra = plan.Install.Where(m => !m.Id.Equals(id, StringComparison.OrdinalIgnoreCase)).Select(m => m.Id).ToList();
                     ModsStatus.Text = "Install " + string.Join(", ", plan.Install.Where(m => m.Id.Equals(id, StringComparison.OrdinalIgnoreCase)).Select(m => m.ToString()))
                         + (extra.Count > 0 ? " with " + Names(extra) : "") + (total > 0 ? ", " + (total / 1048576.0).ToString("0.0") + " MB" : "")
-                        + ", from " + Names(hosts) + ". Each file is checked against CKAN's published checksum.";
+                        + ". Source: CKAN's open mod index, downloaded from " + Names(hosts) + " and checked against CKAN's published checksum.";
                     ModsConfirm.Visibility = Visibility.Visible; ModsClose.Content = "Cancel"; ModsClose.IsEnabled = true;
                     _modsConfirm = tcs;
                 }));

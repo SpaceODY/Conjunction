@@ -48,6 +48,7 @@ namespace Conjunction.Launcher
             UpdateButtons();
             LoadWallpaper();
             Loaded += (s, e) => GlassBackdrop(this);
+            if (Array.IndexOf(args, "--shot") < 0) Loaded += (s, e) => FirstRun(); // privacy notice, then setup if needed
             LauncherVer.Text = "Launcher " + Version();
             SourceInitialized += (s, e) => DarkTitleBar();
 
@@ -80,8 +81,11 @@ namespace Conjunction.Launcher
                 step++;
                 if (step == 1)
                 {
-                    if (row >= 0 && row < _items.Count) { List.SelectedIndex = row; StartJoin(_items[row]); }
+                    if (row >= 0 && row < _items.Count) { UpdateConjunction(); List.SelectedIndex = row; StartJoin(_items[row]); } // as on a normal start
                     else if (edit) OpenEditor(_items.Count > 0 ? _items[0] : null);
+                    else if (Array.IndexOf(a, "--privacy") > 0) ShowPrivacy();
+                    else if (Array.IndexOf(a, "--about") > 0) About_Click(null, null);
+                    else if (Array.IndexOf(a, "--setup") > 0) { int q = Array.IndexOf(a, "--setup"); if (q + 2 < a.Length && a[q + 2] == "--dir") _setupDir = a[q + 3]; ShowSetup(int.Parse(a[q + 1])); }
                     else if (Array.IndexOf(a, "--mods") > 0) { int q = Array.IndexOf(a, "--mods"); if (q + 1 < a.Length && !a[q + 1].StartsWith("--")) ModSearch.Text = a[q + 1]; OpenPersonal(); }
                     else if (_items.Count > 0) List.SelectedIndex = 0;
                     return;
@@ -142,7 +146,7 @@ namespace Conjunction.Launcher
             if (_kspDir.Length == 0)
             {
                 KspVer.Text = "No KSP folder"; ConjVer.Text = "";
-                InstallText.Text = "Put ConjunctionLauncher.exe next to KSP_x64.exe in your Conjunction KSP folder, or choose the folder.";
+                InstallText.Text = "Choose the KSP copy for Conjunction (Change folder).";
                 InstallText.Foreground = B("Warn"); _installed = null; return;
             }
             _installed = InstalledMods.Scan(_kspDir);
@@ -244,11 +248,8 @@ namespace Conjunction.Launcher
 
         private void Folder_Click(object sender, RoutedEventArgs e)
         {
-            var d = new OpenFileDialog { Title = "Choose KSP_x64.exe in your Conjunction KSP folder", Filter = "KSP|KSP_x64.exe", CheckFileExists = true };
-            if (_kspDir.Length > 0) d.InitialDirectory = _kspDir;
-            if (d.ShowDialog(this) != true) return;
-            _kspDir = Path.GetDirectoryName(d.FileName);
-            Save(); ScanInstall();
+            // the same checked path as the first run: version, single-player saves, Steam's own folder, then Conjunction installed
+            _setupDir = _kspDir; ShowSetup(2);
         }
 
         // ---------------- list ----------------
@@ -599,7 +600,7 @@ namespace Conjunction.Launcher
                     for (int k = 0; k < list.Count; k++)
                     {
                         var m = plan.Install[k]; Uri u; Uri.TryCreate(m.Urls.FirstOrDefault() ?? "", UriKind.Absolute, out u);
-                        list[k].Text += Environment.NewLine + "from " +(u != null ? u.Host : "?") + (m.Size > 0 ? ", " + (m.Size / 1048576.0).ToString("0.0") + " MB" : "") + (m.License.Length > 0 ? ", " + m.License : "");
+                        list[k].Text += Environment.NewLine + "Source: CKAN index, downloaded from " + (u != null ? u.Host : "?") + (m.Size > 0 ? ", " + (m.Size / 1048576.0).ToString("0.0") + " MB" : "") + (m.License.Length > 0 ? ", " + m.License : "");
                     }
                     foreach (var e in plan.Unneeded)
                         list.Add(new Line { Text = "Remove " + e.Id + " " + e.Version + Environment.NewLine + "not used by this server (switching back reuses the download)", Brush = B("Muted"), Glyph = "" });
@@ -607,6 +608,7 @@ namespace Conjunction.Launcher
                     var hosts = plan.Install.Select(m => { Uri u; return Uri.TryCreate(m.Urls.FirstOrDefault() ?? "", UriKind.Absolute, out u) ? u.Host : "?"; }).Distinct().ToList();
                     var sum = new List<Line>();
                     if (n > 0) sum.Add(new Line { Text = Count(n, "mod") + " to download" + (total > 0 ? ", " + (total / 1048576.0).ToString("0.0") + " MB" : "") + ", from " + Names(hosts) + ".", Brush = B("Muted"), Glyph = "\uE896" });
+                    if (n > 0) sum.Add(new Line { Text = "Mod sync is powered by CKAN's open mod index (github.com/KSP-CKAN). Each file comes from the mod's own site and is checked against CKAN's published checksum; the server only sent mod names.", Brush = B("Muted"), Glyph = "" });
                     if (plan.Unneeded.Count > 0) sum.Add(new Line { Text = Count(plan.Unneeded.Count, "mod") + " only another server uses will come out (kept in the cache, so switching back is quick).", Brush = B("Muted"), Glyph = "\uE74D" });
                     ShowLines(sum, list);
                     JoinStatus.Text = (n > 0 ? "The launcher will download " + n + " mod" + (n == 1 ? "" : "s") + (total > 0 ? " (" + (total / 1048576.0).ToString("0.0") + " MB)" : "")

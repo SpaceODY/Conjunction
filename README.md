@@ -162,12 +162,28 @@ Requirements:
 - [ModuleManager](https://github.com/sarbian/ModuleManager)
 
 Then:
-1. Make a fresh copy of KSP 1.12.5 just for Conjunction, then copy `GameData/Conjunction` from a release into its
-   `GameData` folder, and `ConjunctionLauncher.exe` next to `KSP_x64.exe`.
-2. Start **ConjunctionLauncher.exe**, never KSP directly. KSP started any other way (the exe, Steam, a shortcut) shows
-   *"Please start KSP from the Conjunction launcher"* and a Quit button. There is no single-player path in this install.
+1. Download **ConjunctionLauncher.exe** and run it. It is one self-contained program: Conjunction itself is inside it.
+2. The first time, it shows a short privacy notice (the player summary from [PRIVACY.md](PRIVACY.md)), then a setup:
+   - **A KSP just for Conjunction.** Copy your whole KSP 1.12.5 folder (Steam: *Manage > Browse local files*) to a new
+     folder, or install KSP 1.12.5 again from the KSP Store or GOG into a new folder.
+   - **Choose that folder.** The launcher checks it: `KSP_x64.exe` present, version 1.12.5, and a clear warning if it holds
+     single-player saves or is Steam's own folder (Steam can update or verify it and undo changes). It never touches a KSP
+     folder you did not choose.
+   - **Install.** It puts Conjunction into that folder's `GameData`, and Harmony and ModuleManager from CKAN's index
+     (see below). On every start it brings Conjunction up to date from the copy inside the launcher.
+   - Optionally it installs itself for your Windows user (`%LOCALAPPDATA%\Programs\Conjunction`) with a Start menu entry
+     and an entry under *Settings > Apps*.
+3. The server list opens. *Change folder* (or *About and privacy > Change KSP folder*) runs the folder check again.
+
+Start Conjunction from the launcher, never KSP directly. KSP started any other way (the exe, Steam, a shortcut) shows
+*"Please start KSP from the Conjunction launcher"* and a Quit button. There is no single-player path in this install.
+
+**Uninstalling.** *Settings > Apps > Conjunction launcher > Uninstall* removes the launcher, its Start menu entry and its
+Apps entry, nothing else. Your server list and settings (`%APPDATA%\Conjunction`) and your KSP folders stay until you
+delete them yourself.
 
 The launcher runs on Windows 10/11 with nothing else to install (it uses the .NET Framework that ships with Windows).
+It is not code-signed yet, so Windows SmartScreen or an antivirus may warn about it or scan it on first start.
 
 There are no release downloads yet (see Status). Full steps: [Player Guide](docs/player-guide.md).
 
@@ -223,6 +239,14 @@ There are no release downloads yet (see Status). Full steps: [Player Guide](docs
 ---
 
 ### How mod sync works
+
+**Mod sync is powered by [CKAN](https://github.com/KSP-CKAN/CKAN)'s open mod index.** Every mod the launcher installs
+comes from one of two places, and the launcher shows which on every download screen:
+- **CKAN's index:** downloaded from the mod's own site (the address CKAN lists) and checked against the checksum CKAN
+  publishes. Shown as *CKAN, downloaded from &lt;site&gt;*.
+- **Files you imported yourself** (*Personal mods > Import*). Shown as *imported by you*.
+
+Servers and other players never send files: a server sends only mod names and versions.
 
 The launcher installs the mods a server requires by itself, using the public metadata of
 [CKAN](https://github.com/KSP-CKAN/CKAN), the Comprehensive Kerbal Archive Network. You do not need CKAN installed.

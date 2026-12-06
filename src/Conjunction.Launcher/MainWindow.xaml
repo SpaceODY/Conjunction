@@ -69,6 +69,7 @@
                     ToolTip="Copy Making History and Breaking Ground from your own KSP (Steam, GOG or the KSP Store). Expansions are never downloaded."/>
             <Button x:Name="PersonalBtn" Content="Personal mods" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="-6,0,0,0" Click="Personal_Click"
                     ToolTip="Your own visual and sound mods (Scatterer, EVE, Waterfall …), kept on every server with your settings."/>
+            <Button Content="About and privacy" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="-6,0,0,0" Click="About_Click"/>
             <Button x:Name="ClearCacheBtn" Content="Clear download cache" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="-6,0,0,0" Click="ClearCache_Click"
                     ToolTip="Mod downloads and ModuleManager caches kept on this PC so switching servers is quick. Installed mods stay."/>
           </StackPanel>
@@ -230,8 +231,10 @@
             <RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
           </Grid.RowDefinitions>
           <TextBlock Text="Personal mods" FontFamily="{StaticResource Display}" FontSize="22" FontWeight="SemiBold"/>
-          <TextBlock Grid.Row="1" Margin="0,8,0,14" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="14"
-                     Text="Visual and sound mods you choose for yourself. They stay installed on every server, and your settings in them are never overwritten. Each server checks them when you join."/>
+          <TextBlock Grid.Row="1" Margin="0,8,0,14" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="14">
+            Visual and sound mods you choose for yourself. They stay installed on every server, and your settings in them are never overwritten. Each server checks them when you join.
+            Mods come from <Hyperlink NavigateUri="https://github.com/KSP-CKAN/CKAN" RequestNavigate="Link_Navigate" Foreground="{StaticResource Accent}">CKAN</Hyperlink>'s open mod index, or from files you import yourself.
+          </TextBlock>
           <StackPanel Grid.Row="2">
             <TextBlock x:Name="MineHead" Text="On this KSP" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,0,0,6"/>
             <ScrollViewer MaxHeight="132" VerticalScrollBarVisibility="Auto">
@@ -286,6 +289,140 @@
             </StackPanel>
           </Grid>
         </Grid>
+      </Border>
+    </Grid>
+
+    <!-- first run: privacy notice (before anything else) -->
+    <Grid x:Name="PrivacyOverlay" Background="#E6090D14" Visibility="Collapsed">
+      <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="640" Padding="32,28" VerticalAlignment="Center">
+        <Border.Effect><DropShadowEffect BlurRadius="60" ShadowDepth="20" Direction="270" Color="#03060A" Opacity="0.55"/></Border.Effect>
+        <StackPanel>
+          <TextBlock Text="Before you start" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12"/>
+          <TextBlock x:Name="PrivacyBody" TextWrapping="Wrap" FontSize="14.5" LineHeight="21" Margin="0,0,0,18"/>
+          <TextBlock Text="About the launcher" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,4"/>
+          <ItemsControl x:Name="PrivacyPoints">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="0,5">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <TextBlock Text="{Binding Glyph}" Foreground="{StaticResource Accent}" FontFamily="{StaticResource Icons}" FontSize="15" Margin="0,2,0,0"/>
+                  <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" FontSize="14"/>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Margin="0,16,0,0" FontSize="14"><Hyperlink NavigateUri="https://github.com/SpaceODY/Conjunction/blob/dev/PRIVACY.md" RequestNavigate="Link_Navigate" Foreground="{StaticResource Accent}">Read the full privacy notice</Hyperlink></TextBlock>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+            <Button x:Name="PrivacyOk" Content="I understand" Style="{StaticResource Primary}" Click="PrivacyOk_Click"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- first run: setup wizard (a KSP just for Conjunction, its folder, Conjunction + requirements) -->
+    <Grid x:Name="SetupOverlay" Background="#E6090D14" Visibility="Collapsed">
+      <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="680" Padding="32,28" VerticalAlignment="Center">
+        <Border.Effect><DropShadowEffect BlurRadius="60" ShadowDepth="20" Direction="270" Color="#03060A" Opacity="0.55"/></Border.Effect>
+        <StackPanel>
+          <TextBlock x:Name="SetupStep" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,0,0,6"/>
+          <TextBlock x:Name="SetupTitle" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12"/>
+
+          <StackPanel x:Name="SetupPage1">
+            <TextBlock TextWrapping="Wrap" FontSize="14.5" Foreground="{StaticResource Muted}" Margin="0,0,0,14"
+                       Text="Conjunction runs in its own copy of KSP 1.12.5, separate from the KSP you play on your own. The launcher adds and removes mods in that copy as you switch servers, so never point it at your single-player install."/>
+            <ItemsControl x:Name="SetupHow">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid Margin="0,5">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Glyph}" Foreground="{StaticResource Accent}" FontFamily="{StaticResource Icons}" FontSize="15" Margin="0,2,0,0"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" FontSize="14"/>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button x:Name="OpenSteamBtn" Content="Open Steam's KSP folder" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="22,4,0,0" Click="OpenSteam_Click" Visibility="Collapsed"/>
+          </StackPanel>
+
+          <StackPanel x:Name="SetupPage2" Visibility="Collapsed">
+            <TextBlock TextWrapping="Wrap" FontSize="14.5" Foreground="{StaticResource Muted}" Margin="0,0,0,14"
+                       Text="Choose KSP_x64.exe in the copy you made. The launcher checks it before using it."/>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+              <Button Content="Choose KSP folder" Style="{StaticResource Ghost}" Click="SetupChoose_Click"/>
+              <TextBlock x:Name="SetupPath" VerticalAlignment="Center" Margin="14,0,0,0" FontSize="14" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" MaxWidth="420"/>
+            </StackPanel>
+            <ItemsControl x:Name="SetupChecks">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid Margin="0,4">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Glyph}" Foreground="{Binding Brush}" FontFamily="{StaticResource Icons}" FontSize="14" Margin="0,3,0,0"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" FontSize="14"/>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <CheckBox x:Name="SetupConfirm" Margin="28,10,0,0" Foreground="{StaticResource Text}" FontSize="14" Visibility="Collapsed" Checked="SetupConfirm_Changed" Unchecked="SetupConfirm_Changed"
+                      Content="This copy of KSP is only for Conjunction"/>
+          </StackPanel>
+
+          <StackPanel x:Name="SetupPage3" Visibility="Collapsed">
+            <TextBlock TextWrapping="Wrap" FontSize="14.5" Foreground="{StaticResource Muted}" Margin="0,0,0,14"
+                       Text="The launcher installs what Conjunction needs into that KSP's GameData folder:"/>
+            <ItemsControl x:Name="SetupInstallList">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid Margin="0,4">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Glyph}" Foreground="{Binding Brush}" FontFamily="{StaticResource Icons}" FontSize="14" Margin="0,3,0,0"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" FontSize="14"/>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Margin="28,10,0,0" TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource Muted}">
+              Mod sync is powered by <Hyperlink NavigateUri="https://github.com/KSP-CKAN/CKAN" RequestNavigate="Link_Navigate" Foreground="{StaticResource Accent}">CKAN</Hyperlink>'s open mod index. Every mod comes from CKAN's index, downloaded from the mod's own site and checked against its published checksum, or from files you import yourself. Servers and other players never send you files.
+            </TextBlock>
+            <CheckBox x:Name="SetupStartMenu" Margin="28,14,0,0" Foreground="{StaticResource Text}" FontSize="14" IsChecked="True" Visibility="Collapsed"
+                      Content="Add the launcher to the Start menu (for this Windows user, no admin rights)"/>
+            <TextBlock x:Name="SetupStatus" Margin="0,14,0,0" TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource Muted}"/>
+          </StackPanel>
+
+          <Grid Margin="0,24,0,0">
+            <Button x:Name="SetupBack" Content="Back" Style="{StaticResource Ghost}" HorizontalAlignment="Left" Click="SetupBack_Click"/>
+            <Button x:Name="SetupNext" Content="Next" Style="{StaticResource Primary}" HorizontalAlignment="Right" Click="SetupNext_Click"/>
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- about: credits, where mods come from, privacy -->
+    <Grid x:Name="AboutOverlay" Background="#B3090D14" Visibility="Collapsed">
+      <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="640" Padding="32,28" VerticalAlignment="Center" MaxHeight="640">
+        <Border.Effect><DropShadowEffect BlurRadius="60" ShadowDepth="20" Direction="270" Color="#03060A" Opacity="0.55"/></Border.Effect>
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button Content="Privacy notice" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="ShowPrivacy_Click"/>
+            <Button Content="Change KSP folder" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="AboutSetup_Click"/>
+            <Button Content="Close" Style="{StaticResource Primary}" Click="AboutClose_Click"/>
+          </StackPanel>
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+              <TextBlock Text="About Conjunction" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="SemiBold"/>
+              <TextBlock x:Name="AboutVersion" Foreground="{StaticResource Muted}" FontSize="13.5" Margin="0,4,0,16"/>
+              <TextBlock Text="Where your mods come from" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,6"/>
+              <TextBlock TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource Muted}" Margin="0,0,0,16">
+                Mod sync is powered by <Hyperlink NavigateUri="https://github.com/KSP-CKAN/CKAN" RequestNavigate="Link_Navigate" Foreground="{StaticResource Accent}">CKAN</Hyperlink>, the Comprehensive Kerbal Archive Network, and its open mod index. Every mod the launcher installs comes from one of two places: CKAN's index, downloaded from the mod's own site and checked against the checksum CKAN publishes, or files you import yourself. Servers and other players only send a list of mod names; they never send files. CKAN's index (CKAN-meta) is public domain (CC0); each mod keeps its own license.
+              </TextBlock>
+              <TextBlock Text="Credits" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,6"/>
+              <TextBlock TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource Muted}" Margin="0,0,0,16"
+                         Text="Conjunction by SpaceODY, MIT license. Harmony (Andreas Pardeike, MIT) and ModuleManager (sarbian and contributors) are installed from CKAN. Earth photographs: NASA, public domain. Conjunction is a fan project, not affiliated with Squad, Private Division or Take-Two, and it ships no KSP files: expansions are copied only from your own KSP."/>
+              <TextBlock Text="Uninstalling" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,6"/>
+              <TextBlock TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource Muted}"
+                         Text="Settings > Apps removes the launcher, its Start menu entry and nothing else. Your server list and settings (%APPDATA%\Conjunction) and your KSP folders stay until you delete them."/>
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
       </Border>
     </Grid>
   </Grid>

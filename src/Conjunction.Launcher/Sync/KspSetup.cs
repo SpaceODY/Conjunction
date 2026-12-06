@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Reflection;
+using System.Security.Cryptography;
+using Conjunction.Shared;
+
+namespace Conjunction.Launcher.Sync
+{
+    /// <summary>
+    /// First-run checks of the KSP folder the player points the launcher at. Conjunction wants its own copy of KSP 1.12.5:
+    /// a folder with single-player saves, or Steam's own install folder, is accepted only after the player confirms that
+    /// this copy is for Conjunction.
+    /// </summary>
+    public static class KspCheck
+    {
+        public sealed class Report
+        {
+            public string Version = "";
+            public readonly List<string> Problems = new List<string>();  // cannot be used
+            public readonly List<string> Warnings = new List<string>();  // usable after the player confirms
+            public readonly List<string> Saves = new List<string>();     // single-player save names
+            public readonly List<string> Expansions = new List<string>();
+            public bool Ok => Problems.Count == 0;
+            public bool NeedsConfirm => Warnings.Count > 0;
+        }
+
+        /// <summary>Save folders every KSP has: not the player's own games.</summary>
+        private static readonly string[] StockSaves = { "training", "scenarios", "missions" };
+
+        public static Report Inspect(string dir)
+        {
+            var r = new Report();
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) { r.Problems.Add("That folder does not exist."); return r; }
+            if (!File.Exists(Path.Combine(dir, "KSP_x64.exe"))) { r.Problems.Add("No KSP_x64.exe here: choose the folder KSP is installed in."); return r; }
+            r.Version = InstalledMods.ReadKspVersion(dir);
+            if (r.Version != "1.12.5")
+                r.Problems.Add("This KSP is version " + (r.Version.Length > 0 ? r.Version : "unknown") + ". Conjunction needs KSP 1.12.5, the final version.");
+            if (!Directory.Exists(Path.Combine(dir, "GameData", "Squad"))) r.Problems.Add("GameData/Squad is missing: this KSP install is incomplete.");
+
+            string saves = Path.Combine(dir, "saves");
+            if (Directory.Exists(saves))
+                foreach (var d in Directory.GetDirectories(saves))
+                {
+                    string n = Path.GetFileName(d);
+                    if (StockSaves.Contains(n, StringComparer.OrdinalIgnoreCase)) continue;
+                    if (File.Exists(Path.Combine(d, "persistent.sfs")) || Directory.GetFiles(d, "*.sfs").Length > 0) r.Saves.Add(n);
+                }
+            if (r.Saves.Count > 0)
+                r.Warnings.Add("This KSP has single-player saves (" + string.Join(", ", r.Saves.Take(3)) + (r.Saves.Count > 3 ? " and " + (r.Saves.Count - 3) + " more" : "")
+                               + "). It looks like the KSP you play on your own. Conjunction should have its own copy: the launcher installs mods into it and removes mods other servers used.");
+            if (dir.Replace('/', '\\').IndexOf("\\steamapps\\common\\", StringComparison.OrdinalIgnoreCase) >= 0)
+                r.Warnings.Add("This is Steam's own KSP folder. Steam can update or verify it and undo Conjunction's changes. Copy the folder somewhere else and choose the copy.");
+
+            foreach (var d in ModCompat.Dlcs) if (Directory.Exists(Path.Combine(dir, "GameData", "SquadExpansion", d.Folder))) r.Expansions.Add(d.Name);
+            return r;
+        }
+
+        /// <summary>Steam's KSP folder on this PC, if there is one (the usual library only): offered as the copy's source.</summary>
+        public static string FindSteamKsp()
+        {
+            foreach (var root in new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) })
+            {
+                if (string.IsNullOrEmpty(root)) continue;
+                string p = Path.Combine(root, "Steam", "steamapps", "common", "Kerbal Space Program");
+                if (File.Exists(Path.Combine(p, "KSP_x64.exe"))) return p;
+            }
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Conjunction itself, shipped inside the launcher (it is not in CKAN): an embedded ConjunctionPayload.zip holding the
+    /// contents of GameData/Conjunction, or, in a dev build, a Conjunction folder beside the exe. Installed into
+    /// GameData/Conjunction and kept current on every start; PluginData (the player's files) is never touched.
+    /// </summary>
+    public static class ConjunctionPayload
+    {
+        public const string ResourceName = "ConjunctionPayload.zip";
+
+        /// <summary>Relative path ('/') -> bytes of every file the launcher carries, or null when it carries none.</summary>
+        public static Dictionary<string, byte[]> Read(string exeDir)
+        {
+            var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+            using (var s = Assembly.GetEntryAssembly()?.GetManifestResourceStream(ResourceName))
+                if (s != null)
+                {
+                    using (var z = new ZipArchive(s, ZipArchiveMode.Read))
+                        foreach (var e in z.Entries)
+                        {
+                            if (e.FullName.EndsWith("/")) continue;
+                            using (var es = e.Open()) using (var ms = new MemoryStream()) { es.CopyTo(ms); files[Clean(e.FullName)] = ms.ToArray(); }
+                        }
+                    return files.Count > 0 ? files : null;
+                }
+            string dir = Path.Combine(exeDir ?? "", "Conjunction");
+            if (!File.Exists(Path.Combine(dir, "Plugins", "Conjunction.dll"))) return null;
+            foreach (var f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
+                files[Clean(f.Substring(dir.Length + 1))] = File.ReadAllBytes(f);
+            return files;
+        }
+
+        private static string Clean(string p)
+        {
+            p = p.Replace('\\', '/').TrimStart('/');
+            if (p.Split('/').Any(s => s.Length == 0 || s == "." || s == "..")) throw new InvalidDataException("bad path in the Conjunction payload: " + p);
+            return p;
+        }
+
+        /// <summary>Writes every file that differs into GameData/Conjunction (never PluginData). Returns the number written.</summary>
+        public static int Install(Dictionary<string, byte[]> files, string kspDir, Action<string> log = null)
+        {
+            if (files == null) return 0;
+            string root = Path.Combine(kspDir, "GameData", "Conjunction");
+            int n = 0;
+            using (var sha = SHA256.Create())
+                foreach (var kv in files)
+                {
+                    if (kv.Key.StartsWith("PluginData/", StringComparison.OrdinalIgnoreCase)) continue;
+                    string to = Path.Combine(root, kv.Key.Replace('/', Path.DirectorySeparatorChar));
+                    if (File.Exists(to) && sha.ComputeHash(File.ReadAllBytes(to)).SequenceEqual(sha.ComputeHash(kv.Value))) continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(to));
+                    string tmp = to + ".new";
+                    File.WriteAllBytes(tmp, kv.Value);
+                    if (File.Exists(to)) File.Replace(tmp, to, null); else File.Move(tmp, to);
+                    n++;
+                }
+            if (n > 0) log?.Invoke("Installed Conjunction (" + n + " file" + (n == 1 ? "" : "s") + " updated).");
+            return n;
+        }
+
+        /// <summary>The mods Conjunction always needs, installed from CKAN on first setup.</summary>
+        public static ModPack Requirements()
+        {
+            var p = new ModPack { Name = "Conjunction requirements" };
+            p.Depends.Add(new ModPack.Dep { Id = "Harmony2" });
+            p.Depends.Add(new ModPack.Dep { Id = "ModuleManager" });
+            return p;
+        }
+    }
+}
+
+namespace Conjunction.Launcher.Sync
+{
+    public sealed partial class ModInstaller
+    {
+        /// <summary>Conjunction's own requirements (Harmony, ModuleManager) from CKAN. Never removes a mod. Null on success.</summary>
+        public async System.Threading.Tasks.Task<string> InstallRequirements(InstalledMods mine)
+        {
+            Manifest man;
+            try { man = Manifest.Load(_ksp); }
+            catch (Exception e) { return "The launcher's install record (" + Manifest.PathIn(_ksp) + ") is unreadable: " + e.Message; }
+            string archive = Path.Combine(Manifest.DataDir(_ksp), "ckan-meta.tar.gz");
+            string err = await CkanMeta.Refresh(_http, archive, _log).ConfigureAwait(false);
+            if (err != null) return err;
+            var meta = new CkanMeta(archive);
+            SyncPlan plan;
+            try { plan = await System.Threading.Tasks.Task.Run(() => Resolver.Plan(ConjunctionPayload.Requirements(), mine, man, meta)).ConfigureAwait(false); }
+            catch (Exception e) { return "Could not read CKAN's mod list: " + e.Message; }
+            foreach (var e in plan.Unneeded) plan.Remove.Remove(e);
+            plan.Unneeded.Clear();
+            if (!plan.Ok) return string.Join("\n", plan.Errors);
+            if (plan.Install.Count == 0) { _log("Harmony and ModuleManager are already installed."); return null; }
+            if (Confirm != null && !await Confirm(plan).ConfigureAwait(false)) return "Cancelled. Nothing was installed.";
+            return await Apply(plan, man).ConfigureAwait(false);
+        }
+    }
+}

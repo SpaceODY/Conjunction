@@ -83,6 +83,8 @@ namespace Conjunction.Launcher
     {
         public string PlayerName = "", KspDir = "";
         public bool CloseOnLaunch = true;
+        public int PrivacySeen;   // version of the privacy notice the player confirmed (0: never; shown before anything else)
+        public bool SetupDone;    // first-run setup finished (a KSP just for Conjunction chosen and prepared)
         public readonly List<ServerItem> Servers = new List<ServerItem>();
 
         public static string PathFor(string exeDir) { return Path.Combine(exeDir, "ConjunctionLauncher.json"); }
@@ -97,6 +99,8 @@ namespace Conjunction.Launcher
                 s.PlayerName = MiniJson.Str(root, "playerName") ?? "";
                 s.KspDir = MiniJson.Str(root, "kspDir") ?? "";
                 s.CloseOnLaunch = (MiniJson.Str(root, "closeOnLaunch") ?? "true") == "true";
+                int.TryParse(MiniJson.Str(root, "privacySeen") ?? "0", out s.PrivacySeen);
+                s.SetupDone = MiniJson.Str(root, "setupDone") == "true";
                 var list = MiniJson.Arr(root, "servers");
                 if (list != null)
                     foreach (var o in list)
@@ -116,7 +120,8 @@ namespace Conjunction.Launcher
                 list.Add(new Dictionary<string, object> { { "name", it.Name }, { "address", it.Address }, { "password", it.Password } });
             var root = new Dictionary<string, object>
             {
-                { "playerName", PlayerName }, { "kspDir", KspDir }, { "closeOnLaunch", CloseOnLaunch }, { "servers", list },
+                { "playerName", PlayerName }, { "kspDir", KspDir }, { "closeOnLaunch", CloseOnLaunch },
+                { "privacySeen", PrivacySeen }, { "setupDone", SetupDone }, { "servers", list },
             };
             File.WriteAllText(path, MiniJson.Write(root));
         }
