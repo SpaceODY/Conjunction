@@ -819,7 +819,66 @@ namespace Conjunction
             var root = ConfigNode.Parse(Inflate(data));
             var vessel = root.GetNode("VESSEL");
             if (vessel == null) throw new InvalidOperationException("blob does not contain a VESSEL node");
+            AlignModules(vessel);
             return vessel;
+        }
+
+        private static readonly HashSet<string> _alignNoted = new HashSet<string>();
+        private static readonly Dictionary<string, Type> _moduleTypes = new Dictionary<string, Type>();
+
+        /// <summary>One module type derives from the other (ModuleEnginesFX : ModuleEngines). A saved module whose type this
+        /// install does not have at all (another player's mod) is never related.</summary>
+        private static bool Related(string saved, string local)
+        {
+            Type a = ModuleType(saved), b = ModuleType(local);
+            return a != null && b != null && a != typeof(PartModule) && b != typeof(PartModule) && (a.IsAssignableFrom(b) || b.IsAssignableFrom(a));
+        }
+
+        private static Type ModuleType(string name)
+        {
+            Type t;
+            if (!_moduleTypes.TryGetValue(name, out t)) _moduleTypes[name] = t = AssemblyLoader.GetClassByName(typeof(PartModule), name);
+            return t;
+        }
+
+        /// <summary>Each PART's MODULE list made to match this install's part (ModuleAlign): modules from another player's
+        /// visual mods are dropped, modules this install adds get the part's own config.</summary>
+        public static void AlignModules(ConfigNode vessel)
+        {
+            foreach (var part in vessel.GetNodes("PART"))
+            {
+                var info = PartLoader.getPartInfoByName((part.GetValue("name") ?? "").Replace('_', '.'));
+                if (info == null || info.partPrefab == null) continue; // unknown part: the parts check deals with it
+                var mods = info.partPrefab.Modules;
+                var local = new List<string>(mods.Count);
+                for (int i = 0; i < mods.Count; i++) local.Add(mods[i].moduleName);
+                var savedNodes = part.GetNodes("MODULE");
+                var saved = new List<string>(savedNodes.Length);
+                foreach (var m in savedNodes) saved.Add(m.GetValue("name") ?? "");
+                if (ModuleAlign.Same(local, saved)) continue;
+
+                var plan = ModuleAlign.Plan(local, saved, Related);
+                var cfg = info.partConfig != null ? info.partConfig.GetNodes("MODULE") : new ConfigNode[0];
+                var fresh = new List<ConfigNode>(local.Count);
+                for (int i = 0; i < local.Count; i++)
+                {
+                    if (plan[i] >= 0)
+                    {
+                        var s = savedNodes[plan[i]];
+                        if (saved[plan[i]] != local[i]) s.SetValue("name", local[i]); // related type: KSP matches by name
+                        fresh.Add(s); continue;
+                    }
+                    int nth = 0; for (int k = 0; k < i; k++) if (local[k] == local[i]) nth++;
+                    ConfigNode def = null;
+                    foreach (var c in cfg) if (c.GetValue("name") == local[i] && nth-- == 0) { def = c.CreateCopy(); break; }
+                    if (def == null) { def = new ConfigNode("MODULE"); def.AddValue("name", local[i]); }
+                    fresh.Add(def);
+                }
+                if (_alignNoted.Add(info.name + "|" + string.Join(",", saved.ToArray())))
+                    Debug.Log("[Conjunction] Modules aligned on " + info.name + ": saved [" + string.Join(",", saved.ToArray()) + "] -> this install [" + string.Join(",", local.ToArray()) + "]");
+                part.RemoveNodes("MODULE");
+                foreach (var n in fresh) part.AddNode(n);
+            }
         }
     }
 }
