@@ -51,6 +51,7 @@ namespace Conjunction.Shared
             { "Harmony2", "2.2.1" },
             { "ModuleManager", "4.2.3" },
             { "KerbalJointReinforcementContinued", "3.9.0.0" },
+            { "FreeIva", "0.2.20.2" },
         };
 
         /// <summary>
@@ -65,6 +66,25 @@ namespace Conjunction.Shared
             { "KerbalJointReinforcement", "changes how parts are joined (joint physics)" },
         };
         public static bool IsEveryPlayer(string id) { return id != null && EveryPlayer.ContainsKey(id); }
+
+        /// <summary>
+        /// A player's own choice, unless the server also uses the second mod: then the mod changes parts for everyone, so only a
+        /// server that lists it may have it (EveryPlayer rules). Id -> { other mod, what it then changes }. FreeIVA alone is
+        /// IVA only (walking inside, hatches; Conjunction gates its crew moves and EVA: client FreeIvaCompat); with
+        /// B9PartSwitch it gives stock fuel tanks a crew-tube variant (mod-compat.md "FreeIVA").
+        /// </summary>
+        public static readonly Dictionary<string, string[]> PlayerChoice = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "FreeIva", new[] { "B9PartSwitch", "gives stock fuel tanks a crew-tube variant (less fuel, other mass)" } },
+        };
+        public static bool IsPlayerChoice(string id) { return id != null && PlayerChoice.ContainsKey(id); }
+
+        /// <summary>The mod a PlayerChoice mod needs the server's agreement with ("B9PartSwitch"), when the pack has it; else null.</summary>
+        public static string SharedBecause(string id, ModPack pack)
+        {
+            string[] w; if (id == null || pack == null || !PlayerChoice.TryGetValue(id, out w)) return null;
+            return pack.Find(w[0]) != null ? w[0] : null;
+        }
 
         /// <summary>
         /// Squad's paid expansions. Never downloaded, shared or copied by Conjunction except from the player's own KSP install
@@ -229,6 +249,13 @@ namespace Conjunction.Shared
                 if (!required && IsEveryPlayer(m.Id))
                 {   // physics for the whole bubble: a player may not bring it to a server that does not use it
                     add(Level.Block, m.Id, m.Name + " " + EveryPlayer[m.Id] + " for everyone near you, and this server does not use it. Remove it to join (or ask the host to add it for every player).");
+                    f[f.Count - 1].Status = "extra";
+                    continue;
+                }
+                string with = required ? null : SharedBecause(m.Id, pack);
+                if (with != null)
+                {   // e.g. FreeIVA on a server with B9PartSwitch: it would change that server's fuel tanks for this player only
+                    add(Level.Block, m.Id, m.Name + " " + PlayerChoice[m.Id][1] + " when " + with + " is installed, and this server uses " + with + " without it. Remove it to join (or ask the host to add it for every player).");
                     f[f.Count - 1].Status = "extra";
                     continue;
                 }

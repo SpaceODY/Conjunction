@@ -279,6 +279,11 @@ Physics mods are needed by every player: the Mods tab labels them *Needed by eve
 who has it cannot join a server that does not list it. Its settings need no attention: Conjunction holds them at the mod's
 shipped values on every player's PC while connected.
 
+FreeIVA (`FreeIva`, 0.2.20.2) is labeled *Player's choice*: players add it for themselves and you do not need to list
+it. The exception is a server that uses B9PartSwitch: with B9PartSwitch, FreeIVA gives stock fuel tanks a crew-tube
+variant (less fuel, other mass), so list FreeIVA there and every player gets it; a player who has it cannot join a
+B9PartSwitch server that does not list it.
+
 **Look-only mods (visual and sound) are each player's own choice.** Players add them in the launcher's *Personal mods*;
 other players and the server do not need them. The Mods tab says which ones Conjunction has tested this way and on
 which version, for example *Tested on 0.11.1: works client-side; not every player needs it* for Waterfall. You can still

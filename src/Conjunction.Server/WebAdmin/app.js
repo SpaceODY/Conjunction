@@ -496,7 +496,7 @@
   // ------------------------------------------------------------------ mods (published as modpack.ckan for the launcher)
   const modState = { draft: [], dlc: [], dirty: false, server: null, query: "", results: null, watching: false };
   const REQUIRED = ["conjunction", "harmony2", "modulemanager"];
-  const LEVEL_WORD = { mod: "Mod", required: "Required", block: "Blocked", visual: "Usually personal", every: "Needed by every player" };
+  const LEVEL_WORD = { mod: "Mod", required: "Required", block: "Blocked", visual: "Usually personal", every: "Needed by every player", player: "Player's choice" };
   const LEVEL_PILL = { mod: "", required: "", block: "bad", visual: "" };
   // One short disclaimer for any modded server (no "tested" labels); known-broken mods stay blocked.
   const MODDED_DISCLAIMER = "Modded servers aren't guaranteed to work. Expect bugs; continue at your own risk.";
@@ -512,7 +512,7 @@
   }
   function modRow(x, i) {
     const fixed = REQUIRED.includes(x.id.toLowerCase());
-    const say = x.level === "block" || x.level === "visual" || x.level === "every";
+    const say = x.level === "block" || x.level === "visual" || x.level === "every" || x.level === "player";
     return h("tr", null,
       h("td", null, h("b", { text: x.name || x.id }), x.name && x.name !== x.id ? h("div", { class: "muted small mono", text: x.id }) : null,
         !x.inCkan ? h("div", { class: "small warn-text", text: "Not in CKAN's list: the launcher cannot install it." }) : null),

@@ -1,5 +1,5 @@
 CJCOMPAT1
-issued 1796588640
+issued 1796590584
 {
  "mods": [
   {
@@ -154,6 +154,13 @@ issued 1796588640
    "why": "changes how parts are joined (joint physics)"
   },
   {
+   "id": "FreeIva",
+   "kind": "player",
+   "with": "B9PartSwitch",
+   "why": "gives stock fuel tanks a crew-tube variant (less fuel, other mass)",
+   "verified": "0.2.20.2"
+  },
+  {
    "id": "Scatterer",
    "kind": "visual",
    "quick": true,
@@ -284,4 +291,4 @@ issued 1796588640
   "ModTerrainColliders": "off"
  }
 }
-Z+SVOdw3teojz32qt+/ar3YMtUm9aEBblVIEFrbfxk8SQ5M5gex25R9DCx/LYyah1T4kMb4WiD0gxHKWs91qCg==
+AMhRl0kBcjXQBMoXg3cTw9uQGg/vF3Hde+aMwPNC1EGK4jp5gskfuARg0S9tPga3HvtGPwuDs3oMyO51hd+UCg==

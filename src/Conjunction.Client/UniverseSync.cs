@@ -524,27 +524,27 @@ namespace Conjunction
             if (same) return;
             var byName = new Dictionary<string, ProtoCrewMember>();
             foreach (var p in v.parts) foreach (var c in p.protoModuleCrew) byName[c.name] = c;
-            bool iva = v == FlightGlobals.ActiveVessel;
-            if (iva) v.DespawnCrew();
             int moved = 0;
-            foreach (var p in v.parts) for (int i = p.protoModuleCrew.Count - 1; i >= 0; i--)
+            CrewSync.ChangeSeats(v, () =>
             {
-                var c = p.protoModuleCrew[i]; List<string> w;
-                if (want.TryGetValue(p.flightID, out w) && !w.Contains(c.name)) p.RemoveCrewmember(c);
-            }
-            foreach (var p in v.parts)
-            {
-                List<string> w; if (!want.TryGetValue(p.flightID, out w)) continue;
-                foreach (var n in w)
+                foreach (var p in v.parts) for (int i = p.protoModuleCrew.Count - 1; i >= 0; i--)
                 {
-                    ProtoCrewMember c;
-                    if (p.protoModuleCrew.Exists(x => x.name == n) || !byName.TryGetValue(n, out c)) continue;
-                    p.AddCrewmember(c); moved++;
+                    var c = p.protoModuleCrew[i]; List<string> w;
+                    if (want.TryGetValue(p.flightID, out w) && !w.Contains(c.name)) p.RemoveCrewmember(c);
                 }
-            }
-            Vessel.CrewWasModified(v);
-            if (iva) v.SpawnCrew();
-            Debug.Log("[Conjunction] Crew seats taken from the simulator's copy of " + v.vesselName + ": " + moved + " moved");
+                foreach (var p in v.parts)
+                {
+                    List<string> w; if (!want.TryGetValue(p.flightID, out w)) continue;
+                    foreach (var n in w)
+                    {
+                        ProtoCrewMember c;
+                        if (p.protoModuleCrew.Exists(x => x.name == n) || !byName.TryGetValue(n, out c)) continue;
+                        p.AddCrewmember(c); moved++;
+                    }
+                }
+                Vessel.CrewWasModified(v);
+            });
+            Debug.Log("[Conjunction] Crew seats taken from the shared copy of " + v.vesselName + ": " + moved + " moved");
         }
 
         /// <summary>
@@ -739,6 +739,10 @@ namespace Conjunction
                     // The old vessel object stays alive (emptied, out of the game's lists) until the switch is done: stock code that
                     // listens to vessel loading and switching reads "the vessel we come from" and throws when there is none
                     // (seen: Rendezvous.onVesselLoaded, ManeuverTool.onVesselSwitching).
+                    // IVA interiors live outside the vessel's object tree: the old copy's would stay behind (FreeIVA's interiors then
+                    // throw every frame from a destroyed part). Taken down with the old copy.
+                    var interiors = new List<GameObject>();
+                    foreach (var p in existing.parts) if (p != null && p.internalModel != null) interiors.Add(p.internalModel.gameObject);
                     existing.Unload();
                     RemoveFromGame(existing);
                     Forget(blob.Id);
@@ -752,6 +756,8 @@ namespace Conjunction
                     OrbitPhysicsManager.HoldVesselUnpack(5);
                     FlightGlobals.ForceSetActiveVessel(fresh);
                     UnityEngine.Object.Destroy(existing.gameObject);
+                    int gone = 0; foreach (var g in interiors) if (g != null) { UnityEngine.Object.Destroy(g); gone++; }
+                    if (gone > 0) Debug.Log("[Conjunction] Removed " + gone + " IVA interiors of the old copy");
                     Debug.Log("[Conjunction] Now on the replaced vessel: " + fresh.vesselName + ", " + fresh.parts.Count + " parts");
                 }
                 catch (Exception e) { Debug.LogError("[Conjunction] Replacing my vessel failed: " + e); }
@@ -763,7 +769,9 @@ namespace Conjunction
                 // when its structure changed (staging, docking, a part lost) and it is flown by someone else.
                 int from = _session.OwnerOf(blob.Id);
                 if (from == 0 || from == _session.MyId) return;
-                if (newParts == existing.parts.Count) return;
+                // Same structure: only crew seats can have changed (a transfer, or a FreeIVA seat in another part). Taken over, so
+                // that if this machine later simulates the ship it does not hand back yesterday's seats (seen with FreeIVA, 2026-12-06).
+                if (newParts == existing.parts.Count) { if (!Bubble.Simulating(blob.Id)) SyncCrew(existing, node); return; }
                 Debug.Log("[Conjunction] " + existing.vesselName + " changed structure (" + existing.parts.Count + " -> " + newParts + " parts); reloading it");
                 existing.Unload();
             }
@@ -781,6 +789,19 @@ namespace Conjunction
             _present.Add(blob.Id); // stock may destroy it before the next presence scan (DetectVanished)
         }
 
+        private static bool SameCrew(ProtoVessel pv, ConfigNode node)
+        {
+            var parts = node.GetNodes("PART");
+            if (parts.Length != pv.protoPartSnapshots.Count) return false;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                var want = parts[i].GetValues("crew"); var have = pv.protoPartSnapshots[i].protoModuleCrew;
+                if (want.Length != have.Count) return false;
+                for (int j = 0; j < want.Length; j++) if (have[j].name != want[j]) return false;
+            }
+            return true;
+        }
+
         /// <summary>
         /// Cheap path for the common case: same vessel, still coasting, only the orbit moved. Avoids
         /// re-creating the vessel (which would drop it as a map target) every few seconds.
@@ -791,6 +812,7 @@ namespace Conjunction
             if (orbit == null || v.protoVessel == null || v.orbitDriver == null) return false;
             if (node.GetNodes("PART").Length != v.protoVessel.protoPartSnapshots.Count) return false;
             if (node.GetValue("sit") != v.situation.ToString()) return false;
+            if (!SameCrew(v.protoVessel, node)) return false; // a crew move: replace the copy, not just its orbit
             if (v.situation != Vessel.Situations.ORBITING && v.situation != Vessel.Situations.SUB_ORBITAL && v.situation != Vessel.Situations.ESCAPING) return false;
 
             double sma, ecc, inc, lpe, lan, mna, eph; int body;

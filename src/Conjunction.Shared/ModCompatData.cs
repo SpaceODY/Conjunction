@@ -14,8 +14,9 @@ namespace Conjunction.Shared
     /// "mod-compat.txt"); launchers and servers fetch the repo's copy at start, keep it in a cache, and use the newest valid
     /// one by issued time (as OfficialServers.Newest). ModCompat's lists start as the code defaults and are replaced by Apply.
     /// Format (UTF-8, \n): CJCOMPAT1 / issued &lt;unix&gt; / &lt;JSON, any number of lines&gt; / &lt;sigB64 over the lines above&gt;.
-    /// JSON: { "mods": [ { "id", "kind": blocked|every|visual, "why", "folders": [], "name", "blurb", "quick": bool,
-    ///   "verified": "&lt;version tested&gt;", "tested": "client" } ], "defaults": { "TerrainDetail": "High", ... } }.
+    /// JSON: { "mods": [ { "id", "kind": blocked|every|visual|player, "why", "folders": [], "name", "blurb", "quick": bool,
+    ///   "verified": "&lt;version tested&gt;", "tested": "client", "with": "&lt;mod id&gt;" } ], "defaults": { "TerrainDetail": "High", ... } }.
+    /// player = ModCompat.PlayerChoice: a player's own choice unless the server uses "with" (then "why" is what it changes).
     /// </summary>
     public static class ModCompatData
     {
@@ -26,7 +27,7 @@ namespace Conjunction.Shared
 
         public sealed class Mod
         {
-            public string Id = "", Kind = "", Why = "", Name = "", Blurb = "", Verified = "", Tested = "";
+            public string Id = "", Kind = "", Why = "", Name = "", Blurb = "", Verified = "", Tested = "", With = "";
             public string[] Folders = new string[0];
             public bool Quick;
         }
@@ -79,11 +80,12 @@ namespace Conjunction.Shared
                 {
                     Id = Clean(MiniJson.Str(o, "id"), 80), Kind = Clean(MiniJson.Str(o, "kind"), 16).ToLowerInvariant(), Why = Clean(MiniJson.Str(o, "why"), 200),
                     Name = Clean(MiniJson.Str(o, "name"), 80), Blurb = Clean(MiniJson.Str(o, "blurb"), 200), Verified = Clean(MiniJson.Str(o, "verified"), 40),
-                    Tested = Clean(MiniJson.Str(o, "tested"), 16), Quick = MiniJson.Str(o, "quick") == "true",
+                    Tested = Clean(MiniJson.Str(o, "tested"), 16), Quick = MiniJson.Str(o, "quick") == "true", With = Clean(MiniJson.Str(o, "with"), 80),
                 };
                 var f = MiniJson.Arr(o, "folders");
                 if (f != null) m.Folders = f.OfType<string>().Select(x => Clean(x, 80)).Where(x => x.Length > 0).Take(8).ToArray();
-                if (m.Id.Length == 0 || (m.Kind != "blocked" && m.Kind != "every" && m.Kind != "visual")) continue; // unknown kinds: a newer file
+                if (m.Id.Length == 0 || (m.Kind != "blocked" && m.Kind != "every" && m.Kind != "visual" && m.Kind != "player")) continue; // unknown kinds: a newer file
+                if (m.Kind == "player" && m.With.Length == 0) continue;
                 d.Mods.Add(m);
             }
             var defs = MiniJson.Obj(root, "defaults");
@@ -148,11 +150,12 @@ namespace Conjunction.Shared
             if (d == null) return;
             lock (ModCompat.Sync)
             {
-                ModCompat.BlockList.Clear(); ModCompat.EveryPlayer.Clear(); ModCompat.VisualOnly.Clear(); ModCompat.TestedOn.Clear(); ModCompat.Quick.Clear();
+                ModCompat.BlockList.Clear(); ModCompat.EveryPlayer.Clear(); ModCompat.VisualOnly.Clear(); ModCompat.TestedOn.Clear(); ModCompat.Quick.Clear(); ModCompat.PlayerChoice.Clear();
                 foreach (var m in d.Mods)
                 {
                     if (m.Kind == "blocked") ModCompat.BlockList.Add(new ModCompat.Blocked(m.Id, m.Why.Length > 0 ? m.Why : "not supported", m.Folders));
                     else if (m.Kind == "every") ModCompat.EveryPlayer[m.Id] = m.Why.Length > 0 ? m.Why : "changes how every ship near it behaves";
+                    else if (m.Kind == "player") ModCompat.PlayerChoice[m.Id] = new[] { m.With, m.Why.Length > 0 ? m.Why : "changes parts" };
                     else ModCompat.VisualOnly.Add(m.Id);
                     if (m.Verified.Length > 0) ModCompat.Verified[m.Id] = m.Verified;
                     if (m.Tested == "client" && m.Verified.Length > 0) ModCompat.TestedOn[m.Id] = m.Verified;
@@ -173,6 +176,12 @@ namespace Conjunction.Shared
             foreach (var kv in ModCompat.EveryPlayer)
             {
                 var o = new Dictionary<string, object> { { "id", kv.Key }, { "kind", "every" }, { "why", kv.Value } };
+                string v; if (ModCompat.Verified.TryGetValue(kv.Key, out v)) o["verified"] = v;
+                mods.Add(o);
+            }
+            foreach (var kv in ModCompat.PlayerChoice)
+            {
+                var o = new Dictionary<string, object> { { "id", kv.Key }, { "kind", "player" }, { "with", kv.Value[0] }, { "why", kv.Value[1] } };
                 string v; if (ModCompat.Verified.TryGetValue(kv.Key, out v)) o["verified"] = v;
                 mods.Add(o);
             }

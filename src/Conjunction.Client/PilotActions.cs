@@ -227,13 +227,13 @@ namespace Conjunction
             if (src != null) foreach (var m in src.protoModuleCrew) if (m.name == c.Name) { pcm = m; break; }
             if (src == null || dst == null || pcm == null) { Debug.LogWarning("[Conjunction] Crew move dropped: " + c.Name + " / parts not on " + v.vesselName); return; }
             if (dst.protoModuleCrew.Count >= dst.CrewCapacity) { Debug.LogWarning("[Conjunction] Crew move dropped: " + dst.partInfo.name + " is full"); return; }
-            bool ivaHere = v == FlightGlobals.ActiveVessel;
-            if (ivaHere) v.DespawnCrew();
-            src.RemoveCrewmember(pcm);
-            dst.AddCrewmember(pcm);
-            GameEvents.onCrewTransferred.Fire(new GameEvents.HostedFromToAction<ProtoCrewMember, Part>(pcm, src, dst));
-            Vessel.CrewWasModified(v);
-            if (ivaHere) v.SpawnCrew();
+            CrewSync.ChangeSeats(v, () =>
+            {
+                src.RemoveCrewmember(pcm);
+                dst.AddCrewmember(pcm);
+                GameEvents.onCrewTransferred.Fire(new GameEvents.HostedFromToAction<ProtoCrewMember, Part>(pcm, src, dst));
+                Vessel.CrewWasModified(v);
+            });
             Debug.Log("[Conjunction] " + v.vesselName + ": moved " + c.Name + " from " + src.partInfo.name + " to " + dst.partInfo.name + " for player " + c.From);
         }
 

@@ -188,23 +188,33 @@ namespace Conjunction
                     Permissions.Refuse("You may not send " + pCrew.name + " (" + CrewSync.OwnerOf(pCrew) + ") on EVA");
                     __result = null; return false;
                 }
-                if (_remoteSpawn || Bubble == null || Session == null || pCrew == null || fromPart == null) return true;
-                var active = FlightGlobals.ActiveVessel;
-                if (active == null || fromPart.vessel != active || !Bubble.Following) return true;
-                int hatch = -1;
-                if (fromAirlock != null)
-                {
-                    var airlocks = Airlocks(fromPart);
-                    hatch = airlocks.IndexOf(fromAirlock);
-                }
-                var cmd = new Shared.PilotCommand { Vessel = active.id, Kind = Shared.PilotCommand.Eva, Part = fromPart.flightID, Module = hatch, Name = pCrew.name };
-                Session.SendCommand(ref cmd);
-                Bubble.ExpectEva(pCrew.name);
-                Debug.Log("[Conjunction] Sent to the simulator: EVA of " + pCrew.name + " from " + fromPart.partInfo.name);
+                if (_remoteSpawn || !TryForward(pCrew, fromPart, fromAirlock)) return true;
                 __result = null;
                 return false;
             }
             catch (Exception e) { Debug.LogError("[Conjunction] EVA hook: " + e); return true; }
+        }
+
+        /// <summary>
+        /// Pilot side: an EVA from my active vessel while another machine simulates it is sent there (true) and does not happen
+        /// here. Also used for FreeIVA's hatches, which call FlightEVA.onGoForEVA directly and so never reach spawnEVA.
+        /// </summary>
+        public static bool TryForward(ProtoCrewMember pCrew, Part fromPart, Transform fromAirlock)
+        {
+            if (_remoteSpawn || Bubble == null || Session == null || pCrew == null || fromPart == null) return false;
+            var active = FlightGlobals.ActiveVessel;
+            if (active == null || fromPart.vessel != active || !Bubble.Following) return false;
+            int hatch = -1;
+            if (fromAirlock != null)
+            {
+                var airlocks = Airlocks(fromPart);
+                hatch = airlocks.IndexOf(fromAirlock);
+            }
+            var cmd = new Shared.PilotCommand { Vessel = active.id, Kind = Shared.PilotCommand.Eva, Part = fromPart.flightID, Module = hatch, Name = pCrew.name };
+            Session.SendCommand(ref cmd);
+            Bubble.ExpectEva(pCrew.name);
+            Debug.Log("[Conjunction] Sent to the simulator: EVA of " + pCrew.name + " from " + fromPart.partInfo.name + " (hatch " + hatch + ")");
+            return true;
         }
 
         private static List<Transform> Airlocks(Part p)
@@ -231,15 +241,32 @@ namespace Conjunction
         /// <summary>On the simulator: a pilot (or rider) asked for an EVA from a ship simulated here.</summary>
         public static void Apply(Vessel v, Part part, string crew, int hatch)
         {
-            ProtoCrewMember pcm = null;
+            ProtoCrewMember pcm = null; Part movedFrom = null;
             foreach (var c in part.protoModuleCrew) if (c.name == crew) { pcm = c; break; }
-            if (pcm == null) { Debug.LogWarning("[Conjunction] EVA dropped: " + crew + " is not in " + part.partInfo.name); return; }
+            if (pcm == null)
+            {   // FreeIVA: EVA from a hatch in another part (a docking port, a tube) than the kerbal's seat. The pilot's FreeIVA moved
+                // the kerbal into the hatch's part first; do the same here (as FreeIVA does: one seat over capacity for a moment).
+                Part from = null;
+                foreach (var p in v.parts) { foreach (var c in p.protoModuleCrew) if (c.name == crew) { pcm = c; from = p; break; } if (pcm != null) break; }
+                if (pcm == null) { Debug.LogWarning("[Conjunction] EVA dropped: " + crew + " is not on " + v.vesselName); return; }
+                from.RemoveCrewmember(pcm);
+                part.CrewCapacity++; part.AddCrewmember(pcm); part.CrewCapacity--;
+                if (pcm.KerbalRef != null) pcm.KerbalRef.InPart = part;
+                Debug.Log("[Conjunction] " + v.vesselName + ": " + crew + " goes to the hatch in " + part.partInfo.name + " from " + from.partInfo.name);
+                movedFrom = from;
+            }
             Transform airlock = part.airlock;
             if (hatch >= 0) { var a = Airlocks(part); if (hatch < a.Count) airlock = a[hatch]; }
             Debug.Log("[Conjunction] " + v.vesselName + ": EVA of " + crew + " for its pilot");
             _remoteSpawn = true;
-            try { FlightEVA.fetch.spawnEVA(pcm, part, airlock, true); }
+            KerbalEVA k = null;
+            try { k = FlightEVA.fetch.spawnEVA(pcm, part, airlock, true); }
             finally { _remoteSpawn = false; }
+            if (k == null && movedFrom != null && part.protoModuleCrew.Contains(pcm))
+            {   // hatch blocked: back to the seat it came from
+                part.RemoveCrewmember(pcm); movedFrom.AddCrewmember(pcm);
+                Debug.Log("[Conjunction] " + v.vesselName + ": EVA of " + crew + " did not happen; back in " + movedFrom.partInfo.name);
+            }
         }
     }
 }

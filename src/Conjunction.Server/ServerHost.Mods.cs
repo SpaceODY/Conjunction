@@ -36,7 +36,7 @@ namespace Conjunction.Server
         /// <summary>True once the owner has published a list (modpack.ckan exists).</summary>
         public bool ModPackPublished => File.Exists(ModPackPath);
 
-        /// <summary>What the page says about one mod: mod / required / visual / block, with a sentence.</summary>
+        /// <summary>What the page says about one mod: mod / required / visual / every / player / block, with a sentence.</summary>
         public static (string level, string text) ModStatus(string id, string version)
         {
             var b = ModCompat.FindBlocked(id);
@@ -54,6 +54,11 @@ namespace Conjunction.Server
             if (RequiredMods.Contains(id, StringComparer.OrdinalIgnoreCase)) return ("required", "Always required by Conjunction.");
             if (ModCompat.IsEveryPlayer(id))
                 return ("every", "Needed by every player: it " + ModCompat.EveryPlayer[id] + " for all ships near a player. The launcher installs it for everyone; players cannot bring it to a server that does not list it. Conjunction keeps its settings at the mod's defaults while connected.");
+            if (ModCompat.IsPlayerChoice(id))
+            {
+                var w = ModCompat.PlayerChoice[id];
+                return ("player", "Each player may add it for themselves: on its own it only changes the view inside their own ships. If this server uses " + w[0] + ", list it here so every player has it: with " + w[0] + " it " + w[1] + ". Players who have it cannot join a server with " + w[0] + " that does not list it.");
+            }
             // No "tested" / "verified" labels: every other mod is simply a mod, under one disclaimer (ModCompat.ModdedDisclaimer).
             return ("mod", "");
         }

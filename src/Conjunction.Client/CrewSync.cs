@@ -288,6 +288,27 @@ namespace Conjunction
             return Perm.LevelOf(c.Me, c._s.MyNation, owner, Perm.Defaults(c._s.NationOfPlayer(owner)), null) >= Access.Fly;
         }
 
+        /// <summary>
+        /// Changes crew seats on a loaded vessel; on the one I look at, its IVA (interiors, seated kerbals, portraits) is rebuilt.
+        /// Part.DespawnIVA destroys the interior but keeps Part.internalModel set (KSP 1.12.5 IL), and Unity destroys at the end
+        /// of the frame: a SpawnIVA in the same frame reuses the dying interior and the ship is left with no IVA at all (seen
+        /// 2026-12-06: no IVA kerbals, no portraits, FreeIVA hatches gone). So the field is cleared between the two. An IVA
+        /// camera on a kerbal being rebuilt goes back to the flight camera first.
+        /// </summary>
+        public static void ChangeSeats(Vessel v, Action change)
+        {
+            bool iva = v == FlightGlobals.ActiveVessel;
+            if (iva)
+            {
+                var cm = CameraManager.Instance;
+                if (cm != null && (cm.currentCameraMode == CameraManager.CameraMode.IVA || cm.currentCameraMode == CameraManager.CameraMode.Internal)) cm.SetCameraFlight();
+                v.DespawnCrew();
+                foreach (var p in v.parts) p.internalModel = null;
+            }
+            change();
+            if (iva) v.SpawnCrew();
+        }
+
         public static string OwnerOf(ProtoCrewMember pcm) { var c = Current; return c == null || pcm == null ? "" : c._s.KerbalOwner(pcm.name); }
 
         /// <summary>

@@ -370,6 +370,13 @@ near other players one PC simulates everyone's ships, so a server that uses it i
 who has it cannot join a server that does not. While you are connected, Conjunction keeps KJR's settings at the values the
 mod ships with (its toggles in the game's settings have no effect), so a rocket is as stiff on a friend's PC as on yours.
 
+**FreeIVA is your own choice.** FreeIVA (0.2.20.2) lets you float around inside your ship, open hatches and go EVA
+from a hatch. It only changes the view inside your own ships, so add it yourself; other players do not need it. The
+same rules apply as without it: you can only move or send on EVA your own kerbals (or another player's, if you may fly
+their ship), nothing at all on a ship you may only look at, and near other players your moves go to the PC that
+simulates the ship. One exception: with B9PartSwitch installed, FreeIVA also gives stock fuel tanks a crew-tube
+variant, so on a server that uses B9PartSwitch it must be on that server's list for everyone (the launcher tells you).
+
 **Personal mods (visual and sound mods you choose).** Scatterer, EVE, Distant Object, Deferred, TUFX, Waterfall,
 Rocket Sound Enhancement and the like are yours, not the server's. **Personal mods** in the launcher suggests popular
 visual mods and searches all of CKAN; what you add stays installed on every server, and switching servers never removes
@@ -404,7 +411,7 @@ pick them on the web admin page's **Mods** tab (search CKAN's public list, choos
 then *Publish list*), or install them in your own KSP with CKAN, use CKAN's *Export modpack*, and save the file as `<data>/modpack.ckan`
 (a CKAN metapackage: each mod's CKAN identifier and exact version). The server only publishes that list; it never
 hosts mod files. Players' launchers install the listed mods from CKAN's public metadata (see *How mod sync works*). It refuses to start if the file is broken or names a blocked mod.
-The Mods tab refuses blocked mods and mods that need one, labels look-only mods that players usually add themselves (you can still require one), labels physics mods *Needed by every player* (Kerbal Joint Reinforcement: one PC simulates every ship near a player, so all must run it the same way), and
+The Mods tab refuses blocked mods and mods that need one, labels look-only mods that players usually add themselves (you can still require one), labels physics mods *Needed by every player* (Kerbal Joint Reinforcement: one PC simulates every ship near a player, so all must run it the same way), labels FreeIVA *Player's choice* (list it only if the server uses B9PartSwitch), and
 warns about mods not yet verified with Conjunction. Once a list is published, it (not the first player's install) decides
 the part check: the launcher makes every player's GameData match it.
 
