@@ -258,14 +258,26 @@ namespace Conjunction
             // 3b. Vessels nobody flies that are in my custody (debris, a ship I left): others near me follow my states for them.
             if (_work.Count > 0 || _mine.Count > 0)
             {
+                // Throttled (2026-12-06): a crash leaves 50+ pieces in one player's custody; one state each per physics step was
+                // 2500 messages/s and the server cut the player off. Total kept near CustodyStatesPerSecond (receivers
+                // extrapolate between states); a few pieces still go every step; pieces at rest once a second.
                 var loadedNow = FlightGlobals.VesselsLoaded;
+                float now = Time.realtimeSinceStartup, gap = CustodyGap(_custodyCount);
+                int count = 0;
                 for (int i = 0; i < loadedNow.Count; i++)
                 {
                     var cv = loadedNow[i];
                     if (cv == active || cv.packed || cv.vesselType == VesselType.SpaceObject) continue;
                     if (_session.ControllerOf(cv.id) != 0 || _session.CustodianOf(cv.id) != me) continue;
+                    count++;
+                    float next;
+                    if (gap > 0f && _custodyNext.TryGetValue(cv.id, out next) && now < next) continue;
+                    bool resting = (cv.Landed || cv.Splashed) && cv.srfSpeed < 0.2;
+                    _custodyNext[cv.id] = now + (resting ? Math.Max(gap, 1f) : gap);
                     SendState(cv, active, ut, false);
                 }
+                _custodyCount = count;
+                if (_custodyNext.Count > 4 * count + 64) _custodyNext.Clear();
             }
 
             // 4. My own vessel: states when I simulate it, controls when someone else does.
@@ -287,6 +299,12 @@ namespace Conjunction
         /// Send the state of a vessel this client simulates: my own (own = true), or one I simulate for its pilot.
         /// A vessel I simulate for someone is always described relative to my own vessel, which is the anchor then.
         /// </summary>
+        private readonly Dictionary<Guid, float> _custodyNext = new Dictionary<Guid, float>();
+        private int _custodyCount;
+        public const float CustodyStatesPerSecond = 200f;
+        /// <summary>Seconds between two states of one piece in my custody, for n pieces: 0 (every step) up to 4, then n / CustodyStatesPerSecond, at most 1.</summary>
+        public static float CustodyGap(int n) => n <= 4 ? 0f : Math.Min(1f, Math.Max(0.02f, n / CustodyStatesPerSecond));
+
         private void SendState(Vessel a, Vessel active, double ut, bool own)
         {
             var body = a.mainBody;

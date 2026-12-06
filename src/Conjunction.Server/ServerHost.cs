@@ -25,6 +25,7 @@ namespace Conjunction.Server
             public Dictionary<int, double> Near = new Dictionary<int, double>(); public long NearUs; public int BubbleSent = -1; // bubbles
             public long BadStates; // security: states refused for NaN / impossible numbers
             public bool InUniverse; public Guid Controlling; public int DelegateTo; // DelegateTo: player id simulating my vessel, 0 = me
+            public double StateTokens = ServerHost.StatesBurst; public long DropWindowUs; public int WindowDrops, WindowStateDrops; public long StateDrops; // own budget for live states
             public double ByteTokens = ServerHost.BytesBurst, MsgTokens = ServerHost.MsgsBurst; public long BudgetUs, EnterUs = long.MinValue / 2, DigestUs = long.MinValue / 2; public int Dropped; // security
             public double[] Gains = new double[3]; public long GainSinceUs = MonoClock.NowUs; // security: gains this 10 min
             public float Perf = -1; public long FasterSinceUs; public long UtReportUs;
@@ -299,24 +300,41 @@ namespace Conjunction.Server
         // flooding is disconnected. Heavy requests (whole-universe replies) are limited to one per HeavyEveryUs.
         public static double BytesPerSecond = 4 * 1024 * 1024, BytesBurst = 24 * 1024 * 1024, MsgsPerSecond = 400, MsgsBurst = 2000;
         public static long HeavyEveryUs = 2000000; public static int FloodKick = 5000;
-        private long _dropped;
+        // Live states (State / Poses) have their own budget: a big crash puts 50+ pieces in one player's custody, and their
+        // states must never starve that player's vessel updates or count as flooding (2026-12-06: honest players kicked every
+        // 7 s after a runway crash). Over budget they are dropped (the next one replaces them anyway). A sender is cut off
+        // only for StateFloodKick drops within one FloodWindowUs: thousands per second beyond the budget, never a real game.
+        public static double StatesPerSecond = 600, StatesBurst = 1200; public static int StateFloodKick = 50000; public static long FloodWindowUs = 10000000;
+        private long _dropped, _stateDropped;
         public long Dropped => _dropped;
+        public long StateDropped => _stateDropped;
         private bool Admit(Conn c, byte[] data, long now)
         {
             double dt = c.BudgetUs == 0 ? 0 : (now - c.BudgetUs) / 1e6; c.BudgetUs = now;
-            if (dt > 0) { c.ByteTokens = Math.Min(BytesBurst, c.ByteTokens + dt * BytesPerSecond); c.MsgTokens = Math.Min(MsgsBurst, c.MsgTokens + dt * MsgsPerSecond); }
+            if (dt > 0) { c.ByteTokens = Math.Min(BytesBurst, c.ByteTokens + dt * BytesPerSecond); c.MsgTokens = Math.Min(MsgsBurst, c.MsgTokens + dt * MsgsPerSecond); c.StateTokens = Math.Min(StatesBurst, c.StateTokens + dt * StatesPerSecond); }
             var t = data.Length > 0 ? (MsgType)data[0] : MsgType.Status;
+            bool live = t == MsgType.State || t == MsgType.Poses;
             long last = t == MsgType.EnterReq ? c.EnterUs : t == MsgType.Digest ? c.DigestUs : long.MinValue / 2;
-            bool ok = c.MsgTokens >= 1 && c.ByteTokens >= data.Length && now - last >= HeavyEveryUs;
+            bool ok = (live ? c.StateTokens >= 1 : c.MsgTokens >= 1) && c.ByteTokens >= data.Length && now - last >= HeavyEveryUs;
             if (ok)
             {
-                c.MsgTokens -= 1; c.ByteTokens -= data.Length;
+                if (live) c.StateTokens -= 1; else c.MsgTokens -= 1;
+                c.ByteTokens -= data.Length;
                 if (t == MsgType.EnterReq) c.EnterUs = now; else if (t == MsgType.Digest) c.DigestUs = now;
                 return true;
             }
-            _dropped++; c.Dropped++;
+            // Flooding is judged per window: drops long ago (a busy minute last hour) never add up to a kick.
+            if (now - c.DropWindowUs > FloodWindowUs) { c.DropWindowUs = now; c.WindowDrops = 0; c.WindowStateDrops = 0; }
+            if (live)
+            {
+                _stateDropped++; c.StateDrops++; c.WindowStateDrops++;
+                if (c.StateDrops == 1 || c.StateDrops % 10000 == 0) Log(c.Name + " sends more live states than its budget (" + StatesPerSecond + "/s): " + c.StateDrops + " dropped so far");
+                if (StateFloodKick > 0 && c.WindowStateDrops == StateFloodKick) { Log(c.Name + " kept flooding live states (" + c.WindowStateDrops + " dropped in " + FloodWindowUs / 1000000 + " s): disconnected"); c.Peer.Disconnect(); }
+                return false;
+            }
+            _dropped++; c.Dropped++; c.WindowDrops++;
             if (c.Dropped <= 3) Log(c.Name + " over its message budget: " + t + " (" + data.Length + " bytes) dropped");
-            if (FloodKick > 0 && c.Dropped == FloodKick) { Log(c.Name + " kept flooding (" + c.Dropped + " dropped): disconnected"); c.Peer.Disconnect(); }
+            if (FloodKick > 0 && c.WindowDrops == FloodKick) { Log(c.Name + " kept flooding (" + c.WindowDrops + " dropped in " + FloodWindowUs / 1000000 + " s): disconnected"); c.Peer.Disconnect(); }
             return false;
         }
 
