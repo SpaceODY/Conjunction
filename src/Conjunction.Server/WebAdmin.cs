@@ -449,8 +449,8 @@ namespace Conjunction.Server
                     foreach (var e in arr.EnumerateArray())
                     {
                         int kind = Int(e, "kind", -1), level = Int(e, "level", -1);
-                        if (kind < 0 || kind > 2 || level < 0 || level > (int)Access.Manage) return Response.Error(400, "Bad rule");
-                        rules.Add(new AccessRule { Kind = (byte)kind, Name = kind == 0 ? "" : Str(e, "name").Trim(), Level = (Access)level });
+                        if (kind < 0 || kind > Perm.TerminateRule || level < 0 || level > (kind > 2 ? (int)RemoveScope.Anyone : (int)Access.Manage)) return Response.Error(400, "Bad rule");
+                        rules.Add(new AccessRule { Kind = (byte)kind, Name = kind == 0 || kind > 2 ? "" : Str(e, "name").Trim(), Level = (Access)level });
                     }
                     return Done(() => _host.AdminSetRules(Str(b, "id"), rules));
                 }

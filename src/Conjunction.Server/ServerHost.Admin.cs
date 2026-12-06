@@ -158,9 +158,13 @@ namespace Conjunction.Server
             if (rules.Count > 32) return "Too many rules (32 at most)";
             foreach (var r in rules)
             {
+                if (r.Kind == Perm.RecoverRule || r.Kind == Perm.TerminateRule) { if ((byte)r.Level > (byte)RemoveScope.Anyone) return "Bad rule"; continue; }
                 if (r.Kind > 2 || (byte)r.Level > (byte)Access.Manage) return "Bad rule";
                 if (r.Kind != 0 && !Hashing.IsValidName(r.Name ?? "")) return "Bad name in a rule: " + r.Name;
             }
+            // a list without the Recover / Terminate settings (older admin page) keeps the vessel's current ones
+            if (v.Rules != null) foreach (byte k in new[] { Perm.RecoverRule, Perm.TerminateRule })
+                if (!rules.Exists(x => x.Kind == k)) rules.AddRange(v.Rules.FindAll(x => x.Kind == k));
             ApplyRules(v.Blob.Id, v, rules, "Admin");
             return null;
         }

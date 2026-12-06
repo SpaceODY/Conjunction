@@ -10,7 +10,7 @@ namespace Conjunction
     /// <summary>
     /// M7 step 4 (design.md 5a): the cooperative acts a vessel's rules gate, refused here before they happen (the server
     /// enforces control and removal too). Switch to / fly from the tracking station: Fly. Dock, board: Interact (for docking:
-    /// one side's owner has Interact on the other). Recover: Manage. Physical acts (ramming, the claw) are never
+    /// one side's owner has Interact on the other). Recover / Terminate: the vessel's setting (Perm.MayRemove). Physical acts (ramming, the claw) are never
     /// gated. A vessel the server has not described yet (just launched here) counts as mine.
     /// </summary>
     public static class Permissions
@@ -69,6 +69,9 @@ namespace Conjunction
             Patch(h, AccessTools.Method(typeof(FlightGlobals), nameof(FlightGlobals.SetActiveVessel), new[] { typeof(Vessel) }), nameof(SwitchPrefix), null);
             Patch(h, AccessTools.Method(typeof(SpaceTracking), "FlyVessel", new[] { typeof(Vessel) }), nameof(FlyPrefix), null);
             Patch(h, AccessTools.Method(typeof(SpaceTracking), "BtnOnclick_RecoverSelectedVessel"), nameof(RecoverPrefix), null);
+            Patch(h, AccessTools.Method(typeof(SpaceTracking), "BtnOnClick_DeleteSelectedVessel"), nameof(TerminatePrefix), null);
+            // every other recovery (in flight, the KSC "launch site not clear" dialog) goes through here
+            Patch(h, AccessTools.Method(typeof(ShipConstruction), nameof(ShipConstruction.RecoverVesselFromFlight), new[] { typeof(ProtoVessel), typeof(FlightState), typeof(bool) }), nameof(RecoverFromFlightPrefix), null);
             Patch(h, AccessTools.Method(typeof(ModuleDockingNode), nameof(ModuleDockingNode.FindNodeApproaches)), null, nameof(ApproachPostfix));
             Patch(h, AccessTools.Method(typeof(ModuleDockingNode), nameof(ModuleDockingNode.CheckDockContact)), null, nameof(ContactPostfix));
             Patch(h, AccessTools.Method(typeof(KerbalEVA), nameof(KerbalEVA.BoardPart), new[] { typeof(Part) }), nameof(BoardPrefix), null);
@@ -125,8 +128,28 @@ namespace Conjunction
         private static bool RecoverPrefix(SpaceTracking __instance)
         {
             var v = _selected != null ? _selected.GetValue(__instance) as Vessel : null;
-            try { if (v == null || Mine(v) >= Access.Manage) return true; Say("Only its owner may recover " + Who(v)); return false; }
+            try { return v == null || MayRemove(v.id, v.vesselName, RemoveKind.Recover); }
             catch (Exception) { return true; }
+        }
+        private static bool TerminatePrefix(SpaceTracking __instance)
+        {
+            var v = _selected != null ? _selected.GetValue(__instance) as Vessel : null;
+            try { return v == null || MayRemove(v.id, v.vesselName, RemoveKind.Terminate); }
+            catch (Exception) { return true; }
+        }
+        private static bool RecoverFromFlightPrefix(ProtoVessel __0)
+        {
+            try { return __0 == null || MayRemove(__0.vesselID, __0.vesselName, RemoveKind.Recover); }
+            catch (Exception) { return true; }
+        }
+        /// <summary>The vessel's Recover / Terminate setting (Only me / My nation / Anyone); refused: says why.</summary>
+        private static bool MayRemove(Guid id, string name, RemoveKind kind)
+        {
+            if (Session == null || Session.MayIRemove(id, kind)) return true;
+            string o = Session.OwnerNameOf(id), what = kind == RemoveKind.Recover ? "recover" : "terminate";
+            var scope = Session.ScopeOf(id, kind);
+            Say(scope == RemoveScope.MyNation ? "Only " + o + "'s nation may " + what + " " + name : "Only " + o + " may " + what + " " + name);
+            return false;
         }
 
         private static void ApproachPostfix(ModuleDockingNode __instance, ref ModuleDockingNode __result)

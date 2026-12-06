@@ -158,6 +158,19 @@ namespace Conjunction.Shared
             return Perm.LevelOf(player, NationOfPlayer(player), m.Owner, m.Rules, m.Found);
         }
         public Access MyAccess(Guid id) { return AccessOf(MyName, id); }
+        /// <summary>May I recover / terminate this vessel (its Recover / Terminate setting, design.md 5d)? The server decides the same way.</summary>
+        public bool MayIRemove(Guid id, RemoveKind kind)
+        {
+            VesselMetaInfo m;
+            if (!VesselMeta.TryGetValue(id, out m)) return true;
+            return Perm.MayRemove(kind, MyAccess(id), MyNation, NationOfPlayer(m.Owner), m.Rules);
+        }
+        /// <summary>The vessel's Recover or Terminate setting (defaults when it has none).</summary>
+        public RemoveScope ScopeOf(Guid id, RemoveKind kind)
+        {
+            VesselMetaInfo m; bool known = VesselMeta.TryGetValue(id, out m);
+            return Perm.ScopeOf(known ? m.Rules : null,kind == RemoveKind.Terminate ? Perm.TerminateRule : Perm.RecoverRule);
+        }
         public string OwnerNameOf(Guid id) { VesselMetaInfo m; return VesselMeta.TryGetValue(id, out m) ? m.Owner : ""; }
         public bool SnapshotPending { get; private set; }
         public bool SnapshotReady { get; private set; }
@@ -444,10 +457,10 @@ namespace Conjunction.Shared
             _server.Send(_writer, DeliveryMethod.ReliableOrdered);
         }
 
-        public void SendVesselRemove(Guid id)
+        public void SendVesselRemove(Guid id, RemoveKind kind = RemoveKind.Gone)
         {
             if (!CanSend || !InUniverse) return;
-            _writer.Reset(); _writer.Put((byte)MsgType.VesselRemove); Wire.PutGuid(_writer, id);
+            _writer.Reset(); _writer.Put((byte)MsgType.VesselRemove); Wire.PutGuid(_writer, id); _writer.Put((byte)kind); // trailing byte: older servers ignore it
             _server.Send(_writer, DeliveryMethod.ReliableOrdered);
         }
 

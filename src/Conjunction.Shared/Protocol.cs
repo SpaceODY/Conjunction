@@ -441,17 +441,53 @@ namespace Conjunction.Shared
     /// <summary>M7 step 4 (design.md 5a): access levels, each including the ones before it.</summary>
     public enum Access : byte { None = 0, Track = 1, Interact = 2, Fly = 3, Manage = 4 }
 
-    /// <summary>One grant: Kind 0 everyone, 1 a nation, 2 a player.</summary>
+    /// <summary>One grant: Kind 0 everyone, 1 a nation, 2 a player. Kind 3 / 4 are not grants but the vessel's Recover /
+    /// Terminate setting (Perm.RecoverRule / TerminateRule): Level holds a RemoveScope. Older peers drop kinds above 2.</summary>
     public struct AccessRule
     {
         public byte Kind; public string Name; public Access Level;
-        public override string ToString() { return (Kind == 0 ? "everyone" : (Kind == 1 ? "nation:" : "player:") + Name) + "=" + Level; }
+        public override string ToString() { if (Kind == Perm.RecoverRule || Kind == Perm.TerminateRule) return (Kind == Perm.RecoverRule ? "recover=" : "terminate=") + (RemoveScope)(byte)Level; return (Kind == 0 ? "everyone" : (Kind == 1 ? "nation:" : "player:") + Name) + "=" + Level; }
     }
+
+    /// <summary>Who besides the owner (and Manage holders) may recover / terminate a vessel (2026-12-06).</summary>
+    public enum RemoveScope : byte { OnlyMe = 0, MyNation = 1, Anyone = 2 }
+
+    /// <summary>Why a vessel left the universe (VesselRemove's optional trailing byte).</summary>
+    public enum RemoveKind : byte { Gone = 0, Recover = 1, Terminate = 2 }
 
     /// <summary>Who may do what with a vessel. The same code decides on the server (enforcement) and the client (UI, Harmony).</summary>
     public static class Perm
     {
         public const int MaxRules = 32;
+        public const byte RecoverRule = 3, TerminateRule = 4;
+        public const RemoveScope RecoverDefault = RemoveScope.MyNation, TerminateDefault = RemoveScope.OnlyMe;
+
+        /// <summary>The vessel's Recover (RecoverRule) or Terminate (TerminateRule) setting; the default when it has none.</summary>
+        public static RemoveScope ScopeOf(IList<AccessRule> rules, byte kind)
+        {
+            if (rules != null) foreach (var r in rules) if (r.Kind == kind && (byte)r.Level <= (byte)RemoveScope.Anyone) return (RemoveScope)(byte)r.Level;
+            return kind == RecoverRule ? RecoverDefault : TerminateDefault;
+        }
+
+        /// <summary>Set the vessel's Recover / Terminate setting in its rule list.</summary>
+        public static void SetScope(List<AccessRule> rules, byte kind, RemoveScope scope)
+        {
+            rules.RemoveAll(r => r.Kind == kind);
+            rules.Add(new AccessRule { Kind = kind, Name = "", Level = (Access)(byte)scope });
+        }
+
+        /// <summary>
+        /// May this player recover / terminate the vessel? The owner and Manage holders always; otherwise the vessel's setting:
+        /// Anyone, or My nation (the owner's nation; a player without a nation has none). Any other removal needs Manage.
+        /// </summary>
+        public static bool MayRemove(RemoveKind kind, Access level, string playerNation, string ownerNation, IList<AccessRule> rules)
+        {
+            if (level >= Access.Manage) return true;
+            if (kind == RemoveKind.Gone) return false;
+            var s = ScopeOf(rules, kind == RemoveKind.Recover ? RecoverRule : TerminateRule);
+            if (s == RemoveScope.Anyone) return true;
+            return s == RemoveScope.MyNation && !string.IsNullOrEmpty(ownerNation) && string.Equals(playerNation, ownerNation, StringComparison.OrdinalIgnoreCase);
+        }
 
         /// <summary>A new vessel: its owner's nation Fly, everyone else Track (design.md 5a).</summary>
         public static List<AccessRule> Defaults(string ownerNation)
@@ -500,6 +536,7 @@ namespace Conjunction.Shared
             for (int i = 0; i < n; i++)
             {
                 byte k = r.GetByte(); string name = r.GetString(64); byte lv = r.GetByte();
+                if (k == RecoverRule || k == TerminateRule) { if (lv <= (byte)RemoveScope.Anyone) { l.RemoveAll(x => x.Kind == k); l.Add(new AccessRule { Kind = k, Name = "", Level = (Access)lv }); } continue; }
                 if (k > 2 || lv > (byte)Access.Manage || (k != 0 && name.Length == 0)) continue;
                 l.Add(new AccessRule { Kind = k, Name = k == 0 ? "" : name, Level = (Access)lv });
             }

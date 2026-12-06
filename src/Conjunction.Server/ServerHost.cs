@@ -677,17 +677,21 @@ namespace Conjunction.Server
                 {
                     if (!c.InUniverse) break;
                     var id = Wire.GetGuid(r);
+                    var kind = r.AvailableBytes >= 1 ? (RemoveKind)r.GetByte() : RemoveKind.Gone; // older clients send no kind
+                    if (kind > RemoveKind.Terminate) kind = RemoveKind.Gone;
                     if (!MayWrite(c, id)) break;
                     VesselRecord rec;
                     if (!_vessels.TryGetValue(id, out rec)) break;
-                    // design.md 5a: recover / terminate needs Manage, unless the remover is simulating it right now (physics: it
-                    // was destroyed or docked into another there). Refused: their copy is put back.
+                    // design.md 5a/5d: recover / terminate needs Manage or the vessel's Recover / Terminate setting (Only me /
+                    // My nation / Anyone), unless the remover is simulating it right now (physics: it was destroyed or docked into
+                    // another there; a deliberate recover or terminate is checked even then). Refused: their copy is put back.
                     var flier = ControllerOf(id);
-                    bool simulating = flier != null ? (flier == c || flier.DelegateTo == c.Id) : rec.Custodian == c.Id && LevelOf(c.Name, id) >= Access.Interact;
-                    if (!simulating && LevelOf(c.Name, id) < Access.Manage)
+                    bool simulating = kind == RemoveKind.Gone && (flier != null ? (flier == c || flier.DelegateTo == c.Id) : rec.Custodian == c.Id && LevelOf(c.Name, id) >= Access.Interact);
+                    if (!simulating && !Perm.MayRemove(kind, LevelOf(c.Name, id), NationOf(c.Name), NationOf(rec.Owner), rec.Rules))
                     {
-                        _permRefusals++; SendFeedTo(c, "You may not remove " + rec.Blob.Name + " (owner " + rec.Owner + ")");
-                        Log(c.Name + " refused removing " + rec.Blob.Name + ": no Manage permission");
+                        string what = kind == RemoveKind.Recover ? "recover" : kind == RemoveKind.Terminate ? "terminate" : "remove";
+                        _permRefusals++; SendFeedTo(c, "You may not " + what + " " + rec.Blob.Name + " (owner " + rec.Owner + ")");
+                        Log(c.Name + " refused: " + what + " " + rec.Blob.Name + " (" + Perm.ScopeOf(rec.Rules, kind == RemoveKind.Terminate ? Perm.TerminateRule : Perm.RecoverRule) + ")");
                         _writer.Reset(); _writer.Put((byte)MsgType.VesselUpdate); Wire.PutVessel(_writer, rec.Blob);
                         c.Peer.Send(_writer, DeliveryMethod.ReliableOrdered);
                         break;

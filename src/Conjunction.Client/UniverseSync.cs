@@ -188,17 +188,17 @@ namespace Conjunction
         }
 
         // Recovery and termination also happen from the space center and tracking station.
-        private void OnRecovered(ProtoVessel pv, bool quick) { if (pv != null) RemoveOnServer(pv.vesselID); }
-        private void OnTerminated(ProtoVessel pv) { if (pv != null) RemoveOnServer(pv.vesselID); }
+        private void OnRecovered(ProtoVessel pv, bool quick) { if (pv != null) RemoveOnServer(pv.vesselID, RemoveKind.Recover); }
+        private void OnTerminated(ProtoVessel pv) { if (pv != null) RemoveOnServer(pv.vesselID, RemoveKind.Terminate); }
 
         /// <summary>Tell the server a vessel no longer exists (ignored if another player is flying it).</summary>
-        public void RemoveOnServer(Guid id)
+        public void RemoveOnServer(Guid id, RemoveKind kind = RemoveKind.Gone)
         {
             if (!Active || (_session.ControlledByOther(id) && _session.DelegateOf(id) != _session.MyId)) return;
             _reported.Remove(id); _nextSend.Remove(id); _urgent.Remove(id);
             if (!_session.InUniverse || _session.State != SessionState.Connected) { _pendingRemoves.Add(id); return; } // sent after the reconnect (M6)
-            _session.SendVesselRemove(id);
-            Debug.Log("[Conjunction] Vessel removed: " + id);
+            _session.SendVesselRemove(id, kind);
+            Debug.Log("[Conjunction] Vessel removed (" + kind + "): " + id);
         }
 
         // ---------------------------------------------------------------- per frame
