@@ -38,6 +38,11 @@ namespace Conjunction.Launcher.Sync
             r.Version = InstalledMods.ReadKspVersion(dir);
             if (r.Version != "1.12.5")
                 r.Problems.Add("This KSP is version " + (r.Version.Length > 0 ? r.Version : "unknown") + ". Conjunction needs KSP 1.12.5, the final version.");
+            // Rebuilt games (KSP Retooled: Unity 6) are refused by the mod and the server: say so before anything is installed
+            string up = Path.Combine(dir, "UnityPlayer.dll"), uv = "";
+            try { if (File.Exists(up)) uv = System.Diagnostics.FileVersionInfo.GetVersionInfo(up).FileVersion ?? ""; } catch (Exception) { }
+            if (uv.Length > 0 && !uv.StartsWith("2019.4.", StringComparison.Ordinal))
+                r.Problems.Add(Protocol.StockKspOnly + ". This KSP runs on Unity " + uv + ", stock KSP 1.12.5 runs on Unity 2019.4.");
             if (!Directory.Exists(Path.Combine(dir, "GameData", "Squad"))) r.Problems.Add("GameData/Squad is missing: this KSP install is incomplete.");
 
             string saves = Path.Combine(dir, "saves");

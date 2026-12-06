@@ -1250,6 +1250,8 @@ namespace Conjunction.Server
             if (h.ProtocolVersion != Protocol.Version)
                 return "This server uses Conjunction protocol " + Protocol.Version + " (mod " + Protocol.ModVersion + "), you have protocol " + h.ProtocolVersion + ". Install the same Conjunction version as the server.";
 
+            if (!Protocol.StockKspVersion(h.KspVersion)) { reason = RefuseReason.KspVersionMismatch; return Protocol.StockKspOnly + " (you have KSP " + h.KspVersion + ")."; }
+
             string idProblem = ValidateIdentity(h, from, admission, out reason);
             if (idProblem != null) return idProblem;
 

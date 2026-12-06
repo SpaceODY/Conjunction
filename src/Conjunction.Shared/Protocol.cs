@@ -12,6 +12,9 @@ namespace Conjunction.Shared
     {
         public const ushort Version = 17; // 16: key-pair identity, encrypted sessions (Security.cs); 17: facilities, bubbles
         public const string ModVersion = "0.12.0";
+        public const string StockKspOnly = "Conjunction requires stock KSP 1.12.5; KSP Retooled isn't supported";
+        /// <summary>Only stock KSP 1.12.5 (the client also requires Unity 2019.4). Retooled reports "1.13" or similar.</summary>
+        public static bool StockKspVersion(string v) => v == "1.12.5" || (v != null && v.StartsWith("1.12.5.", System.StringComparison.Ordinal));
         /// <summary>M8: stock scenarios that belong to one player's game and must survive re-entry (built fresh each time).
         /// DeployedScience: Breaking Ground clusters, which report science in the background.</summary>
         public static readonly string[] PlayerScenarios = { "DeployedScience" };
