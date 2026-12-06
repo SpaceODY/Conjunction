@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Conjunction server admin</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <form id="login-form" class="card login-card" autocomplete="off">
+    <div class="brand"><span class="mark"></span>Conjunction<span class="sub">server admin</span></div>
+    <label for="pw">Admin password</label>
+    <input id="pw" type="password" autocomplete="current-password" required autofocus>
+    <button type="submit" class="primary">Sign in</button>
+    <p id="login-msg" class="msg"></p>
+    <p class="hint">The password was printed on the server console at first start, or set with <code>admin-password &lt;new&gt;</code>.</p>
+  </form>
+</div>
+
+<div id="app" class="app" hidden>
+  <header class="top">
+    <div class="brand"><span class="mark"></span><span id="srv-name">Conjunction</span><span class="sub" id="srv-ver"></span></div>
+    <div class="top-right"><span id="live" class="live">live</span><button id="logout" class="ghost">Sign out</button></div>
+  </header>
+  <nav class="tabs" id="tabs">
+    <button data-tab="status" class="on">Status</button>
+    <button data-tab="players">Players</button>
+    <button data-tab="nations">Nations</button>
+    <button data-tab="vessels">Vessels &amp; permissions</button>
+    <button data-tab="backups">Backups</button>
+    <button data-tab="settings">Settings</button>
+    <button data-tab="console">Console</button>
+    <button data-tab="logs">Logs</button>
+    <button data-tab="mods">Mods</button>
+  </nav>
+  <div id="toast" class="toast" hidden></div>
+  <main>
+    <section id="tab-status" class="tab"></section>
+    <section id="tab-players" class="tab" hidden></section>
+    <section id="tab-nations" class="tab" hidden></section>
+    <section id="tab-vessels" class="tab" hidden></section>
+    <section id="tab-backups" class="tab" hidden></section>
+    <section id="tab-settings" class="tab" hidden></section>
+    <section id="tab-console" class="tab" hidden>
+      <div class="card">
+        <h2>Console</h2>
+        <p class="hint">The same commands as the server console. Type <code>help</code> for the list.</p>
+        <pre id="console-out" class="term"></pre>
+        <form id="console-form" class="row">
+          <span class="prompt">&gt;</span><input id="console-in" autocomplete="off" spellcheck="false" placeholder="players">
+          <button type="submit" class="primary">Run</button>
+        </form>
+      </div>
+    </section>
+    <section id="tab-logs" class="tab" hidden>
+      <div class="card">
+        <div class="row between"><h2>Server log</h2>
+          <div class="row"><input id="log-filter" placeholder="filter"><label class="check"><input type="checkbox" id="log-follow" checked> follow</label></div></div>
+        <pre id="log-out" class="term tall"></pre>
+      </div>
+    </section>
+    <section id="tab-mods" class="tab" hidden></section>
+  </main>
+</div>
+</body>
+</html>

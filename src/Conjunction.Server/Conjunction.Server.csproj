@@ -10,6 +10,12 @@
     <Version>0.1.0</Version>
   </PropertyGroup>
   <ItemGroup>
+    <!-- M10 web admin page, served from inside the exe -->
+    <EmbeddedResource Include="WebAdmin/index.html" LogicalName="webadmin/index.html" />
+    <EmbeddedResource Include="WebAdmin/app.js" LogicalName="webadmin/app.js" />
+    <EmbeddedResource Include="WebAdmin/app.css" LogicalName="webadmin/app.css" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Conjunction.Shared/Conjunction.Shared.csproj" />
   </ItemGroup>
 </Project>

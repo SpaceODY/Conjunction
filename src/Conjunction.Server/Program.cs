@@ -15,14 +15,25 @@ namespace Conjunction.Server
                 else if (args[i] == "--port" && i + 1 < args.Length) port = int.Parse(args[++i]);
                 else if (args[i] == "--help" || args[i] == "-h")
                 {
-                    Console.WriteLine("ConjunctionServer [--data <folder>] [--port <udp port>]\nSettings: <folder>/config.json. Commands while running: players, vessels, remove <n>, clone <n>, nudge <n>, reset-reference, stop");
+                    Console.WriteLine("ConjunctionServer [--data <folder>] [--port <udp port>]\nSettings: <folder>/config.json. Web admin: http://127.0.0.1:7655/ (AdminBind / AdminPort in config.json).\n" + Commands.Help);
                     return 0;
                 }
             }
 
             var host = new ServerHost(dataDir);
-            host.Log = line => Console.WriteLine("[" + DateTime.Now.ToString("HH:mm:ss") + "] " + line);
+            host.Log = line => { Console.WriteLine("[" + DateTime.Now.ToString("HH:mm:ss") + "] " + line); WebAdmin.AddLog(line); };
             if (!host.Start(port)) return 1;
+
+            // M10 web admin: its own TCP port, this machine only unless config.json says otherwise (webadmin.md).
+            WebAdmin admin = null;
+            if (host.Config.AdminEnabled)
+            {
+                string fresh = WebAdmin.PreparePassword(host);
+                admin = new WebAdmin(host);
+                if (admin.Start() && fresh != null)
+                    // Console only: never into the log ring, command-output.txt or the web page.
+                    Console.WriteLine("\n  Web admin password (shown once): " + fresh + "\n  Change it on the page's Settings tab or with: admin-password <new>\n");
+            }
 
             bool running = true;
             var commands = new ConcurrentQueue<string>();
@@ -37,7 +48,7 @@ namespace Conjunction.Server
                     string line;
                     try { line = Console.ReadLine(); } catch (Exception) { return; }
                     if (line == null) return; // no console attached (service / docker): keep running
-                    commands.Enqueue(line.Trim().ToLowerInvariant());
+                    commands.Enqueue(line.Trim());
                 }
             }) { IsBackground = true };
             input.Start();
@@ -54,6 +65,7 @@ namespace Conjunction.Server
             while (running)
             {
                 host.Tick();
+                if (admin != null) { admin.RunPending(); if (admin.StopRequested) running = false; }
                 if (Environment.TickCount64 >= nextFilePoll)
                 {
                     nextFilePoll = Environment.TickCount64 + 500;
@@ -62,7 +74,7 @@ namespace Conjunction.Server
                         if (System.IO.File.Exists(cmdFile))
                         {
                             var lines = System.IO.File.ReadAllLines(cmdFile);
-                            for (; fileLines < lines.Length; fileLines++) commands.Enqueue(lines[fileLines].Trim().ToLowerInvariant());
+                            for (; fileLines < lines.Length; fileLines++) commands.Enqueue(lines[fileLines].Trim());
                         }
                     }
                     catch (System.IO.IOException) { }
@@ -70,34 +82,14 @@ namespace Conjunction.Server
                 string cmd;
                 while (commands.TryDequeue(out cmd))
                 {
-                    if (cmd.Length > 0) say("> " + cmd);
-                    if (cmd == "stop" || cmd == "exit" || cmd == "quit") running = false;
-                    else if (cmd == "players") { int n = 0; foreach (var p in host.DescribePlayers()) { say("  " + p); n++; } say("  " + n + " online"); }
-                    else if (cmd == "reset-reference") host.ResetReference();
-                    else if (cmd == "vessels") { int n = 0; foreach (var v in host.DescribeVessels()) { say("  " + v); n++; } say("  " + n + " vessels"); }
-                    else if (cmd.StartsWith("nation "))
-                    {
-                        // nation <player> <nation>: move a player to an existing nation (names are matched case-insensitively)
-                        var parts = cmd.Split(new[] { ' ' }, 3);
-                        say(parts.Length < 3 ? "  nation <player> <nation>" : "  " + (host.JoinNation(parts[1], parts[2], null, null, true) ?? "moved"));
-                    }
-                    else if (cmd == "kerbals") { int n = 0; foreach (var k in host.KerbalLines()) { say("  " + k); n++; } say("  " + n + " astronauts, " + host.KerbalRefusals + " refused reports"); }
-                    else if (cmd == "race-reset") say("  " + host.RaceReset() + " nations reset, board cleared");
-                    else if (cmd == "backup") say("  " + (host.Backup() ?? "backup FAILED"));
-                    else if (cmd == "repairs") say("  digests " + host.Digests + ", repairs " + host.Repairs);
-                    else if (cmd == "wipe-vessels") say("  removed " + host.AdminRemoveAll() + " vessels");
-                    else if (cmd.StartsWith("clone ") || cmd.StartsWith("nudge ") || cmd.StartsWith("remove "))
-                    {
-                        int number;
-                        if (!int.TryParse(cmd.Substring(cmd.IndexOf(' ') + 1), out number)) say("Give the number from 'vessels', e.g. " + cmd.Split(' ')[0] + " 1");
-                        else if (cmd.StartsWith("clone ")) host.DebugClone(number);
-                        else if (cmd.StartsWith("nudge ")) host.DebugNudge(number);
-                        else host.AdminRemove(number);
-                    }
-                    else if (cmd.Length > 0) say("Commands: players, vessels, nation <player> <nation>, remove <n>, backup, repairs, race-reset, wipe-vessels, kerbals, clone <n>, nudge <n>, reset-reference, stop");
+                    if (cmd.Length == 0) continue;
+                    // never echo a password into the log file
+                    say("> " + (cmd.StartsWith("admin-password", StringComparison.OrdinalIgnoreCase) ? "admin-password ****" : cmd));
+                    if (!Commands.Run(host, cmd, say)) running = false;
                 }
                 Thread.Sleep(2);
             }
+            if (admin != null) { admin.RunPending(); admin.Stop(); }
             host.Stop();
             Console.WriteLine("Server stopped.");
             stopped.Set();

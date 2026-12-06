@@ -190,6 +190,11 @@ Command-line options: `--data <folder>` (default `./data`) and `--port <udp port
 | `PartsCheck` | `refuse` | `refuse`, `warn` or `off`: what to do when a client's part set differs from the reference install |
 | `BackupMinutes` / `BackupKeep` | `10` / `12` | Automatic backup interval, and how many backups are kept |
 | `MaxBadMessages` | `200` | Malformed messages tolerated before a client is disconnected |
+| `KickMinutes` | `5` | How long a kicked player has to wait before rejoining |
+| `AdminEnabled` | `true` | Serve the web admin page |
+| `AdminBind` / `AdminPort` | `127.0.0.1` / `7655` | Address and TCP port of the web admin page (see below) |
+| `AdminHosts` | *(empty)* | Extra host names the admin page answers to, such as a Tailscale MagicDNS name |
+| `AdminPassword` | *(empty)* | Type a new admin password here and restart: it is stored hashed (`AdminPasswordHash`) and this field is blanked |
 
 The **reference install** is the first player who ever joins. Their KSP version, DLC and part set become the standard.
 Use `reset-reference` after changing the server's mod set.
@@ -208,7 +213,30 @@ Use `reset-reference` after changing the server's mod set.
 | `backup` | Make a backup now |
 | `repairs` | Count of universe checks and repairs |
 | `reset-reference` | Forget the reference install |
+| `kick <player> [reason]` | Disconnect a player; they cannot rejoin for `KickMinutes` |
+| `ban <player> [reason]` / `unban <player>` | Ban a player (their name and their identity, so a new name does not help) / lift a ban or kick |
+| `bans` | List bans and kicks |
+| `admin-password <new>` | Set the web admin password (8 characters or more) |
 | `stop` | Save and shut down |
+
+Commands can also be appended to `data/commands.txt`; their output goes to `data/command-output.txt`.
+
+### Web admin page
+The server serves a management page from the same process. Open **http://127.0.0.1:7655/** on the server machine.
+- **First start:** a random admin password is printed once on the server console. Change it on the page's Settings tab,
+  with `admin-password <new>`, or by typing it into `AdminPassword` in `config.json` and restarting.
+- **Tabs:** status and health counters; players (online and everyone who has played, kick, ban, unban, move to a
+  nation); nations and the space-race board (race reset); vessels and permissions (edit grants, reset them, remove,
+  restore removed vessels); backups (list, back up now); settings (every `config.json` setting, validated, applied at
+  once unless marked *restart*); a console that runs the same commands as the server console; the live log. A mods tab
+  arrives with mod sync.
+- **From another PC:** by default the page only listens on `127.0.0.1`, so nothing else on the network can reach it.
+  - *SSH tunnel* (nothing to change on the server): `ssh -L 7655:127.0.0.1:7655 <user>@<server>`, then open
+    http://localhost:7655/ on your own PC.
+  - *Private network such as Tailscale or a LAN:* set `AdminBind` to the server's address on that network (for example
+    its Tailscale `100.x.y.z` address) and restart. To use a host name instead of the address, add it to `AdminHosts`.
+  - Never bind it to a public address, and never point a playit.gg tunnel at it. The page is plain HTTP: run it only on
+    loopback, a VPN such as Tailscale, or behind an SSH tunnel.
 
 ---
 
@@ -225,6 +253,11 @@ The server is meant to be safe to host for strangers.
   science.
 - Clock reports from a client are bounded by how fast its time could really have moved.
 - Optional server password. Only a hash of it is sent.
+- **Web admin page:** its own TCP port, separate from the UDP game port, and listening on `127.0.0.1` only unless you
+  choose another address. The admin password is stored as a salted PBKDF2 hash. Signing in gives an HttpOnly,
+  SameSite=Strict session cookie; every change also needs a per-session CSRF token and a same-origin request. The page
+  only answers to its own host names (no DNS rebinding), wrong passwords lock the address out for a growing time, and a
+  strict Content-Security-Policy blocks scripts from anywhere else. Player-supplied text is never inserted as HTML.
 - Honest limit: physics in a bubble runs on a player's PC, as in every KSP multiplayer mod, so the simulating player's
   game is trusted for what happens physically in that bubble.
 
@@ -238,10 +271,6 @@ Found a security problem? Please open an issue that says *security* without the 
   launcher installs that exact set into your KSP through CKAN, fetching every mod from its author's own download
   host. The server never hosts mod files. Players who manage mods by hand don't need the launcher. Every player is
   checked when joining, and the server names any mod that differs.
-- **Web admin page:** the server will serve a management page on `http://127.0.0.1:<port>`, reachable only from the
-  server PC by default. From it the owner can see players and kick or ban them, manage vessels (remove, restore),
-  nations and permissions, backups and settings, and watch the live log. Opening it to other PCs will need an
-  explicit setting and a password.
 - **Mod support:** Scatterer, EVE, MechJeb, Kerbal Engineer Redux and FreeIVA are tested first. Request others in
   [Issues](../../issues).
 - More permission features: ownership transfer between players (the receiver must accept), Klaw capture seizing a

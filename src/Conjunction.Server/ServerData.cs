@@ -26,7 +26,36 @@ namespace Conjunction.Server
         public double StartFunds { get; set; } = 25000;
         public float StartScience { get; set; } = 0;
         public float StartReputation { get; set; } = 0;
+
+        // M10 web admin (webadmin.md). Its own TCP port; never the UDP game port, never tunnelled by playit.gg.
+        /// <summary>Serve the admin page at all.</summary>
+        public bool AdminEnabled { get; set; } = true;
+        /// <summary>Address the admin page listens on. 127.0.0.1 (default) = this machine only; reach it remotely through an SSH
+        /// tunnel, or set a private address such as the machine's Tailscale IP. Never 0.0.0.0 on a machine with a public address.</summary>
+        public string AdminBind { get; set; } = "127.0.0.1";
+        public int AdminPort { get; set; } = 7655;
+        /// <summary>Type a new admin password here and restart: the server hashes it into AdminPasswordHash and blanks this field.
+        /// Empty and no hash yet = a random one is made and printed on the console once.</summary>
+        public string AdminPassword { get; set; } = "";
+        public string AdminPasswordHash { get; set; } = "";
+        /// <summary>Extra host names the page answers to (for example a Tailscale MagicDNS name). localhost and AdminBind always work.</summary>
+        public List<string> AdminHosts { get; set; } = new List<string>();
+        /// <summary>A kicked player cannot rejoin for this long (their game reconnects by itself otherwise).</summary>
+        public int KickMinutes { get; set; } = 5;
     }
+
+    /// <summary>M10: a banned player. The name and the player's secret (hashed) are both refused, so a new name does not get around it.</summary>
+    public sealed class BanRecord
+    {
+        public string Name { get; set; } = "";
+        public string SecretHash { get; set; } = "";
+        public string Reason { get; set; } = "";
+        public DateTime Utc { get; set; }
+        /// <summary>DateTime.MaxValue = permanent; otherwise a kick that runs out.</summary>
+        public DateTime UntilUtc { get; set; } = DateTime.MaxValue;
+    }
+
+    public sealed class BanList { public List<BanRecord> Bans { get; set; } = new List<BanRecord>(); }
 
     public sealed class KnownPlayer
     {

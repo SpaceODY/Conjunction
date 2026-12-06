@@ -253,7 +253,9 @@ namespace Conjunction.Shared
         NameInUse = 7,
         WrongSecret = 8,
         ServerFull = 9,
-        WrongPassword = 10
+        WrongPassword = 10,
+        /// <summary>Kicked (for a while) or banned by the server admin. Same wire format: older clients show the text.</summary>
+        Banned = 11
     }
 
     /// <summary>Monotonic microsecond clock. Never use wall-clock time for sync.</summary>

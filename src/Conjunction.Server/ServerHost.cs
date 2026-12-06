@@ -14,7 +14,7 @@ namespace Conjunction.Server
     /// The Conjunction server. Single-threaded: everything except clock-sync replies runs inside Tick().
     /// It never runs physics; it validates, orders and relays.
     /// </summary>
-    public sealed class ServerHost : INetEventListener
+    public sealed partial class ServerHost : INetEventListener
     {
         private sealed class Conn
         {
@@ -124,21 +124,7 @@ namespace Conjunction.Server
                 try
                 {
                     Guid id = new Guid(Path.GetFileNameWithoutExtension(file));
-                    using (var br = new BinaryReader(File.OpenRead(file)))
-                    {
-                        string name = br.ReadString(); string owner = br.ReadString();
-                        byte[] data = br.ReadBytes(br.ReadInt32());
-                        double changed = br.BaseStream.Position + 8 <= br.BaseStream.Length ? br.ReadDouble() : 0; // added in v0.6.0
-                        string nation = br.BaseStream.Position < br.BaseStream.Length ? br.ReadString() : NationOf(owner); // added in v0.8.0
-                        var vr = new VesselRecord { Blob = new VesselBlob { Id = id, Name = name, Data = data, ChangedUT = changed }, Owner = owner, Nation = nation };
-                        if (br.BaseStream.Position < br.BaseStream.Length) // added in v0.9.0
-                        {
-                            int nr = br.ReadInt32(); for (int k = 0; k < nr; k++) vr.Rules.Add(new AccessRule { Kind = br.ReadByte(), Name = br.ReadString(), Level = (Access)br.ReadByte() });
-                            int nf = br.ReadInt32(); for (int k = 0; k < nf; k++) vr.Found.Add(br.ReadString());
-                        }
-                        else vr.Rules = Perm.Defaults(nation);
-                        _vessels[id] = vr;
-                    }
+                    _vessels[id] = ReadVesselFile(file, id);
                 }
                 catch (Exception e) { Log("Skipping unreadable vessel file " + Path.GetFileName(file) + ": " + e.Message); }
             }
@@ -150,6 +136,26 @@ namespace Conjunction.Server
                     string n = Path.GetFileNameWithoutExtension(file); int dash = n.IndexOf('-');
                     Guid id; if (Guid.TryParse(dash > 0 ? n.Substring(0, dash) : n, out id) && !_vessels.ContainsKey(id)) _gone.Add(id);
                 }
+        }
+
+        // Vessel file: [name][owner][blob length int32][blob][changed UT double][nation][rules][found] (later fields optional).
+        private VesselRecord ReadVesselFile(string file, Guid id)
+        {
+            using (var br = new BinaryReader(File.OpenRead(file)))
+            {
+                string name = br.ReadString(); string owner = br.ReadString();
+                byte[] data = br.ReadBytes(br.ReadInt32());
+                double changed = br.BaseStream.Position + 8 <= br.BaseStream.Length ? br.ReadDouble() : 0; // added in v0.6.0
+                string nation = br.BaseStream.Position < br.BaseStream.Length ? br.ReadString() : NationOf(owner); // added in v0.8.0
+                var vr = new VesselRecord { Blob = new VesselBlob { Id = id, Name = name, Data = data, ChangedUT = changed }, Owner = owner, Nation = nation };
+                if (br.BaseStream.Position < br.BaseStream.Length) // added in v0.9.0
+                {
+                    int nr = br.ReadInt32(); for (int k = 0; k < nr; k++) vr.Rules.Add(new AccessRule { Kind = br.ReadByte(), Name = br.ReadString(), Level = (Access)br.ReadByte() });
+                    int nf = br.ReadInt32(); for (int k = 0; k < nf; k++) vr.Found.Add(br.ReadString());
+                }
+                else vr.Rules = Perm.Defaults(nation);
+                return vr;
+            }
         }
 
         // ---------------------------------------------------------------- R6 backups
@@ -521,17 +527,7 @@ namespace Conjunction.Server
                     if (!_vessels.TryGetValue(id, out rec)) break;
                     if (!string.Equals(rec.Owner, c.Name, StringComparison.OrdinalIgnoreCase) && rec.Owner.Length > 0)
                     { _permRefusals++; SendFeedTo(c, "Only " + rec.Owner + " can change who may use " + rec.Blob.Name); break; }
-                    var saw = new HashSet<int>(); foreach (var o in _conns.Values) if (o.InUniverse && Visible(o, rec)) saw.Add(o.Id);
-                    rec.Rules = rules; rec.Dirty = true;
-                    Log(c.Name + " set access on " + rec.Blob.Name + ": " + string.Join(", ", rules));
-                    SendMeta(null, id, rec);
-                    foreach (var o in _conns.Values)
-                    {
-                        if (!o.InUniverse) continue;
-                        bool sees = Visible(o, rec);
-                        if (sees && !saw.Contains(o.Id)) { _writer.Reset(); _writer.Put((byte)MsgType.VesselUpdate); Wire.PutVessel(_writer, rec.Blob); o.Peer.Send(_writer, DeliveryMethod.ReliableOrdered); }
-                        else if (!sees && saw.Contains(o.Id)) { _writer.Reset(); _writer.Put((byte)MsgType.VesselRemove); Wire.PutGuid(_writer, id); o.Peer.Send(_writer, DeliveryMethod.ReliableOrdered); }
-                    }
+                    ApplyRules(id, rec, rules, c.Name);
                     break;
                 }
                 case MsgType.NationJoin:
@@ -815,6 +811,7 @@ namespace Conjunction.Server
         public bool AdminRemove(int number)
         {
             var v = Pick(number); if (v == null) return false;
+            if (v.Dirty) FlushVessels(); // M10: write it first so vessels/removed holds a copy that can be restored
             _vessels.Remove(v.Blob.Id); _deletedVessels.Add(v.Blob.Id); _gone.Add(v.Blob.Id);
             _writer.Reset(); _writer.Put((byte)MsgType.VesselRemove); Wire.PutGuid(_writer, v.Blob.Id);
             RelayToUniverse(null);
@@ -853,6 +850,22 @@ namespace Conjunction.Server
         {
             try { Store.Save(UniversePath, Universe); }
             catch (Exception e) { Log("ERROR saving universe: " + e.Message); }
+        }
+
+        /// <summary>Set a vessel's grants and tell everyone; players who gain or lose Track get it added or removed.</summary>
+        private void ApplyRules(Guid id, VesselRecord rec, List<AccessRule> rules, string by)
+        {
+            var saw = new HashSet<int>(); foreach (var o in _conns.Values) if (o.InUniverse && Visible(o, rec)) saw.Add(o.Id);
+            rec.Rules = rules; rec.Dirty = true;
+            Log(by + " set access on " + rec.Blob.Name + ": " + string.Join(", ", rules));
+            SendMeta(null, id, rec);
+            foreach (var o in _conns.Values)
+            {
+                if (!o.InUniverse) continue;
+                bool sees = Visible(o, rec);
+                if (sees && !saw.Contains(o.Id)) { _writer.Reset(); _writer.Put((byte)MsgType.VesselUpdate); Wire.PutVessel(_writer, rec.Blob); o.Peer.Send(_writer, DeliveryMethod.ReliableOrdered); }
+                else if (!sees && saw.Contains(o.Id)) { _writer.Reset(); _writer.Put((byte)MsgType.VesselRemove); Wire.PutGuid(_writer, id); o.Peer.Send(_writer, DeliveryMethod.ReliableOrdered); }
+            }
         }
 
         // ---------------------------------------------------------------- M7 nations
@@ -1164,6 +1177,10 @@ namespace Conjunction.Server
             if (!Hashing.IsValidName(h.PlayerName))
                 return "Player names are 1-" + Protocol.MaxNameLength + " characters: letters, digits, space, _ and -.";
             if (string.IsNullOrEmpty(h.Secret) || h.Secret.Length < 16) { reason = RefuseReason.BadRequest; return "Malformed join request."; }
+
+            reason = RefuseReason.Banned;
+            string barred = BarredBecause(h.PlayerName, Hashing.Sha256Hex(h.Secret));
+            if (barred != null) return barred;
 
             reason = RefuseReason.ServerFull;
             if (_conns.Count >= Config.MaxPlayers) return "Server is full (" + Config.MaxPlayers + " players).";

@@ -1,0 +1,72 @@
+using System;
+using System.Collections.Generic;
+
+namespace Conjunction.Server
+{
+    /// <summary>
+    /// The server's console commands, shared by the console, commands.txt and the web admin. Main thread only.
+    /// The command word is matched case-insensitively; arguments keep their case.
+    /// </summary>
+    public static class Commands
+    {
+        public const string Help = "Commands: players, vessels, kick <player> [reason], ban <player> [reason], unban <player>, bans, " +
+            "nation <player> <nation>, remove <n>, backup, repairs, race-reset, wipe-vessels, kerbals, clone <n>, nudge <n>, reset-reference, " +
+            "admin-password <new>, stop";
+
+        /// <summary>Run one command line. Returns false for stop / exit / quit (the caller stops the server).</summary>
+        public static bool Run(ServerHost host, string line, Action<string> say)
+        {
+            line = (line ?? "").Trim();
+            if (line.Length == 0) return true;
+            int sp = line.IndexOf(' ');
+            string cmd = (sp < 0 ? line : line.Substring(0, sp)).ToLowerInvariant();
+            string rest = sp < 0 ? "" : line.Substring(sp + 1).Trim();
+            switch (cmd)
+            {
+                case "stop": case "exit": case "quit": return false;
+                case "players": { int n = 0; foreach (var p in host.DescribePlayers()) { say("  " + p); n++; } say("  " + n + " online"); break; }
+                case "reset-reference": host.ResetReference(); break;
+                case "vessels": { int n = 0; foreach (var v in host.DescribeVessels()) { say("  " + v); n++; } say("  " + n + " vessels"); break; }
+                case "nation":
+                {
+                    // nation <player> <nation>: move a player to an existing nation (names are matched case-insensitively)
+                    var parts = rest.Split(new[] { ' ' }, 2);
+                    say(parts.Length < 2 ? "  nation <player> <nation>" : "  " + (host.JoinNation(parts[0], parts[1].Trim(), null, null, true) ?? "moved"));
+                    break;
+                }
+                case "kick": case "ban":
+                {
+                    var parts = rest.Split(new[] { ' ' }, 2);
+                    if (parts[0].Length == 0) { say("  " + cmd + " <player> [reason]"); break; }
+                    string reason = parts.Length > 1 ? parts[1] : "";
+                    say("  " + ((cmd == "kick" ? host.Kick(parts[0], reason) : host.Ban(parts[0], reason)) ?? "done"));
+                    break;
+                }
+                case "unban": say("  " + (rest.Length == 0 ? "unban <player>" : host.Unban(rest) ?? "done")); break;
+                case "bans": { int n = 0; foreach (var b in host.BanLines()) { say("  " + b); n++; } say("  " + n + " bans/kicks"); break; }
+                case "kerbals": { int n = 0; foreach (var k in host.KerbalLines()) { say("  " + k); n++; } say("  " + n + " astronauts, " + host.KerbalRefusals + " refused reports"); break; }
+                case "race-reset": say("  " + host.RaceReset() + " nations reset, board cleared"); break;
+                case "backup": say("  " + (host.Backup() ?? "backup FAILED")); break;
+                case "repairs": say("  digests " + host.Digests + ", repairs " + host.Repairs); break;
+                case "wipe-vessels": say("  removed " + host.AdminRemoveAll() + " vessels"); break;
+                case "admin-password":
+                {
+                    string why = WebAdmin.SetPassword(host, rest);
+                    say("  " + (why ?? "admin password changed; everyone signed in to the web admin is signed out"));
+                    break;
+                }
+                case "clone": case "nudge": case "remove":
+                {
+                    int number;
+                    if (!int.TryParse(rest, out number)) say("Give the number from 'vessels', e.g. " + cmd + " 1");
+                    else if (cmd == "clone") host.DebugClone(number);
+                    else if (cmd == "nudge") host.DebugNudge(number);
+                    else host.AdminRemove(number);
+                    break;
+                }
+                default: say(Help); break;
+            }
+            return true;
+        }
+    }
+}
