@@ -119,6 +119,15 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <!-- Server status (Theme.md): four ascending bars for the round trip, no coloured dots. Lit = text colour, unlit = line. -->
+    <DataTemplate x:Key="Signal">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" Height="13" SnapsToDevicePixels="True">
+        <Rectangle Width="3" Height="4" Fill="{Binding Bar1}" VerticalAlignment="Bottom" RadiusX="1" RadiusY="1" Margin="0,0,2,0"/>
+        <Rectangle Width="3" Height="7" Fill="{Binding Bar2}" VerticalAlignment="Bottom" RadiusX="1" RadiusY="1" Margin="0,0,2,0"/>
+        <Rectangle Width="3" Height="10" Fill="{Binding Bar3}" VerticalAlignment="Bottom" RadiusX="1" RadiusY="1" Margin="0,0,2,0"/>
+        <Rectangle Width="3" Height="13" Fill="{Binding Bar4}" VerticalAlignment="Bottom" RadiusX="1" RadiusY="1"/>
+      </StackPanel>
+    </DataTemplate>
     <Style x:Key="Icon" TargetType="TextBlock">
       <Setter Property="FontFamily" Value="{StaticResource Icons}"/>
       <Setter Property="FontSize" Value="14"/>

@@ -23,6 +23,8 @@
     <Compile Include="../Conjunction.Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <Compile Include="../../third_party/LiteNetLib/**/*.cs" Link="LiteNetLib/%(RecursiveDir)%(Filename)%(Extension)" />
     <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Net.Http" />
     <!-- ODY logo and the NASA wallpapers + credits: the same files as the web admin (Theme.md) -->
     <Resource Include="Assets/logo-192.png" />
     <Resource Include="Assets/ConjunctionLauncher.ico" />

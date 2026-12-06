@@ -30,6 +30,7 @@ namespace Conjunction.Launcher
         public MainWindow()
         {
             InitializeComponent();
+            ServerItem.Lit = B("Text"); ServerItem.Unlit = new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF));
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             _settingsPath = Settings.PathFor(Writable(exeDir) ? exeDir : AppDataDir());
             _settings = Settings.Load(_settingsPath);
@@ -230,10 +231,10 @@ namespace Conjunction.Launcher
         private void UpdateHero()
         {
             var it = Selected;
-            if (it == null) { HeroTitle.Text = _items.Count == 0 ? "Add your first server" : "Choose a server"; HeroStat.Text = "Pick one from the list to see who is playing."; HeroDot.Fill = B("Muted"); return; }
+            if (it == null) { HeroTitle.Text = _items.Count == 0 ? "Add your first server" : "Choose a server"; HeroStat.Text = "Pick one from the list to see who is playing."; HeroSignal.DataContext = null; return; }
             HeroTitle.Text = it.Title;
             HeroStat.Text = it.Summary.Length > 0 ? it.Summary : "Asking the server …";
-            HeroDot.Fill = it.Dot;
+            HeroSignal.DataContext = it;
         }
         private void List_MouseDoubleClick(object sender, MouseButtonEventArgs e) { if (Selected != null) StartJoin(Selected); }
         private void NameBox_TextChanged(object sender, TextChangedEventArgs e) { if (_settings != null) { _settings.PlayerName = NameBox.Text.Trim(); Save(); } }
@@ -248,19 +249,18 @@ namespace Conjunction.Launcher
         private async void Ping(ServerItem it)
         {
             string host; int port;
-            if (!LaunchTicket.ParseAddress(it.Address, out host, out port)) { it.SetStatus("Not a valid address: " + it.Address, "", B("Bad"), "This address is not valid. Edit the server to fix it."); return; }
-            if (it.Status == null) it.SetStatus(it.Address, "asking …", B("Muted"), "");
+            if (!LaunchTicket.ParseAddress(it.Address, out host, out port)) { it.SetStatus("Not a valid address: " + it.Address, "This address is not valid. Edit the server to fix it.", tag: "Bad address", tagBrush: B("Bad"), dim: true); return; }
+            if (it.Status == null) it.SetStatus(it.Address, "", tag: "Checking", tagBrush: B("Muted"));
             System.Net.IPEndPoint ep;
             try { ep = await ServerNet.Resolve(host, port); }
-            catch (Exception) { it.SetStatus(it.Address + ", address not found", "", B("Bad"), "The address " + host + " was not found. Check it with your host."); return; }
+            catch (Exception) { it.SetStatus(it.Address + ", address not found", "The address " + host + " was not found. Check it with your host.", tag: "Not found", tagBrush: B("Bad"), dim: true); return; }
             _net.Ping(ep, (st, ms) =>
             {
-                if (st == null) { it.SetStatus(it.Address + ", not answering", "offline", B("Bad"), "Not answering. The server may be off, or the address or port is wrong."); return; }
+                if (st == null) { it.SetStatus(it.Address + ", not answering", "Not answering. The server may be off, or the address or port is wrong.", tag: "Offline", tagBrush: B("Muted"), dim: true); return; }
                 bool match = st.Protocol == Protocol.Version;
                 string line2 = st.Name + ", " + it.Address + (match ? "" : ". Runs Conjunction " + st.ModVersion + ", you have " + Protocol.ModVersion);
-                string right = st.Players + "/" + st.MaxPlayers + " players    " + ms + " ms" + (st.Password ? "    password" : "");
                 string summary = (match ? "Online" : "Online, Conjunction " + st.ModVersion) + ", " + st.Players + " of " + st.MaxPlayers + " players, " + ms + " ms";
-                it.SetStatus(line2, right, match ? (ms < 200 ? B("Good") : B("Warn")) : B("Warn"), summary, st);
+                it.SetStatus(line2, summary, st, ms, match ? (st.Password ? "Password" : "") : "Other version", match ? B("Muted") : B("Warn"));
             });
         }
 
@@ -307,7 +307,12 @@ namespace Conjunction.Launcher
         }
 
         // ---------------- join ----------------
-        private sealed class Line { public string Text { get; set; } public Brush Brush { get; set; } }
+        private sealed class Line
+        {
+            public string Text { get; set; } public Brush Brush { get; set; }
+            /// <summary>Segoe Fluent glyph that says what the line is: blocked, warning, matches, or nothing for log lines.</summary>
+            public string Glyph { get; set; } = "";
+        }
         private ServerItem _joining;
         private int _joinSeq;
 
@@ -353,15 +358,15 @@ namespace Conjunction.Launcher
             ScanInstall();
             var found = ModCompat.Verify(pack, _installed);
             var lines = new List<Line>();
-            foreach (var f in found.Where(x => x.Level == ModCompat.Level.Block)) lines.Add(new Line { Text = f.Text, Brush = B("Bad") });
-            foreach (var f in found.Where(x => x.Level == ModCompat.Level.Warn)) lines.Add(new Line { Text = f.Text, Brush = B("Warn") });
+            foreach (var f in found.Where(x => x.Level == ModCompat.Level.Block)) lines.Add(new Line { Text = f.Text, Brush = B("Bad"), Glyph = "" });
+            foreach (var f in found.Where(x => x.Level == ModCompat.Level.Warn)) lines.Add(new Line { Text = f.Text, Brush = B("Warn"), Glyph = "" });
             if (it.Status != null && it.Status.Password && it.Password.Length == 0)
-                lines.Add(new Line { Text = "This server has a password and you have not entered one (Edit the server).", Brush = B("Warn") });
+                lines.Add(new Line { Text = "This server has a password and you have not entered one (Edit the server).", Brush = B("Warn"), Glyph = "" });
             foreach (var d in pack.Depends)
             {
                 var m = _installed.Find(d.Id);
                 if (m != null && (d.Version == null || ModCompat.CompareVersions(m.Version, d.Version) == 0))
-                    lines.Add(new Line { Text = d.Id + " " + m.Version + ": matches the server.", Brush = B("Good") });
+                    lines.Add(new Line { Text = d.Id + " " + m.Version + ": matches the server.", Brush = B("Good"), Glyph = "" });
             }
             Findings.ItemsSource = lines;
             JoinStatus.Foreground = B("Muted");

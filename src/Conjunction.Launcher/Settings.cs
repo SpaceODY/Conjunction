@@ -16,18 +16,36 @@ namespace Conjunction.Launcher
 
         public string Title => Name.Length > 0 ? Name : Address;
         public string Line2 { get; private set; } = "";
-        public string Right { get; private set; } = "";
-        public Brush Dot { get; private set; } = Brushes.Gray;
+        public string Players { get; private set; } = "";
+        public string PingText { get; private set; } = "";
+        /// <summary>Short status word on the right ("Offline", "Password", "Update needed"); empty when all is normal.</summary>
+        public string Tag { get; private set; } = "";
+        public Brush TagBrush { get; private set; } = Brushes.Gray;
+        /// <summary>Signal bars for the round trip (Theme.md "Server status"): lit bars use the text colour, unlit the hairline.</summary>
+        public Brush Bar1 { get; private set; } = Unlit;
+        public Brush Bar2 { get; private set; } = Unlit;
+        public Brush Bar3 { get; private set; } = Unlit;
+        public Brush Bar4 { get; private set; } = Unlit;
+        public double RowOpacity { get; private set; } = 1;
         public ServerPing.Status Status { get; private set; }
 
         public string Summary { get; private set; } = "";
         public event Action StatusChanged;
 
-        public void SetStatus(string line2, string right, Brush dot, string summary, ServerPing.Status st = null)
+        public static Brush Lit = Brushes.White, Unlit = Brushes.Gray;
+        public static int BarsFor(int ms) { return ms < 0 ? 0 : ms < 60 ? 4 : ms < 120 ? 3 : ms < 250 ? 2 : 1; }
+
+        /// <summary>ms &lt; 0: no answer (no bars). dim: the server is unreachable, so the whole row steps back.</summary>
+        public void SetStatus(string line2, string summary, ServerPing.Status st = null, int ms = -1, string tag = "", Brush tagBrush = null, bool dim = false)
         {
-            Line2 = line2; Right = right; Dot = dot; Status = st; Summary = summary;
+            Line2 = line2; Summary = summary; Status = st; Tag = tag ?? ""; TagBrush = tagBrush ?? Brushes.Gray;
+            Players = st != null ? st.Players + "/" + st.MaxPlayers + " players" : "";
+            PingText = st != null && ms >= 0 ? ms + " ms" : "";
+            int n = st != null ? BarsFor(ms) : 0;
+            Bar1 = n >= 1 ? Lit : Unlit; Bar2 = n >= 2 ? Lit : Unlit; Bar3 = n >= 3 ? Lit : Unlit; Bar4 = n >= 4 ? Lit : Unlit;
+            RowOpacity = dim ? 0.55 : 1;
             StatusChanged?.Invoke();
-            Changed(nameof(Line2)); Changed(nameof(Right)); Changed(nameof(Dot));
+            foreach (var p in new[] { nameof(Line2), nameof(Players), nameof(PingText), nameof(Tag), nameof(TagBrush), nameof(Bar1), nameof(Bar2), nameof(Bar3), nameof(Bar4), nameof(RowOpacity) }) Changed(p);
         }
         public void Refresh() { Changed(nameof(Title)); }
 

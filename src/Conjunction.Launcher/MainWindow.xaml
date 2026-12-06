@@ -113,14 +113,18 @@
               </ListBox.ItemContainerStyle>
               <ListBox.ItemTemplate>
                 <DataTemplate>
-                  <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <Ellipse Width="8" Height="8" Fill="{Binding Dot}" VerticalAlignment="Top" Margin="0,8,0,0" HorizontalAlignment="Left"/>
-                    <StackPanel Grid.Column="1">
+                  <Grid Opacity="{Binding RowOpacity}">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel>
                       <TextBlock Text="{Binding Title}" FontSize="15.5" FontWeight="SemiBold"/>
                       <TextBlock Text="{Binding Line2}" FontSize="13" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                     </StackPanel>
-                    <TextBlock Grid.Column="2" Text="{Binding Right}" FontSize="13.5" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                      <TextBlock Text="{Binding Tag}" Foreground="{Binding TagBrush}" FontSize="13" Margin="0,0,18,0" VerticalAlignment="Center"/>
+                      <TextBlock Text="{Binding Players}" Foreground="{StaticResource Muted}" FontSize="13.5" Margin="0,0,18,0" VerticalAlignment="Center"/>
+                      <ContentControl Content="{Binding}" ContentTemplate="{StaticResource Signal}" VerticalAlignment="Center"/>
+                      <TextBlock Text="{Binding PingText}" Foreground="{StaticResource Muted}" FontSize="13.5" Width="52" TextAlignment="Right" VerticalAlignment="Center"/>
+                    </StackPanel>
                   </Grid>
                 </DataTemplate>
               </ListBox.ItemTemplate>
@@ -142,7 +146,7 @@
           <StackPanel VerticalAlignment="Bottom">
             <TextBlock x:Name="HeroTitle" Text="Choose a server" FontFamily="{StaticResource Display}" FontSize="44" FontWeight="Light" TextTrimming="CharacterEllipsis"/>
             <StackPanel Orientation="Horizontal" Margin="2,6,0,0">
-              <Ellipse x:Name="HeroDot" Width="8" Height="8" Fill="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,1,10,0"/>
+              <ContentControl x:Name="HeroSignal" Content="{Binding}" ContentTemplate="{StaticResource Signal}" VerticalAlignment="Center" Margin="0,0,10,0"/>
               <TextBlock x:Name="HeroStat" Text="Pick one from the list to see who is playing." Foreground="{StaticResource Muted}" FontSize="15"/>
             </StackPanel>
           </StackPanel>
@@ -189,8 +193,8 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
                   <Grid Margin="0,4">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Ellipse Width="8" Height="8" Fill="{Binding Brush}" VerticalAlignment="Top" Margin="0,7,0,0" HorizontalAlignment="Left"/>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Glyph}" Foreground="{Binding Brush}" FontFamily="{StaticResource Icons}" FontSize="14" VerticalAlignment="Top" Margin="0,3,0,0"/>
                     <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" FontSize="14"/>
                   </Grid>
                 </DataTemplate>
