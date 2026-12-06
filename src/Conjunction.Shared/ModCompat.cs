@@ -114,6 +114,8 @@ namespace Conjunction.Shared
             public Level Level; public string Mod, Text;
             public bool Dlc;     // a required Squad expansion is missing or at another version: the player imports it from their own KSP
             public bool Fixable; // a required mod that is missing or at another version: the launcher can install it from CKAN-meta (not Conjunction itself)
+            /// <summary>Same words as the web admin: ok, required, untested, newer, visual, block; plus extra (installed, not on the server's list).</summary>
+            public string Status = "";
             public override string ToString() { return Level + ": " + Text; }
         }
 
@@ -171,15 +173,23 @@ namespace Conjunction.Shared
                 bool required = pack.Find(m.Id) != null;
                 bool visual = VisualOnly.Contains(m.Id) || (m.Folder.Length > 0 && VisualOnly.Contains(m.Folder));
                 if (!required && !visual)
+                {
                     add(Level.Warn, m.Id, m.Id + " is installed but not on the server's list: if it adds parts or changes them, the server will refuse you.");
+                    f[f.Count - 1].Status = "extra";
+                }
+                // Not tested with Conjunction yet: information, not a warning. The host chose the server's mods; the launcher
+                // shows a count ("3 mods not yet tested with Conjunction"), never a warning per mod.
                 string ver;
                 if (!Verified.TryGetValue(m.Id, out ver))
-                {   // the host chose a required mod and was warned when the server started; tell players only about their own extras
-                    if (!required)
-                        add(Level.Warn, m.Id, m.Id + (m.Version.Length > 0 ? " " + m.Version : "") + ": not verified with Conjunction yet.");
+                {
+                    add(Level.Ok, m.Id, m.Id + (m.Version.Length > 0 ? " " + m.Version : "") + ": not yet tested with Conjunction.");
+                    f[f.Count - 1].Status = "untested";
                 }
                 else if (m.Version.Length > 0 && CompareVersions(m.Version, ver) > 0)
-                    add(Level.Warn, m.Id, m.Id + " " + m.Version + ": verified up to " + ver + ".");
+                {
+                    add(Level.Ok, m.Id, m.Id + " " + m.Version + ": newer than the tested " + ver + ".");
+                    f[f.Count - 1].Status = "newer";
+                }
             }
             return f;
         }

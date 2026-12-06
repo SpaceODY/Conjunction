@@ -151,10 +151,10 @@
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <StackPanel VerticalAlignment="Bottom">
             <TextBlock x:Name="HeroTitle" Text="Choose a server" FontFamily="{StaticResource Display}" FontSize="44" FontWeight="Light" TextTrimming="CharacterEllipsis"/>
-            <StackPanel Orientation="Horizontal" Margin="2,6,0,0">
-              <ContentControl x:Name="HeroSignal" Content="{Binding}" ContentTemplate="{StaticResource Signal}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-              <TextBlock x:Name="HeroStat" Text="Pick one from the list to see who is playing." Foreground="{StaticResource Muted}" FontSize="15"/>
-            </StackPanel>
+            <DockPanel Margin="2,6,24,0" LastChildFill="True">
+              <ContentControl x:Name="HeroSignal" DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource Signal}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+              <TextBlock x:Name="HeroStat" Text="Pick one from the list to see who is playing." Foreground="{StaticResource Muted}" FontSize="15" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
           </StackPanel>
           <Button x:Name="JoinBtn" Grid.Column="1" Content="Join server" Style="{StaticResource Primary}" Click="Join_Click" FontSize="16" Padding="32,12" VerticalAlignment="Bottom"/>
         </Grid>
@@ -207,6 +207,7 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </ScrollViewer>
+          <Button x:Name="ShowAllBtn" Grid.Row="3" Content="Show all" Style="{StaticResource Link}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-6,20,0,0" Visibility="Collapsed" Click="ShowAll_Click"/>
           <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
             <Button x:Name="JoinCancel" Content="Cancel" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="JoinCancel_Click"/>
             <Button x:Name="LaunchBtn" Content="Start KSP" Style="{StaticResource Primary}" Click="Launch_Click"/>

@@ -229,8 +229,8 @@ The launcher installs the mods a server requires by itself, using the public met
 2. The launcher downloads CKAN's public mod list, [CKAN-meta](https://github.com/KSP-CKAN/CKAN-meta), and looks each name
    up there. It works out the dependencies, picks the versions made for KSP 1.12.5 (or the exact version the server
    pins), and checks for conflicts.
-3. It shows you every mod it would install, with its version, the site it comes from, its size and its license. Nothing
-   is downloaded until you press **Download and install**.
+3. It tells you how many mods it would install, how big they are and which sites they come from (**Show all** lists
+   each one with its version, site, size and license). Nothing is downloaded until you press **Download and install**.
 4. Each mod comes from the download link in its CKAN entry: the author's own release on GitHub, SpaceDock or similar.
    The launcher re-hosts nothing. Each file must match the size and SHA-256 checksum CKAN publishes, or it is thrown away.
 5. Files are unpacked following the mod's CKAN install rules, and only into `GameData`. A mod that installs anywhere
@@ -255,6 +255,16 @@ The cache keeps the most recently used 4 GB of downloads and 24 mod sets; **Clea
 empties it (your installed mods stay). CKAN's mod list is cached in `ConjunctionLauncher/` in your KSP folder.
 Conjunction itself is not in CKAN: it comes with the launcher.
 
+The join check is short on purpose: "12 mods ready", one line for mods not yet tested with Conjunction (most work fine;
+the host chose them), and a line of its own only for a real problem. **Show all** lists every mod.
+
+**Expansions (Making History, Breaking Ground).** These are paid DLC from Squad and may not be redistributed, so the
+launcher never downloads, uploads or shares them. A server that needs one says so on its row ("Needs Breaking Ground"),
+and Join stays blocked until your Conjunction KSP has it. **Import DLC** asks for `KSP_x64.exe` in the KSP you normally
+play (Steam, GOG or the KSP Store, version 1.12), only reads that folder, and copies just its official
+`GameData/SquadExpansion/MakingHistory` and `Serenity` folders into your Conjunction KSP. It never overwrites or
+removes an expansion that is already there.
+
 ## Hosting a server
 
 Full steps, including Linux with systemd and remote access: [Server Host Guide](docs/host-guide.md).
@@ -271,6 +281,8 @@ requires stock KSP 1.12.5 plus Conjunction (same version as the server), Harmony
 install them in your own KSP with CKAN, use CKAN's *Export modpack*, and save the file as `data/modpack.ckan`
 (a CKAN metapackage: each mod's CKAN identifier and exact version). The server only publishes that list; it never
 hosts mod files. Players' launchers install the listed mods from CKAN's public metadata (see *How mod sync works*). It refuses to start if the file is broken or names a blocked mod.
+To require an expansion, list it as CKAN does: `{ "name": "MakingHistory-DLC" }` and/or `{ "name": "BreakingGround-DLC" }`
+(a `version` is optional). Players import expansions from their own KSP; nothing is ever sent for them.
 
 **Blocked mods** (known not to work with Conjunction; no override): Principia, FMRS, KRASH, KSP Recall, KSP1 Retooled,
 LunaMultiplayer, DarkMultiPlayer, PhysicsRangeExtender, Kerbalism, Kerbal Construction Time, RP-1, BDArmory,

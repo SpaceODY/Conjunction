@@ -36,11 +36,10 @@ namespace Conjunction.Launcher
             _settings = Settings.Load(_settingsPath);
             foreach (var s in _settings.Servers) Track(s);
             List.ItemsSource = _items;
-            NameBox.Text = _settings.PlayerName;
-
-            // The launcher belongs in the KSP folder; a remembered folder is the fallback.
+            // The launcher belongs in the KSP folder; a remembered folder is the fallback. (Before the name box: setting it saves.)
             if (IsKspDir(exeDir)) _kspDir = exeDir;
             else if (IsKspDir(_settings.KspDir)) _kspDir = _settings.KspDir;
+            NameBox.Text = _settings.PlayerName;
             ScanInstall();
             UpdateButtons();
             LoadWallpaper();
@@ -88,6 +87,7 @@ namespace Conjunction.Launcher
                     else { Launch_Click(null, null); return; }
                 }
                 if (click && step < 60 && !JoinCancel.IsEnabled) return;
+                if (Array.IndexOf(a, "--showall") > 0 && step == 2 && ShowAllBtn.Visibility == Visibility.Visible) { ShowAll_Click(null, null); return; }
                 t.Stop();
                 var root = (FrameworkElement)Content;
                 var bmp = new RenderTargetBitmap((int)root.ActualWidth * 2, (int)root.ActualHeight * 2, 192, 192, PixelFormats.Pbgra32);
@@ -308,7 +308,7 @@ namespace Conjunction.Launcher
             var lacking = it.NeedDlc.Where(id => _installed == null || _installed.Find(id) == null).Select(id => ModCompat.FindDlc(id).Name).ToList();
             string list = string.Join(" and ", names);
             it.SetNeeds("Needs " + list,
-                        lacking.Count == 0 ? "Needs " + list + ", which you have." : "Needs " + list + ". Import " + string.Join(" and ", lacking) + " from your own copy of KSP (Import DLC).",
+                        lacking.Count == 0 ? "Needs " + list + ", which you have." : "Needs " + list + ": use Import DLC.",
                         lacking.Count == 0 ? B("Muted") : B("Bad"));
         }
 
@@ -373,13 +373,13 @@ namespace Conjunction.Launcher
             int seq = ++_joinSeq;
             _joining = it;
             JoinTitle.Text = "Joining " + it.Title;
-            Findings.ItemsSource = null;
+            Findings.ItemsSource = null; ShowAllBtn.Visibility = Visibility.Collapsed;
             LaunchBtn.Visibility = Visibility.Collapsed;
             JoinOverlay.Visibility = Visibility.Visible;
 
             string name = NameBox.Text.Trim();
             if (!Hashing.IsValidName(name)) { JoinFail("Type a player name first (up to " + Protocol.MaxNameLength + " letters, digits, spaces, - or _)."); return; }
-            if (_kspDir.Length == 0) { JoinFail("Choose your Conjunction KSP folder first (KSP folder… at the bottom)."); return; }
+            if (_kspDir.Length == 0) { JoinFail("Choose your Conjunction KSP folder first (Change folder, bottom left)."); return; }
             if (KspRunning()) { JoinFail("KSP from this folder is already running. Quit it first; the launcher starts it for you."); return; }
             string host; int port;
             if (!LaunchTicket.ParseAddress(it.Address, out host, out port)) { JoinFail("Not a valid address: " + it.Address); return; }
@@ -407,18 +407,30 @@ namespace Conjunction.Launcher
         {
             ScanInstall();
             var found = ModCompat.Verify(pack, _installed);
+            // Theme.md "Mod lists": counts, not a pillar of mods. Only a mod with an actual problem gets its own line;
+            // everything else is one summary line each, with the full list behind "Show all".
             var lines = new List<Line>();
-            foreach (var f in found.Where(x => x.Level == ModCompat.Level.Block)) lines.Add(new Line { Text = f.Text, Brush = B("Bad"), Glyph = "" });
-            foreach (var f in found.Where(x => x.Level == ModCompat.Level.Warn)) lines.Add(new Line { Text = f.Text, Brush = B("Warn"), Glyph = "" });
+            foreach (var f in found.Where(x => x.Level == ModCompat.Level.Block)) lines.Add(new Line { Text = f.Text, Brush = B("Bad"), Glyph = "\uE711" });
+            var extras = found.Where(x => x.Status == "extra").Select(x => x.Mod).ToList();
+            if (extras.Count > 0)
+                lines.Add(new Line { Text = Count(extras.Count, "other mod") + " installed that this server does not list (" + Names(extras) + "). If " + (extras.Count == 1 ? "it adds or changes" : "they add or change") + " parts, the server will refuse you.", Brush = B("Warn"), Glyph = "\uE7BA" });
             if (it.Status != null && it.Status.Password && it.Password.Length == 0)
-                lines.Add(new Line { Text = "This server has a password and you have not entered one (Edit the server).", Brush = B("Warn"), Glyph = "" });
+                lines.Add(new Line { Text = "This server has a password and you have not entered one (Edit the server).", Brush = B("Warn"), Glyph = "\uE7BA" });
+            var all = new List<Line>(lines);
+            int ready = 0;
             foreach (var d in pack.Depends)
             {
                 var m = _installed.Find(d.Id);
-                if (m != null && (d.Version == null || ModCompat.CompareVersions(m.Version, d.Version) == 0))
-                    lines.Add(new Line { Text = d.Id + " " + m.Version + ": matches the server.", Brush = B("Good"), Glyph = "" });
+                if (m == null || (d.Version != null && ModCompat.CompareVersions(m.Version, d.Version) != 0)) continue;
+                ready++;
+                all.Add(new Line { Text = (ModCompat.IsDlc(d.Id) ? ModCompat.FindDlc(d.Id).Name : d.Id) + " " + m.Version + ": ready.", Brush = B("Good"), Glyph = "\uE73E" });
             }
-            Findings.ItemsSource = lines;
+            var untested = found.Where(x => (x.Status == "untested" || x.Status == "newer") && pack.Find(x.Mod) != null).ToList(); // the server's mods; extras have their own line
+            foreach (var f in untested) all.Add(new Line { Text = f.Text, Brush = B("Muted"), Glyph = "\uE946" });
+            if (ready > 0) lines.Add(new Line { Text = Count(ready, "mod") + (_synced ? " synced" : " ready") + (ready == pack.Depends.Count ? ", everything the server lists." : "."), Brush = B("Good"), Glyph = "\uE73E" });
+            if (untested.Count > 0) lines.Add(new Line { Text = Count(untested.Count, "mod") + " not yet tested with Conjunction. Most mods work; the host chose these.", Brush = B("Accent"), Glyph = "\uE946" });
+            _synced = false;
+            ShowLines(lines, all);
             JoinStatus.Foreground = B("Muted");
             JoinCancel.Content = "Cancel";
 
@@ -466,6 +478,26 @@ namespace Conjunction.Launcher
         }
 
         private Action _sync; // set while the join dialog offers "Install mods"
+        private bool _synced; // the launcher just synced mods: the summary says "synced" instead of "ready"
+
+        private static string Count(int n, string what) { return n + " " + what + (n == 1 ? "" : "s"); }
+        private static string Names(List<string> ids) { return ids.Count <= 4 ? string.Join(", ", ids) : string.Join(", ", ids.Take(3)) + " and " + (ids.Count - 3) + " more"; }
+
+        // The join dialog's list: the summary, and the full list behind "Show all" when there is more to see.
+        private List<Line> _summary, _all; private bool _showingAll;
+        private void ShowLines(List<Line> summary, List<Line> all)
+        {
+            _summary = summary; _all = all ?? summary; _showingAll = false;
+            Findings.ItemsSource = _summary;
+            ShowAllBtn.Content = "Show all";
+            ShowAllBtn.Visibility = _all.Count > _summary.Count ? Visibility.Visible : Visibility.Collapsed;
+        }
+        private void ShowAll_Click(object sender, RoutedEventArgs e)
+        {
+            _showingAll = !_showingAll;
+            Findings.ItemsSource = _showingAll ? _all : _summary;
+            ShowAllBtn.Content = _showingAll ? "Show less" : "Show all";
+        }
         private bool seqOk(ServerItem it) { return _joining == it && JoinOverlay.Visibility == Visibility.Visible; }
 
         private void ImportDlc_Click(object sender, RoutedEventArgs e) { var _ = ImportDlc(); }
@@ -515,11 +547,15 @@ namespace Conjunction.Launcher
             LaunchBtn.Visibility = Visibility.Collapsed;
             JoinCancel.IsEnabled = false; // an install is all-or-nothing: let it finish
             JoinStatus.Text = "Installing the server's mods …"; JoinStatus.Foreground = B("Muted");
-            var log = new ObservableCollection<Line>(lines);
-            Findings.ItemsSource = log;
+            var log = new ObservableCollection<Line>();
+            ShowLines(lines.Where(l => l.Brush == B("Bad")).ToList(), null);
             if (_http == null) _http = Sync.ModInstaller.NewHttp(Version());
             var inst = new Sync.ModInstaller(_kspDir, _http,
-                line => Dispatcher.BeginInvoke(new Action(() => { log.Add(new Line { Text = line, Brush = B("Muted") }); while (log.Count > 300) log.RemoveAt(0); })));
+                line => Dispatcher.BeginInvoke(new Action(() =>
+                {   // one status line while it works; every step stays available behind Show all afterwards
+                    log.Add(new Line { Text = line, Brush = B("Muted") }); while (log.Count > 300) log.RemoveAt(0);
+                    if (_confirm == null) JoinStatus.Text = line;
+                })));
             // Nothing is downloaded until the player has seen every mod, version and the site it comes from.
             inst.Confirm = plan =>
             {
@@ -540,8 +576,12 @@ namespace Conjunction.Launcher
                     }
                     foreach (var e in plan.Unneeded)
                         list.Add(new Line { Text = "Remove " + e.Id + " " + e.Version + Environment.NewLine + "not used by this server (switching back reuses the download)", Brush = B("Muted"), Glyph = "" });
-                    Findings.ItemsSource = list;
                     int n = plan.Install.Count;
+                    var hosts = plan.Install.Select(m => { Uri u; return Uri.TryCreate(m.Urls.FirstOrDefault() ?? "", UriKind.Absolute, out u) ? u.Host : "?"; }).Distinct().ToList();
+                    var sum = new List<Line>();
+                    if (n > 0) sum.Add(new Line { Text = Count(n, "mod") + " to download" + (total > 0 ? ", " + (total / 1048576.0).ToString("0.0") + " MB" : "") + ", from " + Names(hosts) + ".", Brush = B("Muted"), Glyph = "\uE896" });
+                    if (plan.Unneeded.Count > 0) sum.Add(new Line { Text = Count(plan.Unneeded.Count, "mod") + " only another server uses will come out (kept in the cache, so switching back is quick).", Brush = B("Muted"), Glyph = "\uE74D" });
+                    ShowLines(sum, list);
                     JoinStatus.Text = (n > 0 ? "The launcher will download " + n + " mod" + (n == 1 ? "" : "s") + (total > 0 ? " (" + (total / 1048576.0).ToString("0.0") + " MB)" : "")
                                           + " from their authors' own sites (or its cache), check each file against CKAN's published checksum, and install them into GameData."
                                         : "The launcher will remove mods it installed for another server.")
@@ -556,7 +596,7 @@ namespace Conjunction.Launcher
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         _confirm = null; JoinCancel.IsEnabled = false; LaunchBtn.Visibility = Visibility.Collapsed;
-                        if (t.Result) { Findings.ItemsSource = log; JoinStatus.Text = "Installing the server's mods …"; }
+                        if (t.Result) { ShowLines(new List<Line>(), log.ToList()); JoinStatus.Text = "Installing the server's mods …"; }
                     }));
                     return t.Result;
                 });
@@ -568,6 +608,7 @@ namespace Conjunction.Launcher
             JoinCancel.IsEnabled = true;
             if (seq != _joinSeq || JoinOverlay.Visibility != Visibility.Visible) { ScanInstall(); return; }
             if (err != null) { JoinFail(err); ScanInstall(); return; }
+            _synced = true;
             ShowCheck(it, pack); // check again: launches if everything now matches
         }
         private void JoinCancel_Click(object sender, RoutedEventArgs e) { _confirm?.TrySetResult(false); _joinSeq++; JoinOverlay.Visibility = Visibility.Collapsed; JoinStatus.Foreground = B("Muted"); }
@@ -596,10 +637,13 @@ namespace Conjunction.Launcher
                 string path = LaunchTicket.PathIn(_kspDir);
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 File.WriteAllText(path, t.Write());
+                // CONJ_KSP_ARGS: dev tests only (extra KSP arguments, window started minimized without focus); players never set it
+                string dev = Environment.GetEnvironmentVariable("CONJ_KSP_ARGS");
                 Process.Start(new ProcessStartInfo
                 {
-                    FileName = Path.Combine(_kspDir, "KSP_x64.exe"), WorkingDirectory = _kspDir, UseShellExecute = false,
-                    Arguments = "-conj-server " + server + " -conj-launch " + t.Token,
+                    FileName = Path.Combine(_kspDir, "KSP_x64.exe"), WorkingDirectory = _kspDir, UseShellExecute = !string.IsNullOrEmpty(dev),
+                    WindowStyle = string.IsNullOrEmpty(dev) ? ProcessWindowStyle.Normal : ProcessWindowStyle.Minimized,
+                    Arguments = "-conj-server " + server + " -conj-launch " + t.Token + (string.IsNullOrEmpty(dev) ? "" : " " + dev),
                 });
             }
             catch (Exception e) { JoinFail("Could not start KSP: " + e.Message); return; }
