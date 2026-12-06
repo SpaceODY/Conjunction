@@ -58,7 +58,7 @@ namespace Conjunction
         /// <summary>One-off refusals so far (tests read this: KSP.log is written in batches).</summary>
         public static int Refused;
 
-        private static string Who(Vessel v) { string o = Session.OwnerNameOf(v.id); return v.vesselName + (o.Length > 0 ? " (" + o + ")" : ""); }
+        private static string Who(Vessel v) { string o = Session.OwnerNameOf(v.id); return v.GetDisplayName() + (o.Length > 0 ? " (" + o + ")" : ""); }
 
         // ---------------------------------------------------------------- Harmony
         public static void Install()
@@ -128,18 +128,18 @@ namespace Conjunction
         private static bool RecoverPrefix(SpaceTracking __instance)
         {
             var v = _selected != null ? _selected.GetValue(__instance) as Vessel : null;
-            try { return v == null || MayRemove(v.id, v.vesselName, RemoveKind.Recover); }
+            try { return v == null || MayRemove(v.id, v.GetDisplayName(), RemoveKind.Recover); }
             catch (Exception e) { Debug.LogError("[Conjunction] Recover check: " + e); return true; }
         }
         private static bool TerminatePrefix(SpaceTracking __instance)
         {
             var v = _selected != null ? _selected.GetValue(__instance) as Vessel : null;
-            try { return v == null || MayRemove(v.id, v.vesselName, RemoveKind.Terminate); }
+            try { return v == null || MayRemove(v.id, v.GetDisplayName(), RemoveKind.Terminate); }
             catch (Exception e) { Debug.LogError("[Conjunction] Terminate check: " + e); return true; }
         }
         private static bool RecoverFromFlightPrefix(ProtoVessel __0)
         {
-            try { return __0 == null || MayRemove(__0.vesselID, __0.vesselName, RemoveKind.Recover); }
+            try { return __0 == null || MayRemove(__0.vesselID, KSP.Localization.Localizer.Format(__0.vesselName), RemoveKind.Recover); }
             catch (Exception e) { Debug.LogError("[Conjunction] Recover check: " + e); return true; }
         }
         /// <summary>The vessel's Recover / Terminate setting (Only me / My nation / Anyone); refused: says why.</summary>

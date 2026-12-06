@@ -111,69 +111,6 @@ namespace Conjunction
             }
         }
 
-        // ---------- Vessel ----------
-
-        private static readonly Access[] Levels = { Access.None, Access.Track, Access.Interact, Access.Fly };
-        private static string LevelName(Access a)
-        {
-            switch (a)
-            {
-                case Access.None: return "Hidden";
-                case Access.Track: return "Can see";
-                case Access.Interact: return "Dock / board";
-                case Access.Fly: return "Can fly";
-                default: return "Manage";
-            }
-        }
-
-        private void DrawVessel()
-        {
-            var v = SelectedVessel();
-            if (v == null) { UiStyle.Hint("Select a vessel."); return; }
-            VesselMetaInfo meta;
-            bool known = _session.VesselMeta.TryGetValue(v.id, out meta);
-            UiStyle.Section(v.GetDisplayName());
-            if (!known) { UiStyle.Hint("Not on the server yet (just launched). You own it."); return; }
-            string nation = meta.Nation ?? "";
-            GUILayout.Label("Owner: " + UiStyle.B(meta.Owner) + (nation.Length > 0 ? "   Nation: " + NationView.Tag(nation) : ""));
-            bool mine = string.Equals(meta.Owner, _session.MyName, StringComparison.OrdinalIgnoreCase);
-            if (!mine)
-            {
-                GUILayout.Label("Your access: " + UiStyle.B(LevelName(_session.MyAccess(v.id))));
-                UiStyle.Hint("Only the owner can change who may use this vessel.");
-                return;
-            }
-
-            UiStyle.Section("Who may use it");
-            UiStyle.Hint("Hidden: not shown (found anyway within 2.5 km).  Can see: tracked on the map.  Dock / board: dock, board, transfer crew.  Can fly: take the controls.  A nation row overrides Everyone.");
-            var rules = meta.Rules ?? new List<AccessRule>();
-            AccessRow(v.id, rules, 0, "", "Everyone");
-            foreach (var n in _session.Nations.Values) AccessRow(v.id, rules, 1, n.Name, NationView.Tag(n.Name));
-        }
-
-        private void AccessRow(Guid id, List<AccessRule> rules, byte kind, string name, string label)
-        {
-            int at = rules.FindIndex(r => r.Kind == kind && string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase));
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(label, UiStyle.Cell, GUILayout.Width(120));
-            if (kind != 0 && GUILayout.Toggle(at < 0, "default", UiStyle.Tab, GUILayout.Width(64)) && at >= 0) SetRule(id, rules, at, kind, name, null);
-            foreach (var lv in Levels)
-            {
-                bool on = at >= 0 && rules[at].Level == lv;
-                if (GUILayout.Toggle(on, LevelName(lv), on ? UiStyle.TabOn : UiStyle.Tab) && !on) SetRule(id, rules, at, kind, name, lv);
-            }
-            GUILayout.EndHorizontal();
-        }
-
-        private void SetRule(Guid id, List<AccessRule> rules, int at, byte kind, string name, Access? level)
-        {
-            var next = new List<AccessRule>(rules);
-            if (level == null) { if (at >= 0) next.RemoveAt(at); }
-            else if (at >= 0) next[at] = new AccessRule { Kind = kind, Name = name, Level = level.Value };
-            else next.Add(new AccessRule { Kind = kind, Name = name, Level = level.Value });
-            _session.SendVesselRules(id, next);
-        }
-
         // ---------- Nation ----------
 
         private string _newNation = ""; private int _newColor;

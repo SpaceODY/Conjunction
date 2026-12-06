@@ -99,6 +99,10 @@ This README is the overview; the guides have the details.
   3. **Interact:** dock, transfer crew and resources, board.
   4. **Fly:** switch to it and control it.
   5. **Manage:** rename, recover or terminate, change permissions.
+- **Recover** and **Terminate** each have their own setting per vessel: *Only me*, *My nation* or *Anyone* (defaults:
+  Recover = My nation, so a nation-mate can bring your landed ship home; Terminate = Only me). Refused attempts say why.
+- **Where to set it:** right-click the vessel's command part in flight (group *Vessel access*: Recover, Terminate, *Who
+  may use it...*), or right-click its row in the Tracking Station. Only the owner can change anything; others see the values.
 - Rules can grant a level to everyone, to your own nation, to another nation or to a named player, and the most
   specific rule wins. The default is your own nation at Fly and everyone else at Track.
 - **The server enforces permissions, not the client.** A player who may not see a vessel is never sent it.
@@ -233,7 +237,7 @@ There are no release downloads yet (see Status). Full steps: [Getting started](d
 
 - Open the Conjunction window with its **toolbar button** (its light shows the connection: green connected, amber
   connecting, red lost) or **F8**, at the main menu or in game.
-- **Tabs:** Players, Vessel, Nation, Race, Mods, Log, Options, and an opt-in Diagnostics tab. Connecting goes through
+- **Tabs:** Players, Nation, Race, Mods, Log, Options, and an opt-in Diagnostics tab. Connecting goes through
   the launcher; the Connect tab shows only in developer mode (`dev = True` in `settings.cfg`).
 - **Status strip:** ping, who simulates a close approach, and a red banner if the connection is lost.
 - **Chat:** the **`** key or the Chat button on the Players tab (see [Chat](#chat)).
@@ -268,8 +272,8 @@ There are no release downloads yet (see Status). Full steps: [Getting started](d
   yourself later.
 - **Players list:** shows each player's nation and how far ahead or behind your time they are, with a **Sync** button
   to jump forward to them.
-- **Permissions:** while flying a vessel you own, the window lets you set its access level for your nation and for
-  everyone. For someone else's vessel, it shows your access.
+- **Permissions:** in KSP's own menus, not the window: right-click the vessel in flight or its row in the Tracking
+  Station (see [Vessel and astronaut permissions](#vessel-and-astronaut-permissions)).
 - **Space race:** the board of firsts per nation.
 - **Esc menu:** *Restart Flight* replaces *Revert Flight* (see Features).
 

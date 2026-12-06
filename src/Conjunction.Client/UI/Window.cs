@@ -13,7 +13,7 @@ namespace Conjunction
     /// </summary>
     public partial class ConjunctionAddon
     {
-        private enum Tab { Connect, Players, Vessel, Nation, Race, Mods, Log, Options, Diagnostics }
+        private enum Tab { Connect, Players, Nation, Race, Mods, Log, Options, Diagnostics }
 
         private const float W = 520, H = 440;
         private readonly int _windowId = "Conjunction.Main".GetHashCode();
@@ -31,7 +31,6 @@ namespace Conjunction
         private const string LockId = "ConjunctionWindow";
         private SessionState _lastState;
         private string _lastRefusal = ""; // masked text of the last refusal popup: -conj-auto retries must not re-pop the same one
-        private SpaceTracking _tracking;
 
         private static string UiPath => ClientPaths.File("ui" + (_profile.Length > 0 ? "-" + _profile : "") + ".cfg");
 
@@ -59,7 +58,7 @@ namespace Conjunction
             SaveUi();
         }
 
-        private void OnSceneRequested(GameScenes s) { SetHoverLock(false); _tracking = null; SaveUi(); }
+        private void OnSceneRequested(GameScenes s) { SetHoverLock(false); SaveUi(); }
 
         private void UiUpdate()
         {
@@ -156,7 +155,6 @@ namespace Conjunction
                 {
                     case Tab.Connect: DrawConnect(); break;
                     case Tab.Players: DrawPlayers(); break;
-                    case Tab.Vessel: DrawVessel(); break;
                     case Tab.Nation: DrawNation(); break;
                     case Tab.Race: DrawRace(); break;
                     case Tab.Mods: DrawMods(); break;
@@ -184,7 +182,6 @@ namespace Conjunction
             else
             {
                 l.Add(Tab.Players);
-                if (SelectedVessel() != null) l.Add(Tab.Vessel);
                 l.Add(Tab.Nation);
                 l.Add(Tab.Race);
             }
@@ -313,17 +310,6 @@ namespace Conjunction
                 new MultiOptionDialog("ConjunctionConfirm", text, title, HighLogic.UISkin, 380f,
                     new DialogGUIButton(yes, () => onYes(), true), new DialogGUIButton("Cancel", () => { }, true)),
                 false, HighLogic.UISkin);
-        }
-
-        private Vessel SelectedVessel()
-        {
-            if (HighLogic.LoadedScene == GameScenes.FLIGHT) return FlightGlobals.ActiveVessel;
-            if (HighLogic.LoadedScene == GameScenes.TRACKSTATION)
-            {
-                if (_tracking == null) _tracking = FindObjectOfType<SpaceTracking>();
-                return _tracking != null ? _tracking.SelectedVessel : null;
-            }
-            return null;
         }
 
         private void LoadUi()

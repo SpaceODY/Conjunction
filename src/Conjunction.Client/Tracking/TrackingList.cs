@@ -42,6 +42,7 @@ namespace Conjunction
             _headers.Clear();
             var widgets = Widgets(st); var box = Container(st);
             if (widgets == null || box == null || widgets.Count == 0) return;
+            VesselAccess.HookRows(widgets);
 
             var s = TrackingFilter.Session;
             var rows = new List<Row>();

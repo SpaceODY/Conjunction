@@ -160,7 +160,10 @@ Every vessel has an owner and a nation. Access levels, each including the ones b
 | Manage | Rename, recover or terminate, change permissions |
 
 - The default is **your nation: Fly**, **everyone else: Track**.
-- While flying a vessel you own, the Conjunction window lets you change its level for your nation and for everyone.
+- **Recover** and **Terminate** have their own setting: *Only me*, *My nation* or *Anyone*. Defaults: Recover = My nation
+  (a nation-mate can recover your landed ship), Terminate = Only me.
+- To change them, right-click the vessel's command part in flight (group *Vessel access*) or right-click its row in the
+  Tracking Station. Only the owner can change them; everyone else sees the current values there.
 - The server enforces these, not your game.
 - A hidden vessel can still be found by flying within physics range of it, and physical acts like ramming or grabbing
   it with the Klaw are never blocked.

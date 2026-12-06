@@ -128,6 +128,7 @@ namespace Conjunction
         {
             UiUpdate();
             StockBehaviour.Update();
+            VesselAccess.Update();
             WindowBrand.Update();
             _session.SetScene(HighLogic.LoadedScene.ToString());
             _session.Update();
