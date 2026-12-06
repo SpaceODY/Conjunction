@@ -79,20 +79,39 @@ namespace Conjunction.Launcher
 
         private void OfferReport(int code)
         {
-            CrashText.Text = "KSP stopped with exit code " + code + ". Report the problem? This opens a new issue on GitHub and the folder with KSP.log, "
-                + "so you can attach it. Look through the log first: it can contain your Windows user name in file paths.";
-            CrashOverlay.Visibility = Visibility.Visible;
+            Ask("KSP closed unexpectedly", "KSP stopped with exit code " + code + ". Report the problem? This opens a new issue on GitHub and the folder with KSP.log, "
+                + "so you can attach it. Look through the log first: it can contain your Windows user name in file paths.", "Report the problem", "Not now", Report);
         }
 
-        private void CrashClose_Click(object sender, RoutedEventArgs e) { CrashOverlay.Visibility = Visibility.Collapsed; }
-
-        private void CrashReport_Click(object sender, RoutedEventArgs e)
+        private void Report()
         {
-            CrashOverlay.Visibility = Visibility.Collapsed;
             string log = Path.Combine(_kspDir, "KSP.log");
             if (DevKsp) { DevLog("crash report: would open " + IssuesUrl + " and select KSP.log (exists=" + File.Exists(log) + ")"); return; } // dev runs never open windows
             try { Process.Start(new ProcessStartInfo(IssuesUrl) { UseShellExecute = true }); } catch (Exception) { }
             try { if (File.Exists(log)) Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + log + "\"") { UseShellExecute = true }); } catch (Exception) { }
+        }
+
+        // ---- in-window question: one at a time; yes == null shows a notice with a single button ----
+        private Action _dialogYes;
+
+        private void Ask(string title, string text, string yes, string no, Action onYes)
+        {
+            DialogTitle.Text = title; DialogText.Text = text;
+            DialogYes.Content = yes; DialogNo.Content = no;
+            DialogNo.Visibility = no == null ? Visibility.Collapsed : Visibility.Visible;
+            _dialogYes = onYes;
+            DialogOverlay.Visibility = Visibility.Visible;
+        }
+
+        private void Tell(string title, string text) { Ask(title, text, "OK", null, null); }
+
+        private void DialogNo_Click(object sender, RoutedEventArgs e) { DialogOverlay.Visibility = Visibility.Collapsed; _dialogYes = null; }
+
+        private void DialogYes_Click(object sender, RoutedEventArgs e)
+        {
+            var a = _dialogYes; _dialogYes = null;
+            DialogOverlay.Visibility = Visibility.Collapsed;
+            a?.Invoke();
         }
 
         private static void DevLog(string line)

@@ -19,7 +19,7 @@ namespace Conjunction.Launcher
 
         private void UpdateCacheRoot()
         {
-            Sync.LocalCache.DefaultRoot = _settings != null && _settings.Storage == "ksp" && IsKspDir(_kspDir) ? Path.Combine(UserData.PluginData(_kspDir), "cache") : null;
+            Sync.LocalCache.DefaultRoot = _settings != null && _settings.Storage == "ksp" && IsKspDir(_kspDir) ? Path.Combine(UserData.PluginData(_kspDir), "cache") : Path.Combine(UserCacheParent, "cache");
         }
 
         /// <summary>The Start menu shortcut's arguments: the KSP folder when the data lives there (the launcher finds it that way).</summary>
@@ -43,11 +43,12 @@ namespace Conjunction.Launcher
         {
             string to = _settings.Storage == "ksp" ? "user" : "ksp";
             string what = to == "ksp" ? "into this KSP folder (GameData\\Conjunction\\PluginData)" : "to your Windows user folder (%APPDATA%\\Conjunction)";
-            if (MessageBox.Show(this, "Move your Conjunction data " + what + "?\nThis includes your identity key. Nothing is deleted or overwritten.",
-                    "Your data", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
-            string err = SetStorage(to);
-            if (err != null) MessageBox.Show(this, err, "Conjunction");
-            ShowDataSection();
+            Ask("Move your data", "Move your Conjunction data " + what + "? This includes your identity key. Nothing is deleted or overwritten.", "Move", "Cancel", () =>
+            {
+                string err = SetStorage(to);
+                if (err != null) Tell("Your data was not moved", err);
+                ShowDataSection();
+            });
         }
 
         private void DataOpen_Click(object sender, RoutedEventArgs e)
