@@ -167,7 +167,7 @@ namespace Conjunction.Shared
     /// </summary>
     public struct VesselState
     {
-        public const byte FlagSurface = 1, FlagLanded = 2, FlagSplashed = 4, FlagHasAnchor = 8, FlagEngines = 16;
+        public const byte FlagSurface = 1, FlagLanded = 2, FlagSplashed = 4, FlagHasAnchor = 8, FlagEngines = 16, FlagLaunching = 32; // 32: in its launch bubble (LaunchBubble); older peers ignore it
         public const int MaxEngines = 48;
 
         public Guid Vessel;

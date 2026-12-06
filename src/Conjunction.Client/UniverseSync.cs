@@ -76,7 +76,7 @@ namespace Conjunction
 
             int loaded = 0, failed = 0;
             var aboard = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            Ghosts.Clear();
+            Ghosts.Clear(); LaunchBubble.Clear();
             foreach (var blob in _session.SnapshotVessels.Values)
             {
                 Ghosts.Note(blob);

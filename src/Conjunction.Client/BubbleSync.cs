@@ -213,6 +213,8 @@ namespace Conjunction
                 }
                 else if (_rangesChanged.Contains(v.id)) RestoreRanges(v);
             }
+            // Launch bubbles (design.md 5d): other players' ships around a launch are not drawn and not solid here.
+            LaunchBubble.Apply(active, x => { int o = _session.OwnerOf(x.id); return o != 0 && o != me; }, ut, RemoteLaunching);
             if (!iFly && activeSim == me) _mine.Add(active);
 
             // 2. Place puppets: absolute ones first, because relative ones are placed against them. Then my own
@@ -294,6 +296,7 @@ namespace Conjunction
             if (surface) st.Flags |= VesselState.FlagSurface;
             if (a.Landed || a.situation == Vessel.Situations.PRELAUNCH) st.Flags |= VesselState.FlagLanded;
             if (a.Splashed) st.Flags |= VesselState.FlagSplashed;
+            if (LaunchBubble.Launching(a, ut)) st.Flags |= VesselState.FlagLaunching; // its pilot's game decides, everyone else follows
 
             Vector3d myVel = surface ? a.srf_velocity : a.obt_velocity;
             if (surface)
@@ -542,6 +545,14 @@ namespace Conjunction
 
         // Server-decided bubbles: twice a second, the distances from my ship to the other pilots' ships within 1 km, in the
         // same mode as mine (surface / orbit) and not ghosts. The server only uses a distance both pilots report.
+        /// <summary>A ship flown on another machine: is it launching, by its pilot's last state (null: no fresh state, decide here)?</summary>
+        private bool? RemoteLaunching(Vessel v)
+        {
+            ReceivedState rs;
+            if (!_session.States.TryGetValue(v.id, out rs) || _session.Clock.ServerNowUs() - rs.ArrivalServerUs > 5000000) return null;
+            return (rs.State.Flags & VesselState.FlagLaunching) != 0;
+        }
+
         private readonly List<KeyValuePair<Guid, float>> _near = new List<KeyValuePair<Guid, float>>();
         private void ReportNear(Vessel active, int me)
         {
@@ -555,7 +566,7 @@ namespace Conjunction
                     var v = all[i];
                     if (v == null || v == active || !v.loaded) continue;
                     int pilot = _session.ControllerOf(v.id);
-                    if (pilot == 0 || pilot == me || Ghosts.IsGhost(v.id)) continue;
+                    if (pilot == 0 || pilot == me || Ghosts.IsGhost(v.id) || LaunchBubble.IsShaded(v.id)) continue; // no bubble with a hidden ship
                     Puppet p;
                     if (_puppets.TryGetValue(v.id, out p) ? (!p.Placed || p.Surface != surface) : IsSurface(v) != surface) continue;
                     double d = ((Vector3d)v.vesselTransform.position - at).magnitude;
