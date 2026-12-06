@@ -145,3 +145,40 @@ export async function ipTag(ip, salt) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode((salt || "") + "|" + (ip || "")));
   return [...new Uint8Array(d)].slice(0, 16).map(b => b.toString(16).padStart(2, "0")).join("");
 }
+
+// ---------------------------------------------------------------- official servers (mirror of Shared/OfficialServers.cs)
+export const OFFICIAL_MAGIC = "CJOFFICIAL1";
+/** SpaceODY signing keys (Ed25519 public): primary + offline spare. Same values as OfficialServers.SignerKeys. */
+export const OFFICIAL_SIGNERS = ["aYg1IpKDOPgpZDKNLDN8YI6OkIjUbl+8p6UY4U/zkac=", "yWnbwySp5LnNvgO7pDG9nWYN3ZvS7YDw4+E7p+us9x4="];
+
+/** Signed official-server list -> {keys:Set, issued, expires} or {error}. Signature checked against OFFICIAL_SIGNERS. */
+export async function parseOfficial(text, now = Math.floor(Date.now() / 1000), signers = OFFICIAL_SIGNERS) {
+  if (typeof text !== "string" || text.length < 1 || text.length > 16384) return { error: "missing or too large" };
+  const L = text.replace(/\r\n/g, "\n").replace(/\n+$/, "").split("\n");
+  if (L.length < 4 || L.length > 36 || L[0] !== OFFICIAL_MAGIC) return { error: "bad format" };
+  const body = L.slice(0, -1).join("\n"), sig = b64ToBytes(L[L.length - 1]);
+  if (!sig || sig.length !== 64) return { error: "bad signature" };
+  let ok = false;
+  for (const k of signers) { const kb = b64ToBytes(k); if (kb && kb.length === 32 && await verifyEd25519(kb, body, sig)) { ok = true; break; } }
+  if (!ok) return { error: "signature is not SpaceODY's" };
+  const mi = /^issued (\d{1,10})$/.exec(L[1]), me = /^expires (\d{1,10})$/.exec(L[2]);
+  if (!mi || !me) return { error: "bad dates" };
+  const issued = Number(mi[1]), expires = Number(me[1]);
+  if (now > expires) return { error: "expired" };
+  const keys = new Set();
+  for (const line of L.slice(3, -1)) {
+    const p = line.split(" ");
+    const kb = p[0] === "server" ? b64ToBytes(p[1]) : null;
+    if (!kb || kb.length !== 32) return { error: "bad server line" };
+    keys.add(p[1]);
+  }
+  return { keys, issued, expires, text: L.join("\n") + "\n" };
+}
+
+/** Names only official servers may use: "official" / "spaceody", ignoring case, spaces and punctuation (0 counts as o). */
+export function reservedName(name) {
+  if (typeof name !== "string") return false;
+  let s; try { s = name.normalize("NFKD").toLowerCase(); } catch { return true; }
+  s = s.replace(/[^a-z0-9]/g, "").replace(/0/g, "o");
+  return s.includes("official") || s.includes("spaceody");
+}

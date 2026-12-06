@@ -1,6 +1,8 @@
 // The one Durable Object that holds the list (SQLite storage, Workers free plan). Requests reach it only through
 // index.js, after the body has been parsed and the signature checked.
 
+import { reservedName } from "./core.js";
+
 export const RULES = {
   heartbeatMinS: 60,        // a key announcing faster than this is refused without a write
   expireS: 600,             // no heartbeat for 10 min = gone (servers send one every 4 min)
@@ -23,6 +25,23 @@ export class RegistryCore {
     sql.exec(`CREATE TABLE IF NOT EXISTS iplimit (tag TEXT PRIMARY KEY, hour INTEGER, n INTEGER)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS blocked (value TEXT PRIMARY KEY, why TEXT, at INTEGER)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS budget (day INTEGER PRIMARY KEY, writes INTEGER)`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS official (id INTEGER PRIMARY KEY, text TEXT, keys TEXT, issued INTEGER, expires INTEGER)`);
+  }
+
+  /** Official-server list (signed by SpaceODY, checked in index.js before storing). anyAge: the name rule keeps using an expired list's keys,
+   *  so an official server is never delisted just because nobody re-signed in time. Clients only trust an unexpired list.
+   *  Official-server list (signed by SpaceODY, checked in index.js before storing). Returns {text, keys:Set, expires} or null. */
+  official(anyAge = false) {
+    const r = this.rows(`SELECT text, keys, expires FROM official WHERE id = 1`);
+    if (!r.length || (!anyAge && r[0].expires < this.now())) return null;
+    return { text: r[0].text, keys: new Set(r[0].keys ? r[0].keys.split(",") : []), expires: r[0].expires };
+  }
+  /** Operator only: replace the official list. Older lists (by issued time) are refused, so a stale copy cannot roll it back. */
+  setOfficial(o) {
+    const cur = this.rows(`SELECT issued FROM official WHERE id = 1`);
+    if (cur.length && o.issued <= cur[0].issued) return [409, "older than the stored list"];
+    this.sql.exec(`INSERT OR REPLACE INTO official(id, text, keys, issued, expires) VALUES(1, ?, ?, ?, ?)`, o.text, [...o.keys].join(","), o.issued, o.expires);
+    return [200, "official list stored (" + o.keys.size + " servers)"];
   }
 
   rows(q, ...b) { return this.sql.exec(q, ...b).toArray(); }
@@ -64,6 +83,7 @@ export class RegistryCore {
     const now = this.now(), r = a.rec;
     if (Math.abs(now - r.ts) > 300) return [400, "clock: signed time is more than 5 minutes off"];
     if (this.isBlocked(r.key, tag)) return [403, "blocked"];
+    if (reservedName(r.name)) { const o = this.official(true); if (!o || !o.keys.has(r.key)) return [403, "\"Official\" and \"SpaceODY\" are reserved for SpaceODY's own servers; please pick another name"]; }
     if (!this.ipAllowed(tag)) return [429, "too many requests from this address"];
     const last = this.rows(`SELECT ts FROM seen_ts WHERE key = ?`, r.key);
     if (last.length && r.ts <= last[0].ts) return [409, "replayed or out-of-order announcement"];

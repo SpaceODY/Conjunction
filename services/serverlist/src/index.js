@@ -4,9 +4,10 @@
 //          POST /v1/remove   - signed removal on shutdown
 //          GET /v1/punch/listen (WebSocket) - a punch-through server waiting for join requests (signed query)
 //          POST /v1/punch    - a player asking a punch-through server to open its side
+//          GET /v1/official  - SpaceODY-signed list of official server keys (Shared/OfficialServers.cs)
 //          /v1/admin/...     - operator only, Authorization: Bearer <ADMIN_TOKEN secret>
 import { DurableObject } from "cloudflare:workers";
-import { parseAnnounce, parseRemove, parsePunch, verifyEd25519, b64ToBytes, ipTag, isNonPublicIp, ipv4, LIMITS } from "./core.js";
+import { parseAnnounce, parseRemove, parsePunch, parseOfficial, verifyEd25519, b64ToBytes, ipTag, isNonPublicIp, ipv4, LIMITS } from "./core.js";
 import { RegistryCore } from "./registry.js";
 
 const TEXT = { "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff", "cache-control": "no-store" };
@@ -44,6 +45,8 @@ export class Registry extends DurableObject {
   block(v, why) { return this.core.block(v, why); }
   unblock(v) { return this.core.unblock(v); }
   adminList() { return this.core.adminList(); }
+  official() { const o = this.core.official(); return o ? o.text : null; }
+  setOfficial(o) { return this.core.setOfficial(o); }
 }
 
 async function readBody(req, max) {
@@ -72,6 +75,11 @@ export default {
         const now = Date.now();
         if (!listCache || now - listCacheAt > 15000) { listCache = await reg.list(); listCacheAt = now; }
         return new Response(listCache, { headers: { ...TEXT, "cache-control": "public, max-age=15" } });
+      }
+      if (req.method === "GET" && url.pathname === "/v1/official") {
+        const t = await reg.official();
+        if (!t) return reply(404, "no official list");
+        return new Response(t, { headers: { ...TEXT, "cache-control": "public, max-age=300" } });
       }
       if (req.method === "POST" && url.pathname === "/v1/announce") {
         const body = await readBody(req, LIMITS.body);
@@ -123,6 +131,12 @@ export default {
         if (req.method === "GET" && url.pathname === "/v1/admin/list") return reply(200, await reg.adminList());
         if (req.method === "POST" && url.pathname === "/v1/admin/block" && v) { const [s, m] = await reg.block(v, url.searchParams.get("why")); return reply(s, m); }
         if (req.method === "POST" && url.pathname === "/v1/admin/unblock" && v) { const [s, m] = await reg.unblock(v); return reply(s, m); }
+        if (req.method === "POST" && url.pathname === "/v1/admin/official") {
+          const body = await readBody(req, 16384);
+          const o = body === null ? { error: "too large" } : await parseOfficial(body);
+          if (o.error) return reply(400, o.error);
+          const [s, m] = await reg.setOfficial(o); return reply(s, m);
+        }
         if (req.method === "GET" && url.pathname === "/v1/admin/tag") return reply(200, await ipTag(v, (env.IP_SALT || "").trim()));
       }
       return reply(404, "not found");
