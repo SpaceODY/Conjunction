@@ -233,8 +233,8 @@ namespace Conjunction.Launcher
                     err = "This launcher build does not carry Conjunction. Download the full launcher from the Conjunction releases page.";
                 else
                 {
-                    string ksp = _kspDir;
-                    await System.Threading.Tasks.Task.Run(() => ConjunctionPayload.Install(files, ksp, l => Dispatcher.BeginInvoke(new Action(() => SetupStatus.Text = l))));
+                    string ksp = _kspDir, ver = Version();
+                    await System.Threading.Tasks.Task.Run(() => ConjunctionPayload.Install(files, ksp, l => Dispatcher.BeginInvoke(new Action(() => SetupStatus.Text = l)), ver));
                     ScanInstall();
                     if (_http == null) _http = ModInstaller.NewHttp(Version());
                     var inst = new ModInstaller(_kspDir, _http, l => Dispatcher.BeginInvoke(new Action(() => SetupStatus.Text = l)));
@@ -265,7 +265,7 @@ namespace Conjunction.Launcher
             try
             {
                 var files = ConjunctionPayload.Read(AppDomain.CurrentDomain.BaseDirectory);
-                if (ConjunctionPayload.Install(files, _kspDir) > 0) ScanInstall();
+                if (ConjunctionPayload.Install(files, _kspDir, null, Version()) > 0) ScanInstall();
             }
             catch (Exception) { /* a locked or read-only file: the join check reports a version mismatch */ }
         }

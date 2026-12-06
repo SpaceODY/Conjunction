@@ -62,6 +62,7 @@ namespace Conjunction.Server
             public VesselBlob Blob; public string Owner = ""; public string Nation = ""; public bool Dirty;
             // M7 step 4 (design.md 5a): grants, and the nations ("~player" without one) that found it up close (Track from then on)
             public List<AccessRule> Rules = new List<AccessRule>(); public List<string> Found = new List<string>();
+            public byte[] Tail; // fields a newer build appended to the vessel file: written back unchanged (docs/compatibility.md)
             public VesselBlob PlaceOf; public Proximity.Place Place; // M7 4b: position read from this blob (cached)
             // Custody (same idea as LunaMultiplayer's "update lock"): the ONE player whose machine simulates and reports a
             // vessel nobody is flying. Without it every player in range simulated debris on their own and the copies drifted.
@@ -118,10 +119,11 @@ namespace Conjunction.Server
         private string ConfigPath => Path.Combine(_dir, "config.json");
         private string UniversePath => Path.Combine(_dir, "universe.json");
 
-        public ServerHost(string dataDir)
+        public ServerHost(string dataDir, Action<string> log = null)
         {
-            _dir = dataDir;
+            _dir = dataDir; if (log != null) Log = log;
             Directory.CreateDirectory(_dir);
+            DataVersion.Prepare(_dir, Log); // refuses data from a newer format; upgrades an older one after copying it (docs/compatibility.md)
             Config = Store.Load<ServerConfig>(ConfigPath);
             if (!File.Exists(ConfigPath)) Store.Save(ConfigPath, Config);
             Universe = Store.Load<Universe>(UniversePath);
@@ -169,6 +171,8 @@ namespace Conjunction.Server
                 {
                     int nr = br.ReadInt32(); for (int k = 0; k < nr; k++) vr.Rules.Add(new AccessRule { Kind = br.ReadByte(), Name = br.ReadString(), Level = (Access)br.ReadByte() });
                     int nf = br.ReadInt32(); for (int k = 0; k < nf; k++) vr.Found.Add(br.ReadString());
+                    long rest = br.BaseStream.Length - br.BaseStream.Position;
+                    if (rest > 0) vr.Tail = br.ReadBytes((int)Math.Min(rest, 64 * 1024 * 1024));
                 }
                 else vr.Rules = Perm.Defaults(nation);
                 return vr;
@@ -189,6 +193,7 @@ namespace Conjunction.Server
                 Directory.CreateDirectory(Path.Combine(to, "vessels"));
                 if (File.Exists(UniversePath)) File.Copy(UniversePath, Path.Combine(to, "universe.json"), true);
                 if (File.Exists(ConfigPath)) File.Copy(ConfigPath, Path.Combine(to, "config.json"), true);
+                string stamp = Path.Combine(_dir, DataVersion.FileName); if (File.Exists(stamp)) File.Copy(stamp, Path.Combine(to, DataVersion.FileName), true);
                 if (File.Exists(ServerKeyPath)) { File.Copy(ServerKeyPath, Path.Combine(to, "server-identity.key"), true); PlayerIdentity.RestrictToOwner(Path.Combine(to, "server-identity.key")); }
                 foreach (var f in Directory.GetFiles(VesselDir, "*.vessel")) File.Copy(f, Path.Combine(to, "vessels", Path.GetFileName(f)), true);
                 var all = Directory.GetDirectories(BackupDir); Array.Sort(all, StringComparer.Ordinal);
@@ -224,6 +229,7 @@ namespace Conjunction.Server
                         bw.Write(kv.Value.Blob.Data.Length); bw.Write(kv.Value.Blob.Data); bw.Write(kv.Value.Blob.ChangedUT); bw.Write(kv.Value.Nation ?? "");
                         bw.Write(kv.Value.Rules.Count); foreach (var ru in kv.Value.Rules) { bw.Write(ru.Kind); bw.Write(ru.Name ?? ""); bw.Write((byte)ru.Level); }
                         bw.Write(kv.Value.Found.Count); foreach (var fo in kv.Value.Found) bw.Write(fo);
+                        if (kv.Value.Tail != null) bw.Write(kv.Value.Tail);
                     }
                     File.Move(tmp, f, true);
                     kv.Value.Dirty = false;

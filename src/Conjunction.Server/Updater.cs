@@ -55,41 +55,8 @@ namespace Conjunction.Server
 
         // -------------------------------------------------------------- versions
 
-        /// <summary>Compare "v0.10.1", "0.11.0-pre.2" ... : numbers first, then a release beats its pre-releases.</summary>
-        public static int Compare(string a, string b)
-        {
-            Split(a, out var na, out var pa); Split(b, out var nb, out var pb);
-            for (int i = 0; i < Math.Max(na.Length, nb.Length); i++)
-            {
-                int x = i < na.Length ? na[i] : 0, y = i < nb.Length ? nb[i] : 0;
-                if (x != y) return x.CompareTo(y);
-            }
-            if (pa == pb) return 0;
-            if (pa == "") return 1;
-            if (pb == "") return -1;
-            return ComparePre(pa, pb);
-        }
-
-        private static int ComparePre(string a, string b)
-        {
-            var x = a.Split('.'); var y = b.Split('.');
-            for (int i = 0; i < Math.Max(x.Length, y.Length); i++)
-            {
-                if (i >= x.Length) return -1; if (i >= y.Length) return 1;
-                int c = int.TryParse(x[i], out int xi) && int.TryParse(y[i], out int yi) ? xi.CompareTo(yi) : string.CompareOrdinal(x[i], y[i]);
-                if (c != 0) return c;
-            }
-            return 0;
-        }
-
-        private static void Split(string v, out int[] nums, out string pre)
-        {
-            v = (v ?? "").Trim().TrimStart('v', 'V');
-            int dash = v.IndexOf('-'); pre = dash < 0 ? "" : v.Substring(dash + 1); if (dash >= 0) v = v.Substring(0, dash);
-            int plus = pre.IndexOf('+'); if (plus >= 0) pre = pre.Substring(0, plus);
-            var parts = v.Split('.'); nums = new int[parts.Length];
-            for (int i = 0; i < parts.Length; i++) int.TryParse(parts[i], out nums[i]);
-        }
+        /// <summary>Compare "v0.10.1", "0.11.0-pre.2" ... : numbers first, then a release beats its pre-releases (Shared.ReleaseVersion).</summary>
+        public static int Compare(string a, string b) => ReleaseVersion.Compare(a, b);
 
         // -------------------------------------------------------------- check
 
@@ -227,11 +194,15 @@ namespace Conjunction.Server
                 File.Copy(PrevPath, back, true);
                 if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) File.SetUnixFileMode(back, File.GetUnixFileMode(exe));
                 Swap(exe, back);
+                RestoreAfterStop = true;
                 host.Log("Rolled the server file back to the previous build. Restarting.");
                 return null;
             }
             catch (Exception e) { TryDelete(back); return "Rollback failed: " + e.Message; }
         }
+
+        /// <summary>Set by Rollback: after the final save, put back the pre-upgrade data copy if this build changed the data format.</summary>
+        public static bool RestoreAfterStop;
 
         private void Step(string s) { State = "working"; Message = s; }
 
@@ -245,12 +216,7 @@ namespace Conjunction.Server
         /// bans, identities, universe, vessels, modpack) except backups, caches and older upgrade copies; keeps the newest few.</summary>
         public static string Snapshot(string dataDir, string from, string to)
         {
-            string root = UpgradeBackupDir(dataDir);
-            string dest = Path.Combine(root, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + from.TrimStart('v', 'V') + "-to-" + (to ?? "").TrimStart('v', 'V'));
-            DataFolder.CopyTree(dataDir, dest, n => n == "backups" || n == "cache" || n == "upgrade-backups");
-            var all = Directory.GetDirectories(root); Array.Sort(all, StringComparer.Ordinal);
-            for (int i = 0; i < all.Length - UpgradeCopiesKept; i++) try { Directory.Delete(all[i], true); } catch (Exception) { }
-            return dest;
+            return DataVersion.Snapshot(dataDir, from, to);
         }
 
         /// <summary>After the swap: the next start runs the new build "on trial" until it has run a while (ConfirmTrial).</summary>
@@ -281,6 +247,8 @@ namespace Conjunction.Server
             TryDelete(p);
             string prev = exe + ".prev", failed = exe + ".failed";
             if (!File.Exists(prev)) { log?.Invoke("Upgrade failed (" + why + ") and there is no previous program file to go back to."); return false; }
+            try { string r = DataVersion.PrepareRollback(dataDir); if (r != null) log?.Invoke(r); }
+            catch (Exception e) { log?.Invoke("Upgrade failed (" + why + ") and its data could not be put back (" + e.Message + "): staying on the new build."); return false; }
             try
             {
                 TryDelete(failed);
@@ -288,7 +256,7 @@ namespace Conjunction.Server
                 try { File.Move(prev, exe); } catch (Exception) { File.Move(failed, exe); throw; }
             }
             catch (Exception e) { log?.Invoke("Upgrade failed (" + why + ") and going back failed too: " + e.Message); return false; }
-            log?.Invoke("Upgrade undone: " + why + ". The previous program file is back; the failed one is kept as " + Path.GetFileName(failed) + ". Data was not touched.");
+            log?.Invoke("Upgrade undone: " + why + ". The previous program file is back; the failed one is kept as " + Path.GetFileName(failed) + ". Data is as the previous build left it.");
             return true;
         }
 
@@ -322,7 +290,7 @@ namespace Conjunction.Server
                 if (!p.WaitForExit(30000)) { try { p.Kill(); } catch (Exception) { } return "The new build did not finish its self-test: nothing was changed."; }
                 if (p.ExitCode != 0) return "The new build failed its self-test (exit " + p.ExitCode + "): nothing was changed.";
                 string text = output.Wait(5000) ? output.Result : "";
-                if (text.IndexOf("selftest ok " + tag.TrimStart('v', 'V'), StringComparison.Ordinal) < 0) return "The new build reports a different version than " + tag + ": nothing was changed.";
+                if (!System.Text.RegularExpressions.Regex.IsMatch(text, "selftest ok " + System.Text.RegularExpressions.Regex.Escape(tag.TrimStart('v', 'V')) + @"(\s|$)")) return "The new build reports a different version than " + tag + ": nothing was changed.";
                 return null;
             }
         }

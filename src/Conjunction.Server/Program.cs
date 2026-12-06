@@ -27,21 +27,39 @@ namespace Conjunction.Server
             dataDir = DataFolder.Resolve(dataDir, s => Console.WriteLine(s));
             { string warn = DataFolder.TempWarning(dataDir); if (warn != null) Console.WriteLine(warn); }
 
-            // Upgrade (Updater): the new build first proves it can read this data folder, then replaces the old one.
+            // Upgrade (Updater): the new build first proves it can read (and, when its format is newer, upgrade) a COPY of this
+            // data folder, then replaces the old one. The live folder is not touched until the new build really starts.
             if (selftest)
             {
-                try { var test = new ServerHost(dataDir); Console.WriteLine("selftest ok " + Shared.Protocol.ModVersion); return 0; }
+                string tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "conjunction-selftest-" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    DataVersion.CopyData(dataDir, tmp);
+                    var test = new ServerHost(tmp, line => Console.WriteLine("  " + line));
+                    Console.WriteLine("selftest ok " + Shared.Protocol.ModVersion + " data format " + DataVersion.Current); return 0;
+                }
                 catch (Exception e) { Console.WriteLine("selftest failed: " + e.Message); return 2; }
+                finally { try { System.IO.Directory.Delete(tmp, true); } catch (Exception) { } }
             }
+            if (args.Length > 0 && Array.IndexOf(args, "--data-format") >= 0) { Console.WriteLine(DataVersion.Current); return 0; }
             if (waitPid > 0)
                 try { using (var old = System.Diagnostics.Process.GetProcessById(waitPid)) old.WaitForExit(60000); } catch (ArgumentException) { /* already gone */ }
 
-            var host = new ServerHost(dataDir);
+            Action<string> early = line => Console.WriteLine("[" + DateTime.Now.ToString("HH:mm:ss") + "] " + line);
+            // A just-installed upgrade runs on trial: if an earlier start of it never confirmed (crash, hang), the old file goes back.
+            string exe = Updater.ExePath;
+            if (Updater.SingleFile && Updater.BeginTrial(dataDir, exe, early)) return Updater.Restart();
+            ServerHost host;
+            try { host = new ServerHost(dataDir, early); }
+            catch (DataVersion.NewerDataException e) { early("REFUSED: " + e.Message); return 3; }
+            catch (Exception e)
+            {
+                early("ERROR: the data folder could not be opened: " + e.Message);
+                if (Updater.SingleFile && Updater.FailTrial(dataDir, exe, early, "the new build could not open the data")) return Updater.Restart();
+                return 1;
+            }
             host.Log = line => { Console.WriteLine("[" + DateTime.Now.ToString("HH:mm:ss") + "] " + line); WebAdmin.AddLog(line); };
             host.Log("Data folder: " + System.IO.Path.GetFullPath(dataDir));
-            // A just-installed upgrade runs on trial: if it fails to start, or an earlier start of it never confirmed, the old file goes back.
-            string exe = Updater.ExePath;
-            if (Updater.SingleFile && Updater.BeginTrial(dataDir, exe, host.Log)) return Updater.Restart();
             long trialEnds = System.IO.File.Exists(System.IO.Path.Combine(dataDir, Updater.PendingFile)) ? Environment.TickCount64 + 60000 : 0;
             if (!host.Start(port))
             {
@@ -115,6 +133,9 @@ namespace Conjunction.Server
             }
             if (admin != null) { admin.RunPending(); admin.Stop(); }
             host.Stop();
+            if (Updater.RestoreAfterStop)
+                try { string r = DataVersion.PrepareRollback(dataDir); if (r != null) Console.WriteLine(r); }
+                catch (Exception e) { Console.WriteLine("ERROR putting the pre-upgrade data back (" + e.Message + "): copy the newest upgrade-backups folder over the data folder by hand before starting."); }
             Console.WriteLine("Server stopped.");
             int code = 0;
             if (admin != null && admin.RestartRequested)

@@ -15,3 +15,25 @@ Each release speaks a range of protocols, from its oldest to its newest. A game 
 | 0.12.0-b | 18 | 18 | Facilities, server-decided bubbles, chat, per-ship Recover and Terminate settings, launch bubbles. From here on, each side advertises its range |
 
 Releases before 0.12.0 only speak one protocol each, so they work only with a server on the same protocol.
+
+## Release numbers and channels
+
+- `X.Y.Z` is an official release, `X.Y.Z-b` a beta of it. The official release sorts after its own beta.
+- The launcher offers its own update when a newer release is out: official launchers are offered official releases only,
+  beta launchers betas and official releases. The new launcher updates Conjunction in your KSP on its next start; an older
+  launcher never replaces a newer Conjunction there (`GameData/Conjunction/install.json` records the installed release).
+- The server's web admin shows new releases the same way and can install them (see the host guide, Updates).
+
+## Server data format
+
+The server's data folder records its format in `data-version.json`. Every release up to 0.12.x is format 1.
+
+| Data format | First release | Change |
+|---|---|---|
+| 1 | 0.10.0 | universe.json, config.json, bans.json, vessels/, server-identity.key (stamped from 0.12.0) |
+
+- A newer release upgrades an older folder after copying it to `upgrade-backups/`. An interrupted upgrade is redone from
+  that copy on the next start.
+- A release refuses a folder in a newer format than it knows, and changes nothing in it.
+- Within one format, fields and file contents a release does not know are kept when it saves, so going back one release
+  and forward again loses nothing.

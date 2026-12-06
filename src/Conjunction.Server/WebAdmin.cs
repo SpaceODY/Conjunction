@@ -636,7 +636,7 @@ namespace Conjunction.Server
 
         // ---------------------------------------------------------------- settings (config.json)
 
-        private static readonly HashSet<string> Hidden = new HashSet<string> { "AdminPassword", "AdminPasswordHash", "AdminWallpaper", "AdminPasswordDefault", "AdminPasswordSkipped", "PrivacyNoticeSeen" };
+        private static readonly HashSet<string> Hidden = new HashSet<string> { "AdminPassword", "AdminPasswordHash", "AdminWallpaper", "AdminPasswordDefault", "AdminPasswordSkipped", "PrivacyNoticeSeen", "Extra" };
         private static readonly HashSet<string> NeedsRestart = new HashSet<string> { "Port", "AdminEnabled", "AdminBind", "AdminPort", "AdminHosts" };
 
         private object SettingsView()

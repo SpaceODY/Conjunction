@@ -232,6 +232,11 @@ There are no release downloads yet (see Status). Full steps: [Getting started](d
     Enter Universe joins that server and drops you at its Space Center. To change server, go back to the launcher.
 - Your server list and name are kept in `%APPDATA%\Conjunction\launcher.json`, outside the launcher and KSP folders, so
   updating either never loses them. Passwords are stored there and are never put on KSP's command line.
+- When a newer Conjunction release is out, the launcher shows **Update to <version>** under its name: it downloads the new
+  launcher from GitHub, checks its SHA-256 hash and restarts, and the new launcher updates Conjunction in your KSP. A
+  beta launcher is offered betas too; an official one only official releases. An older launcher never replaces a newer
+  Conjunction in KSP (`GameData/Conjunction/install.json` records what is installed), and an update removes files the
+  new release no longer has, never `PluginData`.
 - Streamer-safe: server addresses and your KSP folder path are hidden on screen until you press **Show addresses**
   (hidden again at every start). Editing a server does not show its address either; leave the field empty to keep it.
 
@@ -366,7 +371,9 @@ Command-line options: `--data <folder>` and `--port <udp port>`.
 
 **Data folder.** Everything the server must not lose (universe, vessels, settings, the admin password hash, bans,
 player identities, the mod list, backups) lives in `data/servers/main` next to the server program (or `--data <folder>`);
-an upgrade replaces only the program file. Data from an older location (`%APPDATA%\ConjunctionServer`,
+an upgrade replaces only the program file. The first start of a new version copies the folder to
+`upgrade-backups/` before changing anything, and a version refuses data written in a newer data format than it knows
+(`data-version.json`, [compatibility](docs/compatibility.md)). Data from an older location (`%APPDATA%\ConjunctionServer`,
 `~/.local/share/conjunction-server`, a flat `./data`) is copied there on first start and the old folder left in place.
 
 **Required mods (`<data>/modpack.ckan`).** The server tells the launcher which mods players need. Without this file it
@@ -478,7 +485,7 @@ The server serves a management page from the same process. Open **http://127.0.0
 - **Updates:** the page checks GitHub for a newer release (and, labelled separately, a newer pre-release) every 6 hours;
   turn this off with `UpdateCheck`. With `AllowUpgrade` set to `true`, a release-built server can upgrade itself from
   the Updates tab after you type the admin password: it downloads `ConjunctionServer-<version>-<platform>[.exe]` from the
-  release, checks it against the release's `SHA256SUMS`, runs it once on your data folder as a self-test, copies the
+  release, checks it against the release's `SHA256SUMS`, runs it once on a copy of your data folder as a self-test, copies the
   whole data folder to `upgrade-backups/` (the newest three are kept), keeps the current file as `<name>.prev` (one
   click goes back to it), then restarts. The new version runs on trial: if it cannot start, or stops before it has run
   for a minute, the next start puts the previous file back by itself. Only the program file is ever replaced. Under systemd it exits

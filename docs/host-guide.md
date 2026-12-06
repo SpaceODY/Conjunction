@@ -261,11 +261,17 @@ Visual-only mods such as Scatterer and EVE are each player's own choice once mod
 
 ## 10. Updates
 
-1. Tell players. A new Conjunction version usually needs **players and server on the same version**; mismatched
-   players are refused with *protocol mismatch*.
-2. Run `backup`, then `stop` (or `sudo systemctl stop conjunction`).
-3. Replace `ConjunctionServer(.exe)`. The data folder is elsewhere and is not touched.
-4. Start it again. Read the release notes for any new `config.json` settings; new ones are added with defaults.
+1. Check [which client works with which server](compatibility.md). Players and server work together when their protocol
+   ranges overlap; the launcher marks servers it cannot join "Other version".
+2. Either let the web admin install the release (About, when `AllowUpgrade` is on: it downloads, checks the SHA-256 hash,
+   tests the new build on a copy of your data, makes a copy, swaps the program file and restarts), or by hand: `stop`
+   (or `sudo systemctl stop conjunction`), replace `ConjunctionServer(.exe)` and start it again. The data folder
+   (`data/servers/main` next to the program) is never part of the download.
+3. On its first start a new version copies the data folder to `<data>/upgrade-backups/<time>-<old>-to-<new>/` before it
+   changes anything (the newest 3 copies are kept). If the release changed the data format it then upgrades the folder.
+4. Going back: an older version runs on the same folder only while the data format is the same; on newer data it refuses to
+   start and names the copy to restore. The web admin's Roll back puts that copy back for you when the format changed.
+   New `config.json` settings are added with their defaults; settings an older version does not know are kept (from 0.12.0).
 
 
 ## 11. Backups and restoring

@@ -11,6 +11,8 @@ namespace Conjunction.Server
     /// <summary>Saved in universe.json: the difficulty preset the universe starts from, and the owner's changes to it.</summary>
     public sealed class GameSettingsState
     {
+        /// <summary>Fields this build does not know (written by a newer build): kept as they are on save (docs/compatibility.md).</summary>
+        [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement> Extra { get; set; }
         public string Preset { get; set; } = "Normal";
         public Dictionary<string, string> Values { get; set; } = new Dictionary<string, string>(StringComparer.Ordinal);
     }

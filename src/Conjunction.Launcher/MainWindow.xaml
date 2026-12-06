@@ -49,6 +49,7 @@
               <local:OdyMark Width="77" Height="32" VerticalAlignment="Center"/>
             </StackPanel>
             <TextBlock Margin="0,12,0,0" FontSize="13.5"><Run Text="Conjunction" FontFamily="{StaticResource Display}" FontWeight="SemiBold"/><Run Text="  "/><Run x:Name="LauncherVer" Foreground="{StaticResource Muted}"/></TextBlock>
+            <Button x:Name="UpdateBtn" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="-6,2,0,0" Visibility="Collapsed" Click="Update_Click"/>
           </StackPanel>
 
           <StackPanel DockPanel.Dock="Top" Margin="0,40,0,0">

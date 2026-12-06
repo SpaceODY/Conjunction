@@ -8,6 +8,8 @@ namespace Conjunction.Server
 {
     public sealed class ServerConfig
     {
+        /// <summary>Fields this build does not know (written by a newer build): kept as they are on save (docs/compatibility.md).</summary>
+        [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, JsonElement> Extra { get; set; }
         public string ServerName { get; set; } = "Conjunction server";
         public int Port { get; set; } = Shared.Protocol.DefaultPort;
         public int MaxPlayers { get; set; } = 8;
@@ -81,6 +83,8 @@ namespace Conjunction.Server
     /// </summary>
     public sealed class BanRecord
     {
+        /// <summary>Fields this build does not know (written by a newer build): kept as they are on save (docs/compatibility.md).</summary>
+        [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, JsonElement> Extra { get; set; }
         public string Id { get; set; } = "";
         public string Name { get; set; } = "";
         public bool ByName { get; set; } = true;
@@ -100,6 +104,8 @@ namespace Conjunction.Server
     /// <summary>One line of the ban history (bans, kicks, lifts and expiries), newest last.</summary>
     public sealed class BanEvent
     {
+        /// <summary>Fields this build does not know (written by a newer build): kept as they are on save (docs/compatibility.md).</summary>
+        [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, JsonElement> Extra { get; set; }
         public DateTime Utc { get; set; }
         public string Action { get; set; } = "";
         public string Name { get; set; } = "";
@@ -109,12 +115,16 @@ namespace Conjunction.Server
 
     public sealed class BanList
     {
+        /// <summary>Fields this build does not know (written by a newer build): kept as they are on save (docs/compatibility.md).</summary>
+        [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, JsonElement> Extra { get; set; }
         public List<BanRecord> Bans { get; set; } = new List<BanRecord>();
         public List<BanEvent> History { get; set; } = new List<BanEvent>();
     }
 
     public sealed class KnownPlayer
     {
+        /// <summary>Fields this build does not know (written by a newer build): kept as they are on save (docs/compatibility.md).</summary>
+        [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, JsonElement> Extra { get; set; }
         /// <summary>16: the player's Ed25519 public key (base64). This is the player; the dictionary key is only their label.</summary>
         public string PublicKey { get; set; } = "";
         /// <summary>Protocol 15 and older: SHA-256 of the player's secret. Cleared when the account moves to a key.</summary>
@@ -134,6 +144,8 @@ namespace Conjunction.Server
 
     public sealed class RaceFirstRecord
     {
+        /// <summary>Fields this build does not know (written by a newer build): kept as they are on save (docs/compatibility.md).</summary>
+        [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, JsonElement> Extra { get; set; }
         public string Path { get; set; } = ""; public string Nation { get; set; } = ""; public string Player { get; set; } = "";
         public DateTime Utc { get; set; } public double UT { get; set; }
     }
@@ -141,6 +153,8 @@ namespace Conjunction.Server
     /// <summary>M7: a nation as the server stores it (the name is the key in Universe.Nations).</summary>
     public sealed class Nation
     {
+        /// <summary>Fields this build does not know (written by a newer build): kept as they are on save (docs/compatibility.md).</summary>
+        [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, JsonElement> Extra { get; set; }
         public string Color { get; set; } = "#ffffff";
         public string Flag { get; set; } = "";
         public string Founder { get; set; } = "";
@@ -159,6 +173,8 @@ namespace Conjunction.Server
     /// <summary>M8 (R3): one astronaut. Node is the client's deflated ProtoCrewMember ConfigNode, kept opaque.</summary>
     public sealed class KerbalRecord
     {
+        /// <summary>Fields this build does not know (written by a newer build): kept as they are on save (docs/compatibility.md).</summary>
+        [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, JsonElement> Extra { get; set; }
         public string Owner { get; set; } = "";
         public byte Status { get; set; }
         public byte[] Node { get; set; } = new byte[0];
@@ -167,6 +183,8 @@ namespace Conjunction.Server
 
     public sealed class Universe
     {
+        /// <summary>Fields this build does not know (written by a newer build): kept as they are on save (docs/compatibility.md).</summary>
+        [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, JsonElement> Extra { get; set; }
         public int FormatVersion { get; set; } = 1;
         // The reference install: taken from the first player who ever joins. Everyone must match it.
         public string KspVersion { get; set; } = "";

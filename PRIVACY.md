@@ -112,6 +112,8 @@ GitHub issues are public.
 - Reads the list of mods from CKAN's open mod index on GitHub, and downloads each mod directly from its author's own
   download site. Those sites see your IP address, as with any download.
 - Asks servers on your list for their status (name, player count, version) before you join.
+- **Update check:** once each time it starts, asks GitHub's public releases API whether a newer Conjunction release is
+  out (GitHub sees your IP address and the launcher's version). Nothing is downloaded unless you press Update.
 - Shows the public server list, if you open it ([below](#the-public-server-list)).
 
 ---
@@ -193,6 +195,7 @@ or abuses the list, but is not obliged to. Hosts are responsible for their serve
 | GitHub (CKAN-meta archive) | Launcher, web admin | Refreshing the mod index | Your IP address |
 | Each mod's download host | Launcher | Installing a mod you need | Your IP address |
 | GitHub releases API | Server | Update check, unless turned off | The server's IP address |
+| GitHub releases API | Launcher | Update check, at each start | Your IP address, launcher version |
 | GitHub issues | Players and hosts | Only when you open the form yourself | What you choose to submit |
 | Cloudflare (public server list) | Launcher, listed servers | Browsing the list; heartbeats from listed servers | IP addresses, the entries above |
 | Cloudflare STUN | Servers and players using `punch` | Joining or hosting with punch | IP address and port |

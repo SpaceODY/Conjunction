@@ -114,16 +114,72 @@ namespace Conjunction.Launcher.Sync
             return p;
         }
 
-        /// <summary>Writes every file that differs into GameData/Conjunction (never PluginData). Returns the number written.</summary>
-        public static int Install(Dictionary<string, byte[]> files, string kspDir, Action<string> log = null)
+        /// <summary>GameData/Conjunction/install.json: which release put which files there (docs/compatibility.md). KSP ignores it.</summary>
+        public const string ManifestName = "install.json";
+
+        public sealed class Installed { public string Version = ""; public readonly List<string> Files = new List<string>(); }
+
+        /// <summary>What is in the KSP folder now: from install.json, else from Conjunction.dll's version (an install from before
+        /// install.json, or a manual zip). Null when Conjunction is not installed.</summary>
+        public static Installed ReadInstalled(string kspDir)
         {
+            string root = Path.Combine(kspDir, "GameData", "Conjunction");
+            var r = new Installed();
+            try
+            {
+                string m = Path.Combine(root, ManifestName);
+                if (File.Exists(m))
+                {
+                    var o = MiniJson.Parse(File.ReadAllText(m));
+                    r.Version = MiniJson.Str(o, "version") ?? "";
+                    var fl = MiniJson.Arr(o, "files"); if (fl != null) foreach (var f in fl) if (f is string fs) r.Files.Add(fs);
+                    if (r.Version.Length > 0) return r;
+                }
+            }
+            catch (Exception) { /* unreadable: fall back to the dll */ }
+            string dll = Path.Combine(root, "Plugins", "Conjunction.dll");
+            if (!File.Exists(dll)) return null;
+            r.Version = DllVersion(dll) ?? "";
+            return r;
+        }
+
+        /// <summary>"0.12.0-b" from a Conjunction.dll's informational version (without any "+commit" tail).</summary>
+        public static string DllVersion(string file)
+        {
+            try
+            {
+                var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(file);
+                string pv = v.ProductVersion ?? v.FileVersion ?? ""; int plus = pv.IndexOf('+');
+                return plus > 0 ? pv.Substring(0, plus) : pv;
+            }
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>Why the payload was not installed (a newer Conjunction is already there), or null.</summary>
+        public static string Refused;
+
+        /// <summary>
+        /// Writes every file that differs into GameData/Conjunction (never PluginData) and returns the number written.
+        /// With the payload's version given: never replaces a NEWER Conjunction (an old launcher must not downgrade it), and
+        /// removes the files an earlier install put there that this release no longer has. Records install.json.
+        /// </summary>
+        public static int Install(Dictionary<string, byte[]> files, string kspDir, Action<string> log = null, string version = null)
+        {
+            Refused = null;
             if (files == null) return 0;
             string root = Path.Combine(kspDir, "GameData", "Conjunction");
+            var before = version != null ? ReadInstalled(kspDir) : null;
+            if (before != null && before.Version.Length > 0 && ReleaseVersion.Compare(before.Version, version) > 0)
+            {
+                Refused = "Your KSP has Conjunction " + before.Version + ", newer than this launcher's " + version + ". It was left as it is: get the newest launcher from the Conjunction releases page.";
+                log?.Invoke(Refused);
+                return 0;
+            }
             int n = 0;
             using (var sha = SHA256.Create())
                 foreach (var kv in files)
                 {
-                    if (kv.Key.StartsWith("PluginData/", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (kv.Key.StartsWith("PluginData/", StringComparison.OrdinalIgnoreCase) || kv.Key.Equals(ManifestName, StringComparison.OrdinalIgnoreCase)) continue;
                     string to = Path.Combine(root, kv.Key.Replace('/', Path.DirectorySeparatorChar));
                     if (File.Exists(to) && sha.ComputeHash(File.ReadAllBytes(to)).SequenceEqual(sha.ComputeHash(kv.Value))) continue;
                     Directory.CreateDirectory(Path.GetDirectoryName(to));
@@ -132,7 +188,28 @@ namespace Conjunction.Launcher.Sync
                     if (File.Exists(to)) File.Replace(tmp, to, null); else File.Move(tmp, to);
                     n++;
                 }
-            if (n > 0) log?.Invoke("Installed Conjunction (" + n + " file" + (n == 1 ? "" : "s") + " updated).");
+            if (version != null)
+            {
+                var keep = new HashSet<string>(files.Keys.Where(k => !k.StartsWith("PluginData/", StringComparison.OrdinalIgnoreCase)), StringComparer.OrdinalIgnoreCase);
+                if (before != null)
+                    foreach (var old in before.Files)
+                    {
+                        string rel;
+                        try { rel = Clean(old); } catch (InvalidDataException) { continue; }
+                        if (keep.Contains(rel) || rel.StartsWith("PluginData/", StringComparison.OrdinalIgnoreCase) || rel.Equals(ManifestName, StringComparison.OrdinalIgnoreCase)) continue;
+                        string f = Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar));
+                        try { if (File.Exists(f)) { File.Delete(f); n++; log?.Invoke("Removed " + rel + " (not part of Conjunction " + version + ")."); } } catch (Exception) { }
+                    }
+                bool changed = before == null || before.Version != version || !before.Files.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).SequenceEqual(keep.OrderBy(x => x, StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
+                if (changed)
+                {
+                    Directory.CreateDirectory(root);
+                    File.WriteAllText(Path.Combine(root, ManifestName), MiniJson.Write(new Dictionary<string, object>
+                        { { "version", version }, { "files", keep.OrderBy(x => x, StringComparer.Ordinal).Cast<object>().ToList() },
+                          { "note", "Written by the Conjunction launcher: the release installed here and its files. KSP ignores this file." } }));
+                }
+            }
+            if (n > 0) log?.Invoke("Installed Conjunction " + (version ?? "") + " (" + n + " file" + (n == 1 ? "" : "s") + " changed).");
             return n;
         }
 

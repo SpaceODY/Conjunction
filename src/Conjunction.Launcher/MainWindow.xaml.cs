@@ -63,6 +63,7 @@ namespace Conjunction.Launcher
             Loaded += (s, e) => GlassBackdrop(this);
             if (Array.IndexOf(args, "--shot") < 0) Loaded += (s, e) => FirstRun(); // privacy notice, then setup if needed
             LauncherVer.Text = "Launcher " + Version();
+            Loaded += (s, e) => StartUpdateCheck(); // its own update, and an older Start menu copy replaced (docs/compatibility.md)
             ShowModLogo();
             SourceInitialized += (s, e) => DarkTitleBar();
 
