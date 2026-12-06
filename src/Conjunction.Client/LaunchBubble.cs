@@ -7,11 +7,11 @@ namespace Conjunction
     /// <summary>
     /// Launch bubbles (design.md 5d, 2026-12-06; the default launch mode, forced on public servers): a ship that is on the
     /// launch site or in its first LaunchSeconds of flight is in its own launch bubble. Inside it, other players' ships are
-    /// neither drawn nor solid for its pilot, and it is neither drawn nor solid for them, so two players launching from the
+    /// drawn but not solid for its pilot, and it is drawn but not solid for them (others watch a launch from its first frame, no pop-in), so two players launching from the
     /// same pad (or one launching onto a ship parked there) never spawn into each other. The rule is the same on every
     /// machine (a pure function of the two ships), so both sides agree without a message.
     /// A shaded ship stays shaded while it is still within ClearDistance of the ship it was shaded from (no pop-in collision).
-    /// The map and tracking station still show it; only the physical scene hides it.
+    /// Only colliders are switched off; the ship stays drawn.
     /// </summary>
     public static class LaunchBubble
     {
@@ -65,7 +65,7 @@ namespace Conjunction
                     Part root;
                     if (_shaded.Contains(v.id) && _shadedRoot.TryGetValue(v.id, out root) && root == v.rootPart) continue;
                     Hide(v);
-                    if (_shaded.Add(v.id)) { HiddenTotal++; Debug.Log("[Conjunction] Launch bubble: " + v.vesselName + " hidden (" + (Launching(active, ut) ? "my launch" : "its launch") + ")"); }
+                    if (_shaded.Add(v.id)) { HiddenTotal++; Debug.Log("[Conjunction] Launch bubble: " + v.vesselName + " not solid (" + (Launching(active, ut) ? "my launch" : "its launch") + ")"); }
                 }
                 else if (_shaded.Contains(v.id)) Show(v);
             }
@@ -84,7 +84,6 @@ namespace Conjunction
             foreach (var p in v.parts)
             {
                 if (p == null) continue;
-                foreach (var x in p.GetComponentsInChildren<Renderer>(true)) if (x.enabled) { x.enabled = false; r.Add(x); }
                 foreach (var x in p.GetComponentsInChildren<Collider>(true)) if (x.enabled) { x.enabled = false; c.Add(x); }
             }
             _hidden[v.id] = r; _off[v.id] = c; _shadedRoot[v.id] = v.rootPart;
@@ -97,7 +96,7 @@ namespace Conjunction
             if (_off.TryGetValue(v.id, out c)) foreach (var x in c) if (x != null) x.enabled = true;
             _shaded.Remove(v.id); _shadedRoot.Remove(v.id); _hidden.Remove(v.id); _off.Remove(v.id);
             GameEvents.OnCollisionIgnoreUpdate.Fire();
-            Debug.Log("[Conjunction] Launch bubble: " + v.vesselName + " shown again");
+            Debug.Log("[Conjunction] Launch bubble: " + v.vesselName + " solid again");
         }
 
         public static void Clear() { _shaded.Clear(); _shadedRoot.Clear(); _hidden.Clear(); _off.Clear(); }

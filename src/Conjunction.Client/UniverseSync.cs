@@ -36,6 +36,10 @@ namespace Conjunction
         private const float DigestInterval = 10f;
         private bool _reconnecting; private float _nextReconnect, _lostAt, _nextDigest; private int _attempts;
         private readonly HashSet<Guid> _pendingRemoves = new HashSet<Guid>(); // removed here while the link was down
+        // Removed by the server this session (recovered / terminated / destroyed elsewhere). A scene that loads an older copy of
+        // the game (KSC -> Tracking Station, 2026-12-06) must not bring them back: swept on each scene load.
+        private readonly HashSet<Guid> _gone = new HashSet<Guid>();
+        private float _sweptScene = -1;
         private readonly List<KeyValuePair<Guid, double>> _digest = new List<KeyValuePair<Guid, double>>();
         public bool Reconnecting => _reconnecting;
         public int Reconciles { get; private set; }
@@ -178,7 +182,15 @@ namespace Conjunction
         // Leaving flight: vessels are still alive here, so send their final state before KSP unloads them.
         private void OnSceneLeaving(GameScenes next)
         {
-            if (!Active || HighLogic.LoadedScene != GameScenes.FLIGHT || !FlightGlobals.ready) return;
+            if (!Active) return;
+            var here = HighLogic.LoadedScene;
+            if ((here == GameScenes.SPACECENTER || here == GameScenes.TRACKSTATION) && HighLogic.CurrentGame != null && next != GameScenes.MAINMENU)
+            {
+                // Same reason as below: KSC -> Tracking Station loaded a 54 s older clock and a server-removed vessel (2026-12-06).
+                try { GamePersistence.SaveGame("persistent", HighLogic.SaveFolder, SaveMode.OVERWRITE); } catch (Exception e) { Debug.LogWarning("[Conjunction] Save on leaving " + here + " failed: " + e.Message); }
+                return;
+            }
+            if (here != GameScenes.FLIGHT || !FlightGlobals.ready) return;
             var list = FlightGlobals.VesselsLoaded;
             for (int i = 0; i < list.Count; i++) SendVessel(list[i]);
             // The next scene loads "persistent": make sure it holds this flight's clock even when the scene change skipped
@@ -232,6 +244,7 @@ namespace Conjunction
                 return;
             }
             if (!hasVessels || !settled) return; // remote events stay queued until this scene can take them
+            if (_sweptScene != _sceneLoadedAt) { _sweptScene = _sceneLoadedAt; SweepGone(); }
 
             ApplyRemoteEvents();
             UpdateControl();
@@ -357,7 +370,7 @@ namespace Conjunction
         /// <summary>Stop syncing. Call when back at the main menu or when the session ends.</summary>
         public void Stop(bool tellServer)
         {
-            _reconnecting = false; _pendingRemoves.Clear();
+            _reconnecting = false; _pendingRemoves.Clear(); _gone.Clear();
             Active = false;
             Unhook();
             _nextSend.Clear(); _urgent.Clear(); _lastSent.Clear(); _reported.Clear();
@@ -595,7 +608,7 @@ namespace Conjunction
                 try
                 {
                     if (ev.Removed) ApplyRemove(ev.Vessel.Id);
-                    else ApplyUpdate(ev.Vessel);
+                    else { _gone.Remove(ev.Vessel.Id); ApplyUpdate(ev.Vessel); }
                 }
                 catch (Exception e) { Debug.LogError("[Conjunction] Could not apply remote vessel " + ev.Vessel.Id + ": " + e); }
             }
@@ -607,6 +620,8 @@ namespace Conjunction
         {
             Ghosts.Forget(id);
             Forget(id);
+            _gone.Add(id);
+            DropProto(id);
             var v = FlightGlobals.FindVessel(id);
             if (v == null) return;
             if (v == FlightGlobals.ActiveVessel)
@@ -743,6 +758,28 @@ namespace Conjunction
             FlightGlobals.RemoveVessel(v);
             if (v.protoVessel != null && HighLogic.CurrentGame != null && HighLogic.CurrentGame.flightState != null)
                 HighLogic.CurrentGame.flightState.protoVessels.Remove(v.protoVessel);
+        }
+
+        /// <summary>Take a vessel out of the game's saved flight state by id (the copy the next scene loads from).</summary>
+        private static void DropProto(Guid id)
+        {
+            var fs = HighLogic.CurrentGame != null ? HighLogic.CurrentGame.flightState : null;
+            if (fs != null) fs.protoVessels.RemoveAll(pv => pv != null && pv.vesselID == id);
+        }
+
+        /// <summary>After a scene load: vessels the server removed that came back from an older copy of the game go again.</summary>
+        private void SweepGone()
+        {
+            if (_gone.Count == 0) return;
+            var all = FlightGlobals.Vessels;
+            for (int i = all.Count - 1; i >= 0; i--)
+            {
+                var v = all[i];
+                if (v == null || !_gone.Contains(v.id) || v == FlightGlobals.ActiveVessel) continue;
+                Debug.LogWarning("[Conjunction] " + v.vesselName + " was removed on the server but came back with this scene's load; removed again");
+                if (v.loaded) CrewSync.Shield(v, v.Die); else DestroyUnloaded(v);
+            }
+            foreach (var id in _gone) DropProto(id);
         }
 
         private static void DestroyUnloaded(Vessel v)
