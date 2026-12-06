@@ -12,7 +12,7 @@ namespace Conjunction.Launcher.Sync
     /// <summary>
     /// The launcher's own update (docs/compatibility.md): asks GitHub's public releases list once per start, offers a newer release
     /// on this build's channel (ReleaseVersion.Offers), downloads ConjunctionLauncher-&lt;v&gt;.exe, checks it against the
-    /// release's SHA256SUMS, and swaps it in for the running file (the running exe is renamed, which Windows allows). The new
+    /// release's SHA256SUMS (which must carry SpaceODY's signature, ReleaseSignature), and swaps it in for the running file (the running exe is renamed, which Windows allows). The new
     /// launcher carries the new Conjunction.dll and installs it into KSP on its first start. Nothing is sent but the request.
     /// </summary>
     public static class LauncherUpdate
@@ -22,7 +22,7 @@ namespace Conjunction.Launcher.Sync
         private static readonly HashSet<string> Hosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { "github.com", "api.github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com" };
 
-        public sealed class Offer { public string Tag = "", Version = "", PageUrl = "", ExeUrl = "", SumsUrl = "", ExeName = ""; public bool Pre; }
+        public sealed class Offer { public string Tag = "", Version = "", PageUrl = "", ExeUrl = "", SumsUrl = "", SigUrl = "", ExeName = ""; public bool Pre; }
 
         /// <summary>The newest release this build should offer, from GitHub's /releases JSON, or null.</summary>
         public static Offer Pick(string json, string current)
@@ -44,8 +44,9 @@ namespace Conjunction.Launcher.Sync
                         string n = MiniJson.Str(a, "name") ?? "", u = MiniJson.Str(a, "browser_download_url") ?? "";
                         if (n.Equals("ConjunctionLauncher-" + v + ".exe", StringComparison.OrdinalIgnoreCase)) { o.ExeUrl = u; o.ExeName = n; }
                         if (n.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase) || n.Equals("SHA256SUMS", StringComparison.OrdinalIgnoreCase)) o.SumsUrl = u;
+                        if (n.Equals("SHA256SUMS.txt" + ReleaseSignature.Suffix, StringComparison.OrdinalIgnoreCase) || n.Equals("SHA256SUMS" + ReleaseSignature.Suffix, StringComparison.OrdinalIgnoreCase)) o.SigUrl = u;
                     }
-                if (o.ExeUrl.Length == 0 || o.SumsUrl.Length == 0) continue;
+                if (o.ExeUrl.Length == 0 || o.SumsUrl.Length == 0 || o.SigUrl.Length == 0) continue; // unsigned: never offered
                 if (best == null || ReleaseVersion.Compare(v, best.Version) > 0) best = o;
             }
             return best;
@@ -76,7 +77,11 @@ namespace Conjunction.Launcher.Sync
         /// <summary>Downloads and checks the new launcher into a file beside <paramref name="exe"/>. Returns that file; throws with a reason.</summary>
         public static async Task<string> Download(HttpClient http, Offer o, string exe)
         {
-            string sums = System.Text.Encoding.UTF8.GetString(await Get(http, o.SumsUrl, 1024 * 1024).ConfigureAwait(false));
+            // security: the hashes are only trusted once SpaceODY's signature over the file checks out (ReleaseSignature)
+            byte[] sumsBytes = await Get(http, o.SumsUrl, 1024 * 1024).ConfigureAwait(false);
+            string bad = ReleaseSignature.Verify(sumsBytes, System.Text.Encoding.ASCII.GetString(await Get(http, o.SigUrl, 4096).ConfigureAwait(false)));
+            if (bad != null) throw new Exception(bad);
+            string sums = System.Text.Encoding.UTF8.GetString(sumsBytes);
             string want = SumFor(sums, o.ExeName);
             if (want == null) throw new Exception("the release's SHA256SUMS does not list " + o.ExeName);
             byte[] data = await Get(http, o.ExeUrl, MaxExeBytes).ConfigureAwait(false);

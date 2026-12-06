@@ -81,7 +81,7 @@ When everything matches, KSP starts. Its main menu shows the server's name, play
 ## Updates
 
 When a newer Conjunction release is out, the launcher shows **Update to <version>** under its name. It downloads the new
-launcher from GitHub, checks its SHA-256 hash and restarts; the new launcher then updates Conjunction in your KSP.
+launcher from GitHub, checks SpaceODY's signature on the release and the file's SHA-256 hash, and restarts; the new launcher then updates Conjunction in your KSP.
 
 - A beta launcher is offered betas too; an official one only official releases.
 - An older launcher never replaces a newer Conjunction in KSP (`GameData/Conjunction/install.json` records what is

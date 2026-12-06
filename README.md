@@ -162,6 +162,7 @@ The server is meant to be safe to host for strangers.
   the server's own key, so nothing a server or the network sees can be used to join elsewhere as you.
 - **Encrypted connection** (X25519 per session, ChaCha20-Poly1305) with replay protection. The game remembers each
   server's key and warns if it changes.
+- **Signed updates:** the launcher and server only install a release whose checksums carry SpaceODY's signature.
 - **Web admin page:** local machine only by default, salted password hash, session cookie with a CSRF token, lockout
   after wrong passwords, a strict Content-Security-Policy.
 - Honest limit: physics in a bubble runs on a player's PC, as in every KSP multiplayer mod, so the simulating player's

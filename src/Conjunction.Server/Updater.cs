@@ -33,7 +33,7 @@ namespace Conjunction.Server
         private DateTime _checked = DateTime.MinValue;
         private string _checkError = "";
         private bool _checking;
-        private readonly Dictionary<string, (string bin, string sums)> _assets = new Dictionary<string, (string, string)>();
+        private readonly Dictionary<string, (string bin, string sums, string sig)> _assets = new Dictionary<string, (string, string, string)>();
         public string State = "idle", Message = "";
 
         public static string Current => Protocol.ModVersion;
@@ -74,7 +74,7 @@ namespace Conjunction.Server
         {
             string error = "";
             Release stable = null, pre = null;
-            var assets = new Dictionary<string, (string, string)>();
+            var assets = new Dictionary<string, (string, string, string)>();
             try
             {
                 using (var http = Http())
@@ -87,18 +87,19 @@ namespace Conjunction.Server
                             string tag = S(r, "tag_name");
                             if (tag.Length == 0 || tag.Length > 40) continue;
                             bool isPre = r.TryGetProperty("prerelease", out var p) && p.GetBoolean();
-                            string bin = null, sums = null;
+                            string bin = null, sums = null, sig = null;
                             if (r.TryGetProperty("assets", out var list))
                                 foreach (var a in list.EnumerateArray())
                                 {
                                     string n = S(a, "name"), u = S(a, "browser_download_url");
                                     if (n.StartsWith("ConjunctionServer", StringComparison.OrdinalIgnoreCase) && n.IndexOf(Rid, StringComparison.OrdinalIgnoreCase) >= 0
                                         && !n.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && !n.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase)) bin = u;
-                                    if (n.StartsWith("SHA256SUMS", StringComparison.OrdinalIgnoreCase)) sums = u;
+                                    if (n.StartsWith("SHA256SUMS", StringComparison.OrdinalIgnoreCase))
+                                    { if (n.EndsWith(Shared.ReleaseSignature.Suffix, StringComparison.OrdinalIgnoreCase)) sig = u; else sums = u; }
                                 }
-                            var rel = new Release { tag = tag, name = S(r, "name"), prerelease = isPre, url = S(r, "html_url"), published = S(r, "published_at"), installable = bin != null && sums != null };
+                            var rel = new Release { tag = tag, name = S(r, "name"), prerelease = isPre, url = S(r, "html_url"), published = S(r, "published_at"), installable = bin != null && sums != null && sig != null }; // unsigned: never installable
                             if (!rel.url.StartsWith(RepoUrl + "/", StringComparison.Ordinal) && !ApiBase.StartsWith("http://127.0.0.1")) rel.url = RepoUrl + "/releases";
-                            if (rel.installable) assets[tag] = (bin, sums);
+                            if (rel.installable) assets[tag] = (bin, sums, sig);
                             if (isPre) { if (pre == null || Compare(tag, pre.tag) > 0) pre = rel; }
                             else if (stable == null || Compare(tag, stable.tag) > 0) stable = rel;
                         }
@@ -140,17 +141,23 @@ namespace Conjunction.Server
         /// <summary>Worker thread. Returns null when the new binary is in place and a restart is due, else why not.</summary>
         public string Install(string tag, ServerHost host, Func<Func<object>, object> onMain)
         {
-            (string bin, string sums) a;
-            lock (_lock) { if (!_assets.TryGetValue(tag ?? "", out a)) return "That release has no " + Rid + " server build with a SHA256SUMS file."; }
+            (string bin, string sums, string sig) a;
+            lock (_lock) { if (!_assets.TryGetValue(tag ?? "", out a)) return "That release has no " + Rid + " server build with a signed SHA256SUMS file."; }
             if (!SingleFile) return "Only the release builds (one ConjunctionServer file) can upgrade themselves. Replace the files by hand.";
             string exe = ExePath, dir = Path.GetDirectoryName(exe), fresh = exe + ".new";
             try
             {
                 Step("Downloading " + tag);
                 byte[] sumsFile = Download(a.sums, 1024 * 1024);
+                // security: the hashes are only trusted once SpaceODY's signature over the file checks out, and the file
+                // must be this release's own (its name carries the version), so an older signed release cannot stand in.
+                Step("Checking the release signature");
+                string bad = Shared.ReleaseSignature.Verify(sumsFile, System.Text.Encoding.ASCII.GetString(Download(a.sig, 4096)));
+                if (bad != null) return char.ToUpperInvariant(bad[0]) + bad.Substring(1) + ": nothing was changed.";
+                string name = Uri.UnescapeDataString(new Uri(a.bin).Segments[^1]);
+                if (name.IndexOf("-" + tag.TrimStart('v', 'V') + "-", StringComparison.OrdinalIgnoreCase) < 0) return "The release file " + name + " is not named for " + tag + ": nothing was changed.";
                 byte[] data = Download(a.bin, MaxBinaryBytes);
                 Step("Checking the SHA-256 hash");
-                string name = Uri.UnescapeDataString(new Uri(a.bin).Segments[^1]);
                 string want = null;
                 foreach (var line in System.Text.Encoding.UTF8.GetString(sumsFile).Split('\n'))
                 {
