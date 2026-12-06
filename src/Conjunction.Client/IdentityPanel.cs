@@ -37,6 +37,7 @@ namespace Conjunction
         /// <summary>Load or create; moves a protocol-15 secret out of the KSP install into the identity (for one-time account moves).</summary>
         public void Load(string legacySecretFromSettings = null)
         {
+            if (ClientPaths.DataDeleted) return;
             try
             {
                 bool created;
@@ -48,6 +49,13 @@ namespace Conjunction
                 _loadError = "";
             }
             catch (Exception e) { _id = null; _loadError = "Your identity could not be loaded: " + Safe(e) + "."; Debug.LogError("[Conjunction] " + _loadError); }
+        }
+
+        /// <summary>Privacy: the files were deleted. Drop the key from memory; nothing loads or saves until KSP restarts.</summary>
+        public void Forget()
+        {
+            _id = null; ShowReminder = false; _status = "";
+            _loadError = "Deleted from this PC. Quit KSP: the next start makes a new identity (or import a backup then).";
         }
 
         public void DrawReminder()
@@ -70,7 +78,7 @@ namespace Conjunction
             if (_id == null)
             {
                 GUILayout.Label("<color=red>" + (_loadError.Length > 0 ? _loadError : "No identity loaded.") + "</color>");
-                if (GUILayout.Button("Try again")) { _loadError = ""; Load(); }
+                if (!ClientPaths.DataDeleted && GUILayout.Button("Try again")) { _loadError = ""; Load(); }
                 return;
             }
             GUILayout.Label("Fingerprint: " + _id.ShortFingerprint);

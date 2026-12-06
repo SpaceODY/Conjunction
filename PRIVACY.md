@@ -61,6 +61,11 @@ settings, download cache, identity key, known server keys and Conjunction's sett
 that KSP folder then deletes your identity key too. **About and privacy** in the launcher moves the data either way
 (it never overwrites files that are already there) and opens the data folder.
 
+In game, **Options > Privacy and your data** lists each of these with its folder (shown as `%APPDATA%\Conjunction\...`,
+never your user path), sets how long issue reports are kept (until you delete them, 30 days or 7 days), and **Delete my
+local Conjunction data** removes your identity key, known server keys, settings, window layout and chat choices,
+and if you tick them your identity backups and issue reports. The launcher's own files are managed in the launcher.
+
 Your **identity key** is what makes you *you* on every server. Anyone who has the file can play as you, so back it up
 and never send it to anyone. Conjunction never shows it, its path or your user name in the game or in `KSP.log`.
 

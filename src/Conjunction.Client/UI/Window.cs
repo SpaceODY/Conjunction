@@ -42,6 +42,7 @@ namespace Conjunction
         private void UiAwake()
         {
             LoadUi();
+            PruneReports();
             TrackingFilter.Changed = SaveUi;
             _toolbar = new Toolbar(() => { if (!Open) Open = true; }, () => { if (Open) Open = false; });
             _toolbar.Install();
@@ -334,6 +335,7 @@ namespace Conjunction
                 if (bool.TryParse(n.GetValue("openInGame"), out b)) _openGame = b;
                 if (bool.TryParse(n.GetValue("strip"), out b)) _showStrip = b;
                 if (bool.TryParse(n.GetValue("diagnostics"), out b)) _showDiag = b;
+                int k; if (int.TryParse(n.GetValue("reportsKeepDays"), out k)) _reportsKeepDays = Mathf.Clamp(k, 0, 3650);
                 try { _tab = (Tab)Enum.Parse(typeof(Tab), n.GetValue("tab") ?? "Players"); } catch (Exception) { }
                 TrackingFilter.Load(n);
             }
@@ -342,6 +344,7 @@ namespace Conjunction
 
         private void SaveUi()
         {
+            if (ClientPaths.DataDeleted) return;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(UiPath));
@@ -349,6 +352,7 @@ namespace Conjunction
                 n.AddValue("x", _window.x.ToString("F0")); n.AddValue("y", _window.y.ToString("F0"));
                 n.AddValue("scale", _scaleMul.ToString("F2")); n.AddValue("openInGame", _openGame);
                 n.AddValue("strip", _showStrip); n.AddValue("diagnostics", _showDiag); n.AddValue("tab", _tab.ToString());
+                n.AddValue("reportsKeepDays", _reportsKeepDays);
                 TrackingFilter.Save(n);
                 n.Save(UiPath);
             }

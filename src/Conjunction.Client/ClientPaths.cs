@@ -65,6 +65,24 @@ namespace Conjunction
 
         public static string File(string name) { return Path.Combine(Root, name); }
 
+        /// <summary>Set by "Delete my local Conjunction data" (Options, Privacy): nothing writes player files again until KSP restarts.</summary>
+        public static bool DataDeleted;
+
+        /// <summary>The Privacy page's folders for this profile, resolved like the identity and settings themselves (storage.cfg,
+        /// CONJUNCTION_HOME), with their display forms (never the real path).</summary>
+        public static LocalData.Places Places(string profile)
+        {
+            ApplyStorageChoice();
+            bool env = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CONJUNCTION_HOME"));
+            string shown = LocalData.DisplayBase(Os, UserData.KspFolderBase != null, env);
+            return new LocalData.Places
+            {
+                Base = PlayerIdentity.Folder(), Client = Root, PluginData = OldPluginData, Profile = profile ?? "",
+                KspLog = Path.Combine(KSPUtil.ApplicationRootPath, "KSP.log"),
+                BaseShown = shown, ClientShown = LocalData.Join(shown, "client")
+            };
+        }
+
         public static string OldPluginData => Path.Combine(KSPUtil.ApplicationRootPath, "GameData/Conjunction/PluginData");
 
         /// <summary>Once at load, before settings and ui.cfg are read: copy old PluginData files over (old ones renamed *.migrated).</summary>

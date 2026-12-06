@@ -230,6 +230,12 @@ There are no release downloads yet (see Status). Full steps: [Getting started](d
   `~/.config/conjunction` on Linux), not in KSP. **Options > Your identity** exports a backup (optionally with a
   password), imports one, or opens its folder; the game never shows the key or its location. **Never share this file.
   Anyone with it can play as you.** Your name is a label: pick another and, if it is free, your account moves to it.
+- **Privacy and your data** (Options): lists everything Conjunction keeps on this PC and where (folder names only,
+  never your user path or any key or password), sets how long issue reports are kept, and **Delete my local
+  Conjunction data** removes your identity key, known server keys, settings, layout and chat choices (optionally your
+  identity backups and reports) after a confirmation. Without an exported backup a deleted identity cannot be
+  recovered. Servers keep their own copy: ask the host to use *Forget player*. A server password handed over by the
+  launcher is used for the session only and is not saved in game settings.
 - **Tracking Station filters:** a second row under the stock filter bar shows All, Mine, My nation, one button per
   nation and a Player menu, each with a count. It works together with the stock vessel-type buttons, and the map's
   orbits follow it. The list is grouped by nation and player under headers you can click to fold. Vessels another

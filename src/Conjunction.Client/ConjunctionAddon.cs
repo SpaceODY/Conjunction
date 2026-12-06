@@ -116,7 +116,7 @@ namespace Conjunction
             if (LaunchGate.Ticket != null)
             {
                 // The launcher's choice wins over the last server typed into this window.
-                _host = LaunchGate.Host; _port = LaunchGate.Port.ToString(); _password = LaunchGate.Ticket.Password;
+                _host = LaunchGate.Host; _port = LaunchGate.Port.ToString(); _password = LaunchGate.Ticket.Password; _passwordFromTicket = true;
                 if (Hashing.IsValidName(LaunchGate.Ticket.Name)) _name = LaunchGate.Ticket.Name;
             }
             LaunchGate.InstallMenuPatch(new HarmonyLib.Harmony("conjunction.menu"), EnterUniverse);
@@ -176,6 +176,7 @@ namespace Conjunction
 
         private void Connect()
         {
+            if (ClientPaths.DataDeleted) return; // Privacy: local data deleted, identity gone until restart
             if (!Requirements.Ok) { Debug.LogError("[Conjunction] Not connecting: missing " + Requirements.Missing); return; }
             int port;
             if (!int.TryParse(_port, out port) || port < 1 || port > 65535) port = Protocol.DefaultPort;
@@ -263,6 +264,7 @@ namespace Conjunction
                     _name = node.GetValue("name") ?? _name;
                     legacy = node.GetValue("secret");
                     _password = node.GetValue("password") ?? _password;
+                    _filePassword = _password;
                     bool dev; _devCfg = bool.TryParse(node.GetValue("dev"), out dev) && dev;
                 }
             }
@@ -275,13 +277,18 @@ namespace Conjunction
             if (legacy != null && _identity.Identity != null) SaveSettings();
         }
 
+        // Privacy: a password handed over by the launcher is for this session only; settings keep what they had (dev connect's own).
+        private bool _passwordFromTicket;
+        private string _filePassword = "";
+
         private void SaveSettings()
         {
+            if (ClientPaths.DataDeleted) return;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath));
                 var node = new ConfigNode("CONJUNCTION");
-                node.AddValue("host", _host); node.AddValue("port", _port); node.AddValue("name", _name); node.AddValue("password", _password);
+                node.AddValue("host", _host); node.AddValue("port", _port); node.AddValue("name", _name); node.AddValue("password", _passwordFromTicket ? _filePassword : _password);
                 if (_devCfg) node.AddValue("dev", true);
                 node.Save(SettingsPath);
             }

@@ -321,6 +321,7 @@ namespace Conjunction
                     int p; if (int.TryParse(_port, out p) && _knownServers != null) _knownServers.Forget(_host.Trim(), p);
                 }
             }
+            DrawPrivacy();
             if (_session.State == SessionState.Connected && !InMenu)
             {
                 UiStyle.Section("Connection");
