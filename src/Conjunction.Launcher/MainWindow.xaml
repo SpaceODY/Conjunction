@@ -228,6 +228,21 @@
       </Border>
     </Grid>
 
+    <!-- KSP ended with an error: offer to report it -->
+    <Grid x:Name="CrashOverlay" Background="#B3090D14" Visibility="Collapsed">
+      <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="560" Padding="28,24" VerticalAlignment="Center">
+        <Border.Effect><DropShadowEffect BlurRadius="60" ShadowDepth="20" Direction="270" Color="#03060A" Opacity="0.55"/></Border.Effect>
+        <StackPanel>
+          <TextBlock Text="KSP closed unexpectedly" FontFamily="{StaticResource Display}" FontSize="22" FontWeight="SemiBold"/>
+          <TextBlock x:Name="CrashText" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="14.5"/>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button x:Name="CrashClose" Content="Not now" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="CrashClose_Click"/>
+            <Button x:Name="CrashReport" Content="Report the problem" Style="{StaticResource Primary}" Click="CrashReport_Click"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+
     <!-- personal mods: the player's own, kept on every server -->
     <Grid x:Name="ModsOverlay" Background="#B3090D14" Visibility="Collapsed">
       <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="680" Padding="28,24" VerticalAlignment="Center" MaxHeight="620" Margin="0,16">

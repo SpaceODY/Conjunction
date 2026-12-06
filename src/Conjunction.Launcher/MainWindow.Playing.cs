@@ -60,7 +60,7 @@ namespace Conjunction.Launcher
             JoinOverlay.Visibility = Visibility.Collapsed;
             ScanInstall();
             RefreshAll();
-            if (code != 0 && !DevKsp) OfferReport(code);
+            if (code != 0) OfferReport(code);
         }
 
         /// <summary>The KSP process started from this KSP folder, if one is running.</summary>
@@ -79,12 +79,29 @@ namespace Conjunction.Launcher
 
         private void OfferReport(int code)
         {
-            if (MessageBox.Show(this, "KSP closed unexpectedly (exit code " + code + ").\n\nReport the problem? This opens a new issue on GitHub and the folder with KSP.log, "
-                    + "so you can attach it. Look through the log first: it can contain your Windows user name in file paths.",
-                    "KSP closed unexpectedly", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            try { Process.Start(new ProcessStartInfo("https://github.com/SpaceODY/Conjunction/issues/new") { UseShellExecute = true }); } catch (Exception) { }
-            try { if (File.Exists(Path.Combine(_kspDir, "KSP.log"))) Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + Path.Combine(_kspDir, "KSP.log") + "\"") { UseShellExecute = true }); } catch (Exception) { }
+            CrashText.Text = "KSP stopped with exit code " + code + ". Report the problem? This opens a new issue on GitHub and the folder with KSP.log, "
+                + "so you can attach it. Look through the log first: it can contain your Windows user name in file paths.";
+            CrashOverlay.Visibility = Visibility.Visible;
         }
+
+        private void CrashClose_Click(object sender, RoutedEventArgs e) { CrashOverlay.Visibility = Visibility.Collapsed; }
+
+        private void CrashReport_Click(object sender, RoutedEventArgs e)
+        {
+            CrashOverlay.Visibility = Visibility.Collapsed;
+            string log = Path.Combine(_kspDir, "KSP.log");
+            if (DevKsp) { DevLog("crash report: would open " + IssuesUrl + " and select KSP.log (exists=" + File.Exists(log) + ")"); return; } // dev runs never open windows
+            try { Process.Start(new ProcessStartInfo(IssuesUrl) { UseShellExecute = true }); } catch (Exception) { }
+            try { if (File.Exists(log)) Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + log + "\"") { UseShellExecute = true }); } catch (Exception) { }
+        }
+
+        private static void DevLog(string line)
+        {
+            string dbg = Environment.GetEnvironmentVariable("CONJ_DEBUG_LOG"); // dev only
+            try { if (!string.IsNullOrEmpty(dbg)) File.AppendAllText(dbg, DateTime.Now.ToString("HH:mm:ss.fff") + " " + line + Environment.NewLine); } catch (Exception) { }
+        }
+
+        private const string IssuesUrl = "https://github.com/SpaceODY/Conjunction/issues/new";
 
         private void HideWhilePlaying_Changed(object sender, RoutedEventArgs e)
         {
