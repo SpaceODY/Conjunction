@@ -140,10 +140,14 @@ namespace Conjunction.Launcher
             ConjVer.Foreground = conj != null ? B("Text") : B("Warn");
             var missing = new List<string>();
             if (h == null) missing.Add("Harmony"); if (mm == null) missing.Add("ModuleManager");
-            int others = _installed.Mods.Count(m => !new[] { "Conjunction", "Harmony2", "ModuleManager" }.Contains(m.Id, StringComparer.OrdinalIgnoreCase));
+            int others = _installed.Mods.Count(m => m.Source != "dlc" && !new[] { "Conjunction", "Harmony2", "ModuleManager" }.Contains(m.Id, StringComparer.OrdinalIgnoreCase));
             InstallText.Text = missing.Count > 0 ? "Missing " + string.Join(" and ", missing) + ", which Conjunction needs."
                              : "Harmony " + h.Version + ", ModuleManager " + mm.Version + (others > 0 ? ", and " + others + " other mod" + (others == 1 ? "" : "s") : "") + ".";
             InstallText.Foreground = missing.Count > 0 ? B("Warn") : B("Muted");
+            var have = ModCompat.Dlcs.Select(d => _installed.Find(d.Id)).Where(m => m != null).Select(m => ModCompat.FindDlc(m.Id).Name + (m.Version.Length > 0 ? " " + m.Version : "")).ToList();
+            DlcText.Text = have.Count > 0 ? "Expansions: " + string.Join(", ", have) + "." : "No expansions (Making History, Breaking Ground).";
+            ImportDlcBtn.Visibility = have.Count < ModCompat.Dlcs.Length ? Visibility.Visible : Visibility.Collapsed;
+            if (_items != null) foreach (var it in _items) ShowNeeds(it);
         }
 
         private static string Version()
@@ -254,7 +258,7 @@ namespace Conjunction.Launcher
             var it = Selected;
             if (it == null) { HeroTitle.Text = _items.Count == 0 ? "Add your first server" : "Choose a server"; HeroStat.Text = "Pick one from the list to see who is playing."; HeroSignal.DataContext = null; return; }
             HeroTitle.Text = it.Title;
-            HeroStat.Text = it.Summary.Length > 0 ? it.Summary : "Asking the server …";
+            HeroStat.Text = (it.Summary.Length > 0 ? it.Summary : "Asking the server …") + (it.NeedsLong.Length > 0 ? ". " + it.NeedsLong : "");
             HeroSignal.DataContext = it;
         }
         private void List_MouseDoubleClick(object sender, MouseButtonEventArgs e) { if (Selected != null) StartJoin(Selected); }
@@ -282,7 +286,30 @@ namespace Conjunction.Launcher
                 string line2 = st.Name + ", " + it.Address + (match ? "" : ". Runs Conjunction " + st.ModVersion + ", you have " + Protocol.ModVersion);
                 string summary = (match ? "Online" : "Online, Conjunction " + st.ModVersion) + ", " + st.Players + " of " + st.MaxPlayers + " players, " + ms + " ms";
                 it.SetStatus(line2, summary, st, ms, match ? (st.Password ? "Password" : "") : "Other version", match ? B("Muted") : B("Warn"));
+                // which paid expansions it needs: read from its modpack now and then (a few small packets)
+                if (match && DateTime.UtcNow - it.PackCheckedUtc > TimeSpan.FromMinutes(5))
+                {
+                    it.PackCheckedUtc = DateTime.UtcNow;
+                    _net.FetchModPack(ep, (pack, err) =>
+                    {
+                        if (pack == null) { it.PackCheckedUtc = DateTime.MinValue; return; }
+                        it.NeedDlc = pack.Depends.Where(d => ModCompat.IsDlc(d.Id)).Select(d => ModCompat.FindDlc(d.Id).Id).Distinct().ToList();
+                        ShowNeeds(it);
+                    });
+                }
             });
+        }
+
+        /// <summary>"Needs Breaking Ground" on the row: red while this KSP lacks it, muted once it is there.</summary>
+        private void ShowNeeds(ServerItem it)
+        {
+            if (it.NeedDlc.Count == 0) { it.SetNeeds("", "", null); return; }
+            var names = it.NeedDlc.Select(id => ModCompat.FindDlc(id).Name).ToList();
+            var lacking = it.NeedDlc.Where(id => _installed == null || _installed.Find(id) == null).Select(id => ModCompat.FindDlc(id).Name).ToList();
+            string list = string.Join(" and ", names);
+            it.SetNeeds("Needs " + list,
+                        lacking.Count == 0 ? "Needs " + list + ", which you have." : "Needs " + list + ". Import " + string.Join(" and ", lacking) + " from your own copy of KSP (Import DLC).",
+                        lacking.Count == 0 ? B("Muted") : B("Bad"));
         }
 
         // ---------------- add / edit / remove ----------------
@@ -400,6 +427,15 @@ namespace Conjunction.Launcher
             if (blocked)
             {
                 var blocks = found.Where(x => x.Level == ModCompat.Level.Block).ToList();
+                if (blocks.Any(x => x.Dlc))
+                {   // expansions first: they come from the player's own KSP, then the mods can be checked again
+                    var need = blocks.Where(x => x.Dlc).Select(x => x.Text).ToList();
+                    JoinStatus.Text = it.Title + " needs a paid expansion this KSP does not have. Expansions are never downloaded: Import DLC copies them from the KSP you normally play (Steam, GOG or the KSP Store).";
+                    JoinStatus.Foreground = B("Bad");
+                    _sync = async () => { if (await ImportDlc() && seqOk(it)) ShowCheck(it, pack); else if (seqOk(it)) { _sync = null; ShowCheck(it, pack); } };
+                    LaunchBtn.Content = "Import DLC"; LaunchBtn.Visibility = Visibility.Visible;
+                    return;
+                }
                 bool fixable = blocks.All(x => x.Fixable);
                 JoinStatus.Text = "Your KSP does not match " + it.Title + " (" + pack.Depends.Count + " required mod" + (pack.Depends.Count == 1 ? "" : "s") + "). "
                                 + (fixable ? "The launcher can download the missing mods from their authors' own sites (via CKAN's public mod list) and install them here."
@@ -430,6 +466,45 @@ namespace Conjunction.Launcher
         }
 
         private Action _sync; // set while the join dialog offers "Install mods"
+        private bool seqOk(ServerItem it) { return _joining == it && JoinOverlay.Visibility == Visibility.Visible; }
+
+        private void ImportDlc_Click(object sender, RoutedEventArgs e) { var _ = ImportDlc(); }
+
+        private bool _importing;
+        /// <summary>
+        /// Import DLC: the player picks the KSP they normally play; only its official SquadExpansion folders are copied here.
+        /// Nothing is downloaded, uploaded or shared, and the chosen KSP is only read.
+        /// </summary>
+        private async System.Threading.Tasks.Task<bool> ImportDlc()
+        {
+            if (_importing) return false;
+            if (_kspDir.Length == 0) { MessageBox.Show(this, "Choose your Conjunction KSP folder first.", "Import DLC"); return false; }
+            var d = new OpenFileDialog
+            {
+                Title = "Choose KSP_x64.exe in the KSP you normally play (Steam, GOG or the KSP Store)",
+                Filter = "KSP|KSP_x64.exe", CheckFileExists = true
+            };
+            string steam = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam", "steamapps", "common", "Kerbal Space Program");
+            if (Directory.Exists(steam)) d.InitialDirectory = steam;
+            if (d.ShowDialog(this) != true) return false;
+            string src = Path.GetDirectoryName(d.FileName), dst = _kspDir;
+            string why = Sync.DlcImport.CheckSource(src, dst, out var found);
+            if (why != null) { MessageBox.Show(this, why, "Import DLC"); return false; }
+
+            _importing = true; ImportDlcBtn.IsEnabled = false;
+            bool inJoin = JoinOverlay.Visibility == Visibility.Visible;
+            Action<string> say = t => Dispatcher.BeginInvoke(new Action(() => { if (inJoin) { JoinStatus.Text = t; JoinStatus.Foreground = B("Muted"); } else DlcText.Text = t; }));
+            if (inJoin) { LaunchBtn.Visibility = Visibility.Collapsed; JoinCancel.IsEnabled = false; }
+            Sync.DlcImport.Result r;
+            try { r = await System.Threading.Tasks.Task.Run(() => Sync.DlcImport.Import(src, dst, say)); }
+            finally { _importing = false; ImportDlcBtn.IsEnabled = true; JoinCancel.IsEnabled = true; }
+            ScanInstall();
+            if (!r.Ok) { MessageBox.Show(this, string.Join(Environment.NewLine, r.Errors), "Import DLC"); return false; }
+            if (!inJoin)
+                MessageBox.Show(this, (r.Copied.Count > 0 ? "Imported " + string.Join(" and ", r.Copied) + "." : "Nothing to import.")
+                                    + (r.Present.Count > 0 ? " Already here: " + string.Join(" and ", r.Present) + "." : ""), "Import DLC");
+            return true;
+        }
         private System.Threading.Tasks.TaskCompletionSource<bool> _confirm; // set while the dialog asks "Download and install"
         private void Launch_Click(object sender, RoutedEventArgs e) { if (_confirm != null) { _confirm.TrySetResult(true); return; } if (_sync != null) { var s = _sync; _sync = null; s(); } else if (_joining != null) Launch(_joining); }
 

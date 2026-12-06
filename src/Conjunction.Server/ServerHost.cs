@@ -1372,6 +1372,7 @@ namespace Conjunction.Server
                 var b = ModCompat.FindBlocked(d.Id);
                 if (b != null) { Log("modpack requires " + d.Id + ", which is known not to work with Conjunction (" + b.Why + "). Not starting."); return false; }
                 string ver;
+                if (ModCompat.IsDlc(d.Id)) { Log("Requires the " + ModCompat.FindDlc(d.Id).Name + " expansion (players import it from their own KSP)."); continue; }
                 if (!ModCompat.Verified.TryGetValue(d.Id, out ver)) Log("Warning: " + d.Id + " is not verified with Conjunction yet.");
                 else if (d.Version != null && ModCompat.CompareVersions(d.Version, ver) > 0) Log("Warning: " + d.Id + " " + d.Version + " is newer than the verified " + ver + ".");
             }

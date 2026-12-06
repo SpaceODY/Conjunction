@@ -140,12 +140,18 @@ namespace Conjunction.Launcher.Sync
             {
                 if (string.Equals(d.Id, "Conjunction", StringComparison.OrdinalIgnoreCase)) continue; // ships with the launcher
                 if (ModCompat.FindBlocked(d.Id) != null) continue;                                 // Verify reports it
+                if (ModCompat.IsDlc(d.Id)) continue;                                               // paid expansion: Verify reports it, never downloaded
                 queue.Enqueue(new Want { Id = d.Id, Pin = d.Version, From = "the server" });
             }
 
             while (queue.Count > 0)
             {
                 var w = queue.Dequeue();
+                if (ModCompat.IsDlc(w.Id))
+                {   // a mod that needs an expansion: the player imports it from their own KSP; it is never downloaded
+                    if (mine.Find(w.Id) == null) plan.Errors.Add(w.From + " needs the " + ModCompat.FindDlc(w.Id).Name + " expansion. Import it from your own copy of KSP with Import DLC.");
+                    continue;
+                }
                 if (chosen.TryGetValue(w.Id, out var already))
                 {
                     if (!fits(w, already.Version)) plan.Errors.Add(w.From + " needs " + Describe(w) + ", but " + already + " is being installed.");

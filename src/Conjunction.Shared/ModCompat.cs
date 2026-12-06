@@ -48,6 +48,23 @@ namespace Conjunction.Shared
             { "ModuleManager", "4.2.3" },
         };
 
+        /// <summary>
+        /// Squad's paid expansions. Never downloaded, shared or copied by Conjunction except from the player's own KSP install
+        /// (launcher "Import DLC"). A server lists the ones it needs in modpack.ckan with CKAN's own DLC identifiers.
+        /// </summary>
+        public sealed class Dlc { public string Id, Folder, Name; }
+        public static readonly Dlc[] Dlcs =
+        {
+            new Dlc { Id = "MakingHistory-DLC", Folder = "MakingHistory", Name = "Making History" },
+            new Dlc { Id = "BreakingGround-DLC", Folder = "Serenity", Name = "Breaking Ground" },
+        };
+        public static Dlc FindDlc(string id)
+        {
+            foreach (var d in Dlcs) if (string.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase)) return d;
+            return null;
+        }
+        public static bool IsDlc(string id) { return FindDlc(id) != null; }
+
         /// <summary>Visual or interface-only mods: never part of the server's list, never refused.</summary>
         public static readonly HashSet<string> VisualOnly = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -95,6 +112,7 @@ namespace Conjunction.Shared
         public sealed class Finding
         {
             public Level Level; public string Mod, Text;
+            public bool Dlc;     // a required Squad expansion is missing or at another version: the player imports it from their own KSP
             public bool Fixable; // a required mod that is missing or at another version: the launcher can install it from CKAN-meta (not Conjunction itself)
             public override string ToString() { return Level + ": " + Text; }
         }
@@ -122,6 +140,20 @@ namespace Conjunction.Shared
 
             foreach (var d in pack.Depends)
             {
+                var dlc = FindDlc(d.Id);
+                if (dlc == null) continue;
+                var have = mine.Find(d.Id);
+                if (have == null)
+                    add(Level.Block, d.Id, "This server needs the " + dlc.Name + " expansion (paid DLC from Squad). Import it from your own copy of KSP with Import DLC.");
+                else if (d.Version != null && have.Version.Length > 0 && CompareVersions(have.Version, d.Version) != 0)
+                    add(Level.Block, d.Id, "This server plays " + dlc.Name + " " + d.Version + "; this install has " + have.Version + ". Update it in your own KSP, then Import DLC again.");
+                else continue;
+                f[f.Count - 1].Dlc = true;
+            }
+
+            foreach (var d in pack.Depends)
+            {
+                if (IsDlc(d.Id)) continue;
                 var m = mine.Find(d.Id);
                 bool ckan = !string.Equals(d.Id, "Conjunction", StringComparison.OrdinalIgnoreCase) && FindBlocked(d.Id) == null;
                 if (m == null) { add(Level.Block, d.Id, "Missing: " + d.Id + (d.Version != null ? " " + d.Version : "") + " (the server requires it)."); f[f.Count - 1].Fixable = ckan; continue; }
@@ -134,6 +166,7 @@ namespace Conjunction.Shared
 
             foreach (var m in mine.Mods)
             {
+                if (m.Source == "dlc") continue; // part of KSP, not a mod
                 if (FindBlocked(m.Id) != null || (m.Folder.Length > 0 && FindBlocked(m.Folder) != null)) continue;
                 bool required = pack.Find(m.Id) != null;
                 bool visual = VisualOnly.Contains(m.Id) || (m.Folder.Length > 0 && VisualOnly.Contains(m.Folder));
@@ -236,6 +269,15 @@ namespace Conjunction.Shared
             }
             catch (Exception) { /* a broken registry: fall back to folders */ }
 
+            // Squad expansions, by folder and the version in their readme.txt
+            foreach (var dlc in ModCompat.Dlcs)
+            {
+                string dir = Path.Combine(gd, "SquadExpansion", dlc.Folder);
+                if (!Directory.Exists(dir)) continue;
+                r.Mods.RemoveAll(x => string.Equals(x.Id, dlc.Id, StringComparison.OrdinalIgnoreCase));
+                r.Mods.Add(new Mod { Id = dlc.Id, Version = ReadKspVersionFile(Path.Combine(dir, "readme.txt")), Folder = "SquadExpansion/" + dlc.Folder, Source = "dlc" });
+            }
+
             // 2. Everything else in GameData, by folder (or loose DLL, like ModuleManager.4.2.3.dll).
             foreach (var dir in Directory.GetDirectories(gd))
             {
@@ -307,11 +349,13 @@ namespace Conjunction.Shared
         }
 
         /// <summary>"1.12.5" from readme.txt ("Version 1.12.5" near the top), else "".</summary>
-        public static string ReadKspVersion(string kspDir)
+        public static string ReadKspVersion(string kspDir) { return ReadKspVersionFile(Path.Combine(kspDir, "readme.txt")); }
+
+        /// <summary>First "Version x.y.z" line of a Squad readme.txt (KSP itself, or an expansion's own readme).</summary>
+        public static string ReadKspVersionFile(string p)
         {
             try
             {
-                string p = Path.Combine(kspDir, "readme.txt");
                 if (!File.Exists(p)) return "";
                 int n = 0;
                 foreach (var line in File.ReadLines(p))

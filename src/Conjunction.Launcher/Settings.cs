@@ -30,6 +30,18 @@ namespace Conjunction.Launcher
         public ServerPing.Status Status { get; private set; }
 
         public string Summary { get; private set; } = "";
+        /// <summary>Paid expansions the server's modpack lists ("Needs Making History"); empty when none or not known yet.</summary>
+        public string Needs { get; private set; } = "";
+        public Brush NeedsBrush { get; private set; } = Brushes.Gray;
+        public string NeedsLong { get; private set; } = "";
+        public DateTime PackCheckedUtc = DateTime.MinValue;
+        public List<string> NeedDlc = new List<string>(); // CKAN ids, e.g. MakingHistory-DLC
+        public void SetNeeds(string shortText, string longText, Brush brush)
+        {
+            Needs = shortText ?? ""; NeedsLong = longText ?? ""; NeedsBrush = brush ?? Brushes.Gray;
+            StatusChanged?.Invoke();
+            Changed(nameof(Needs)); Changed(nameof(NeedsBrush));
+        }
         public event Action StatusChanged;
 
         public static Brush Lit = Brushes.White, Unlit = Brushes.Gray;
