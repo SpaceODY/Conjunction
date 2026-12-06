@@ -313,6 +313,7 @@ namespace Conjunction.Server
 
         public bool Start(int portOverride = -1)
         {
+            if (!LoadModPack()) return false;
             _net = new NetManager(this) { UnsyncedReceiveEvent = true, AutoRecycle = true, DisconnectTimeout = 10000, UnconnectedMessagesEnabled = true };
             int port = portOverride >= 0 ? portOverride : Config.Port;
             if (!_net.Start(port)) { Log("Could not bind UDP port " + port); _net = null; return false; }
@@ -1318,8 +1319,9 @@ namespace Conjunction.Server
         }
 
         void INetEventListener.OnNetworkError(IPEndPoint endPoint, SocketError error) { Log("Socket error from " + endPoint + ": " + error); }
-        // Server-list status (ServerPing): runs on the network thread; reads only config and the connection count.
-        // Capped at PingBudget replies per second overall, so a flood cannot turn the server into a traffic source.
+        // Server-list status (ServerPing) and modpack pages (ModPackQuery): run on the network thread; read only config, the
+        // connection count and the packed modpack. Capped at PingBudget replies per second overall, so a flood cannot turn the
+        // server into a traffic source (and no reply is larger than its request).
         private const int PingBudget = 50;
         private long _pingWindow; private int _pingCount;
         private readonly NetDataWriter _pingWriter = new NetDataWriter();
@@ -1327,19 +1329,57 @@ namespace Conjunction.Server
         {
             if (type != UnconnectedMessageType.BasicMessage || _net == null) return;
             var token = ServerPing.ReadRequest(reader);
-            if (token == null) return;
+            long mpToken = 0; int mpPage = 0;
+            bool modpack = token == null && ModPackQuery.ReadRequest(reader, out mpToken, out mpPage);
+            if (token == null && !modpack) return;
             lock (_pingWriter)
             {
                 long sec = DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond;
                 if (sec != _pingWindow) { _pingWindow = sec; _pingCount = 0; }
                 if (++_pingCount > PingBudget) return;
-                ServerPing.WriteReply(_pingWriter, new ServerPing.Status
+                if (modpack)
                 {
-                    Token = token.Value, Protocol = Protocol.Version, ModVersion = Protocol.ModVersion, Name = Config.ServerName,
-                    Players = _conns.Count, MaxPlayers = Config.MaxPlayers, Password = !string.IsNullOrEmpty(Config.Password)
-                });
+                    if (!ModPackQuery.WriteReply(_pingWriter, mpToken, mpPage, _modPackPacked)) return;
+                }
+                else
+                    ServerPing.WriteReply(_pingWriter, new ServerPing.Status
+                    {
+                        Token = token.Value, Protocol = Protocol.Version, ModVersion = Protocol.ModVersion, Name = Config.ServerName,
+                        Players = _conns.Count, MaxPlayers = Config.MaxPlayers, Password = !string.IsNullOrEmpty(Config.Password)
+                    });
                 _net.SendUnconnectedMessage(_pingWriter, ep);
             }
+        }
+
+        // M9: the mods this server requires, as a CKAN metapackage. modpack.ckan in the server folder if the admin made one
+        // (CKAN "Export modpack"), else stock: Conjunction + Harmony + ModuleManager. Never the mods themselves.
+        private byte[] _modPackPacked = new byte[0];
+        public ModPack ModPack { get; private set; }
+        private string ModPackPath => Path.Combine(_dir, "modpack.ckan");
+
+        private bool LoadModPack()
+        {
+            string json; string source;
+            try
+            {
+                if (File.Exists(ModPackPath)) { json = File.ReadAllText(ModPackPath); source = "modpack.ckan"; }
+                else { json = ModPack.DefaultJson(Config.ServerName); source = "stock (no modpack.ckan)"; }
+                ModPack = ModPack.Parse(json);
+            }
+            catch (Exception e) { Log("modpack.ckan is not a valid CKAN modpack: " + e.Message + ". Not starting."); return false; }
+            foreach (var d in ModPack.Depends)
+            {
+                var b = ModCompat.FindBlocked(d.Id);
+                if (b != null) { Log("modpack requires " + d.Id + ", which is known not to work with Conjunction (" + b.Why + "). Not starting."); return false; }
+                string ver;
+                if (!ModCompat.Verified.TryGetValue(d.Id, out ver)) Log("Warning: " + d.Id + " is not verified with Conjunction yet.");
+                else if (d.Version != null && ModCompat.CompareVersions(d.Version, ver) > 0) Log("Warning: " + d.Id + " " + d.Version + " is newer than the verified " + ver + ".");
+            }
+            var packed = ModPack.Compress(json);
+            if (ModPackQuery.PageCount(packed) > ModPackQuery.MaxPages) { Log("modpack.ckan is too large to serve. Not starting."); return false; }
+            _modPackPacked = packed;
+            Log("Mod list: " + source + ", " + ModPack.Depends.Count + " mod(s)");
+            return true;
         }
         void INetEventListener.OnNetworkLatencyUpdate(NetPeer peer, int latency) { }
     }

@@ -46,6 +46,7 @@ namespace Conjunction
                 if (args[i] == "-conj-profile" && i + 1 < args.Length) _profile = args[++i];
                 else if (args[i] == "-conj-name" && i + 1 < args.Length) _argName = args[++i];
                 else if (args[i] == "-conj-auto") _auto = true;
+                else LaunchGate.ReadArg(args, ref i); // -conj-server / -conj-launch, set by the launcher (M9)
             }
             _devArg = _auto || _profile.Length > 0;
         }
@@ -98,6 +99,14 @@ namespace Conjunction
             try { RaceBoard.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Space-race hook failed (the rest works): " + e); }
             RestartFeature.InstallPatch(new HarmonyLib.Harmony("conjunction.restart"));
             LoadSettings();
+            LaunchGate.Check();
+            if (LaunchGate.Ticket != null)
+            {
+                // The launcher's choice wins over the last server typed into this window.
+                _host = LaunchGate.Host; _port = LaunchGate.Port.ToString(); _password = LaunchGate.Ticket.Password;
+                if (Hashing.IsValidName(LaunchGate.Ticket.Name)) _name = LaunchGate.Ticket.Name;
+            }
+            LaunchGate.InstallMenuPatch(new HarmonyLib.Harmony("conjunction.menu"), EnterUniverse);
             UiAwake();
             Debug.Log("[Conjunction] v" + Protocol.ModVersion + " (protocol " + Protocol.Version + ") loaded on KSP " + Versioning.GetVersionString() + (_profile.Length > 0 ? ", profile " + _profile : "") + (_auto ? ", auto-connect" : ""));
         }
@@ -109,6 +118,8 @@ namespace Conjunction
             _session.Update();
             try
             {
+                LaunchGate.MenuUpdate();
+                EnterUpdate();
                 AutoStart();
                 // The snapshot arrives over a few frames; enter as soon as it is complete.
                 if (_session.SnapshotReady && !_universe.Active && HighLogic.LoadedScene == GameScenes.MAINMENU) _universe.EnterFromSnapshot();
@@ -165,6 +176,51 @@ namespace Conjunction
             _install.Secret = _secret;
             _install.Password = Hashing.PasswordHash(_password);
             _session.Connect(_host, port, _install);
+        }
+
+        // ---- Enter Universe (main menu Start Game, LaunchGate) ----
+        private bool _entering;
+        private void EnterUniverse()
+        {
+            if (_entering || _universe.Active) return;
+            string why = !Requirements.Ok ? "Missing required mod(s): " + Requirements.Missing
+                       : !Hashing.IsValidName(_name.Trim()) ? "No valid player name. Set your name in the Conjunction launcher."
+                       : _host.Trim().Length == 0 ? "No server chosen." : null;
+            if (why != null) { ShowEnterError(why); return; }
+            _entering = true;
+            if (_session.State != SessionState.Connected && _session.State != SessionState.Connecting) Connect();
+            Debug.Log("[Conjunction] Enter Universe: " + _host + ":" + _port + " as " + _name);
+        }
+
+        private void EnterUpdate()
+        {
+            if (!_entering) return;
+            if (HighLogic.LoadedScene != GameScenes.MAINMENU || _universe.Active) { _entering = false; return; }
+            var st = _session.State;
+            if (st == SessionState.Refused || st == SessionState.Disconnected || st == SessionState.Idle)
+            { _entering = false; ShowEnterError(_session.StatusText); return; }
+            if (st == SessionState.Connected && !_session.SnapshotPending && !_session.SnapshotReady) _session.RequestEnter();
+        }
+
+        private void ShowEnterError(string text)
+        {
+            Debug.Log("[Conjunction] Enter Universe failed: " + text);
+            PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new MultiOptionDialog("ConjunctionEnterError", text, "Could not enter the universe", HighLogic.UISkin, 400f,
+                    new DialogGUIButton("Quit KSP", Application.Quit, true),
+                    new DialogGUIButton("OK", () => { }, true)),
+                false, HighLogic.UISkin);
+        }
+
+        private void DrawEntering()
+        {
+            string what = _session.State == SessionState.Connecting ? "Connecting to " + _host + " ..."
+                        : _session.SnapshotPending || _session.SnapshotReady ? "Loading the universe ..." : "Joining " + _host + " ...";
+            var r = new Rect(Screen.width / 2f - 170, Screen.height * 0.62f, 340, 64);
+            GUILayout.BeginArea(r, HighLogic.Skin.window);
+            GUILayout.Label(what);
+            if (GUILayout.Button("Cancel")) { _entering = false; _session.Disconnect(); }
+            GUILayout.EndArea();
         }
 
         private void LoadSettings()

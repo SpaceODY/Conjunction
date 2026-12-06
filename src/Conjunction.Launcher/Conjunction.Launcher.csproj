@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Conjunction launcher (M9). net472 so it runs on any Windows 10/11 with nothing to install; one exe,
+       LiteNetLib and the shared protocol code compiled in. Lives in the KSP folder beside KSP_x64.exe. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>ConjunctionLauncher</AssemblyName>
+    <RootNamespace>Conjunction.Launcher</RootNamespace>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <Version>0.10.1</Version>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);LITENETLIB_UNSAFE</DefineConstants>
+    <NoWarn>$(NoWarn);CS0649;CS0169;CS0414;CS0067;CS0618;CS0162</NoWarn>
+    <DebugType>none</DebugType>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Compile Include="../Conjunction.Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="../../third_party/LiteNetLib/**/*.cs" Link="LiteNetLib/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Reference Include="System.IO.Compression" />
+  </ItemGroup>
+</Project>

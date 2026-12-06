@@ -1,0 +1,291 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text.RegularExpressions;
+
+namespace Conjunction.Shared
+{
+    /// <summary>
+    /// Mod compatibility (M9 / mod-compat.md H1). Blocked = known incompatible: hard stop, no override.
+    /// Unverified or newer than the newest version verified in-game: warning only.
+    /// </summary>
+    public static class ModCompat
+    {
+        public sealed class Blocked
+        {
+            public string Id, Why; public string[] Folders;
+            public Blocked(string id, string why, params string[] folders) { Id = id; Why = why; Folders = folders; }
+        }
+
+        // Ids are CKAN identifiers; folders are the GameData folder names the mod installs (for installs made without CKAN).
+        public static readonly Blocked[] BlockList =
+        {
+            new Blocked("Principia", "replaces KSP's orbital physics", "Principia"),
+            new Blocked("FMRS", "flies stages in a parallel save", "FMRS"),
+            new Blocked("KRASH", "simulation saves and reverts", "KRASH"),
+            new Blocked("KSP-Recall", "rewrites part state behind KSP's back", "999_KSP-Recall"),
+            new Blocked("KSP1Retooled", "changes core game systems", "KSP1Retooled"),
+            new Blocked("LunaMultiplayer", "another multiplayer mod", "LunaMultiplayer"),
+            new Blocked("DarkMultiPlayer", "another multiplayer mod", "DarkMultiPlayer"),
+            new Blocked("PhysicsRangeExtender", "changes load ranges that Conjunction manages", "PhysicsRangeExtender"),
+            new Blocked("Kerbalism", "replaces resources, science and crew systems", "Kerbalism"),
+            new Blocked("KerbalConstructionTime", "build and revert timing does not fit shared time", "KerbalConstructionTime", "RP-0"),
+            new Blocked("RP-1", "career overhaul not supported yet", "RP-1"),
+            new Blocked("BDArmory", "air combat needs its own sync (M11)", "BDArmory"),
+            new Blocked("BDArmoryContinued", "air combat needs its own sync (M11)"),
+            new Blocked("VesselMover", "teleports vessels", "VesselMover"),
+            new Blocked("HyperEdit", "teleports vessels and edits orbits", "HyperEdit"),
+            new Blocked("KAS", "attachments are not synced yet", "KAS"),
+            new Blocked("KIS", "inventories are not synced yet", "KIS"),
+        };
+
+        /// <summary>Newest versions verified in-game with this Conjunction release (verified.cfg in the design).</summary>
+        public static readonly Dictionary<string, string> Verified = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "Conjunction", Protocol.ModVersion },
+            { "Harmony2", "2.2.1" },
+            { "ModuleManager", "4.2.3" },
+        };
+
+        /// <summary>Visual or interface-only mods: never part of the server's list, never refused.</summary>
+        public static readonly HashSet<string> VisualOnly = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "EnvironmentalVisualEnhancements", "EnvironmentalVisualEnhancements-HR", "Scatterer", "Scatterer-sunflare", "Scatterer-config",
+            "AstronomersVisualPack", "TUFX", "Deferred", "PlanetShine", "DistantObject", "TextureReplacer", "Chatterer",
+            "RocketSoundEnhancement", "Firefly", "HUDReplacer", "ZTheme", "KerbalEngineerRedux", "MechJeb2",
+            "EnvironmentalVisualEnhancements-Config", "EVE", "KER",
+        };
+
+        public static Blocked FindBlocked(string idOrFolder)
+        {
+            foreach (var b in BlockList)
+            {
+                if (string.Equals(b.Id, idOrFolder, StringComparison.OrdinalIgnoreCase)) return b;
+                foreach (var f in b.Folders) if (string.Equals(f, idOrFolder, StringComparison.OrdinalIgnoreCase)) return b;
+            }
+            return null;
+        }
+
+        /// <summary>Compares versions: "v1.2", "1:1.2.0", "1.2.0.0" all equal "1.2". Returns -1, 0, 1.</summary>
+        public static int CompareVersions(string a, string b)
+        {
+            int[] x = Parts(a), y = Parts(b);
+            for (int i = 0; i < Math.Max(x.Length, y.Length); i++)
+            {
+                int p = i < x.Length ? x[i] : 0, q = i < y.Length ? y[i] : 0;
+                if (p != q) return p < q ? -1 : 1;
+            }
+            return 0;
+        }
+
+        private static int[] Parts(string v)
+        {
+            v = (v ?? "").Trim();
+            int plus = v.IndexOf('+'); if (plus >= 0) v = v.Substring(0, plus); // build metadata (git hash)
+            int epoch = v.IndexOf(':'); if (epoch >= 0) v = v.Substring(epoch + 1);  // CKAN epoch
+            var m = Regex.Matches(v, "[0-9]+");
+            var r = new int[m.Count];
+            for (int i = 0; i < m.Count; i++) { int n; int.TryParse(m[i].Value, out n); r[i] = n; }
+            return r;
+        }
+
+        public enum Level { Block, Warn, Ok }
+
+        public sealed class Finding
+        {
+            public Level Level; public string Mod, Text;
+            public override string ToString() { return Level + ": " + Text; }
+        }
+
+        /// <summary>Checks a player's install against a server's modpack. Any Block finding stops the launch.</summary>
+        public static List<Finding> Verify(ModPack pack, InstalledMods mine)
+        {
+            var f = new List<Finding>();
+            Action<Level, string, string> add = (l, m, t) => f.Add(new Finding { Level = l, Mod = m, Text = t });
+
+            if (mine.KspVersion.Length == 0) add(Level.Block, "KSP", "No KSP found in this folder (KSP_x64.exe and readme.txt).");
+            else if (pack.KspVersion.Length > 0 && CompareVersions(mine.KspVersion, pack.KspVersion) != 0)
+                add(Level.Block, "KSP", "The server plays KSP " + pack.KspVersion + "; this install is KSP " + mine.KspVersion + ".");
+
+            foreach (var m in mine.Mods)
+            {
+                var b = FindBlocked(m.Id) ?? (m.Folder.Length > 0 ? FindBlocked(m.Folder) : null);
+                if (b != null) add(Level.Block, m.Id, m.Id + " is known not to work with Conjunction (" + b.Why + "). Remove it from GameData.");
+            }
+            foreach (var d in pack.Depends)
+            {
+                var b = FindBlocked(d.Id);
+                if (b != null) add(Level.Block, d.Id, "The server requires " + d.Id + ", which is known not to work with Conjunction (" + b.Why + ").");
+            }
+
+            foreach (var d in pack.Depends)
+            {
+                var m = mine.Find(d.Id);
+                if (m == null) { add(Level.Block, d.Id, "Missing: " + d.Id + (d.Version != null ? " " + d.Version : "") + " (the server requires it)."); continue; }
+                if (d.Version != null && CompareVersions(m.Version, d.Version) != 0)
+                    add(Level.Block, d.Id, d.Id + ": the server requires " + d.Version + ", you have " + (m.Version.Length > 0 ? m.Version : "an unknown version") + ".");
+            }
+
+            foreach (var m in mine.Mods)
+            {
+                if (FindBlocked(m.Id) != null || (m.Folder.Length > 0 && FindBlocked(m.Folder) != null)) continue;
+                bool required = pack.Find(m.Id) != null;
+                bool visual = VisualOnly.Contains(m.Id) || (m.Folder.Length > 0 && VisualOnly.Contains(m.Folder));
+                if (!required && !visual)
+                    add(Level.Warn, m.Id, m.Id + " is installed but not on the server's list: if it adds parts or changes them, the server will refuse you.");
+                string ver;
+                if (!Verified.TryGetValue(m.Id, out ver))
+                    add(Level.Warn, m.Id, m.Id + (m.Version.Length > 0 ? " " + m.Version : "") + ": not verified with Conjunction yet.");
+                else if (m.Version.Length > 0 && CompareVersions(m.Version, ver) > 0)
+                    add(Level.Warn, m.Id, m.Id + " " + m.Version + ": verified up to " + ver + ".");
+            }
+            return f;
+        }
+
+        public static bool Blocks(List<Finding> f) { foreach (var x in f) if (x.Level == Level.Block) return true; return false; }
+    }
+
+    /// <summary>What a KSP folder has installed: KSP version and the mods in GameData (CKAN registry first, then folders).</summary>
+    public sealed class InstalledMods
+    {
+        public sealed class Mod { public string Id = "", Version = "", Folder = "", Source = ""; }
+        public string KspVersion = "";
+        public readonly List<Mod> Mods = new List<Mod>();
+
+        public Mod Find(string id)
+        {
+            foreach (var m in Mods) if (string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase)) return m;
+            return null;
+        }
+
+        private static readonly HashSet<string> Stock = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Squad", "SquadExpansion" };
+
+        public static InstalledMods Scan(string kspDir)
+        {
+            var r = new InstalledMods();
+            if (!File.Exists(Path.Combine(kspDir, "KSP_x64.exe"))) return r;
+            r.KspVersion = ReadKspVersion(kspDir);
+            string gd = Path.Combine(kspDir, "GameData");
+            if (!Directory.Exists(gd)) return r;
+
+            // 1. CKAN-managed mods: exact identifiers and versions, and which folders they own.
+            var owned = new Dictionary<string, Mod>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                string reg = Path.Combine(kspDir, "CKAN", "registry.json");
+                if (File.Exists(reg))
+                {
+                    var mods = MiniJson.Obj(MiniJson.Parse(File.ReadAllText(reg)), "installed_modules");
+                    if (mods != null)
+                        foreach (var kv in mods)
+                        {
+                            var m = new Mod { Id = kv.Key, Source = "ckan", Version = MiniJson.Str(MiniJson.Obj(kv.Value, "source_module"), "version") ?? "" };
+                            var files = MiniJson.Obj(kv.Value, "installed_files");
+                            if (files != null)
+                                foreach (var path in files.Keys)
+                                {
+                                    var parts = path.Replace('\\', '/').Split('/');
+                                    if (parts.Length >= 2 && parts[0].Equals("GameData", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        if (m.Folder.Length == 0) m.Folder = parts.Length > 2 ? parts[1] : "";
+                                        owned[parts[1]] = m;
+                                    }
+                                }
+                            var kind = MiniJson.Str(MiniJson.Obj(kv.Value, "source_module"), "kind");
+                            if (kind != "metapackage" && kind != "dlc") r.Mods.Add(m);
+                        }
+                }
+            }
+            catch (Exception) { /* a broken registry: fall back to folders */ }
+
+            // 2. Everything else in GameData, by folder (or loose DLL, like ModuleManager.4.2.3.dll).
+            foreach (var dir in Directory.GetDirectories(gd))
+            {
+                string name = Path.GetFileName(dir);
+                if (Stock.Contains(name) || owned.ContainsKey(name)) continue;
+                r.Mods.Add(FromFolder(dir, name));
+            }
+            foreach (var file in Directory.GetFiles(gd, "*.dll"))
+            {
+                string name = Path.GetFileName(file);
+                if (owned.ContainsKey(name)) continue;
+                var mm = Regex.Match(name, @"^ModuleManager\.([0-9.]+)\.dll$", RegexOptions.IgnoreCase);
+                if (mm.Success) { if (r.Find("ModuleManager") == null) r.Mods.Add(new Mod { Id = "ModuleManager", Version = mm.Groups[1].Value, Folder = name, Source = "file" }); }
+                else r.Mods.Add(new Mod { Id = Path.GetFileNameWithoutExtension(name), Version = FileVer(file), Folder = name, Source = "file" });
+            }
+            return r;
+        }
+
+        // Folders whose CKAN identifier differs from the folder name.
+        private static readonly Dictionary<string, string> FolderIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "000_Harmony", "Harmony2" }, { "EnvironmentalVisualEnhancements", "EnvironmentalVisualEnhancements" },
+            { "KerbalEngineer", "KerbalEngineerRedux" }, { "MechJeb2", "MechJeb2" }, { "BoulderCo", "EnvironmentalVisualEnhancements-Config" },
+            { "000_ClickThroughBlocker", "ClickThroughBlocker" }, { "000_Toolbar", "Toolbar" }, { "001_ToolbarControl", "ToolbarController" },
+            { "999_KSP-Recall", "KSP-Recall" },
+        };
+
+        private static Mod FromFolder(string dir, string name)
+        {
+            string id; if (!FolderIds.TryGetValue(name, out id)) id = name;
+            var m = new Mod { Id = id, Folder = name, Source = "folder" };
+            try
+            {
+                if (id == "Harmony2") m.Version = FileVer(Path.Combine(dir, "0Harmony.dll"));
+                else if (id == "Conjunction") m.Version = FileVer(Path.Combine(dir, "Plugins", "Conjunction.dll"));
+                if (m.Version.Length == 0)
+                    foreach (var v in Directory.GetFiles(dir, "*.version", SearchOption.AllDirectories))
+                    {
+                        m.Version = AvcVersion(File.ReadAllText(v));
+                        if (m.Version.Length > 0) break;
+                    }
+            }
+            catch (Exception) { }
+            return m;
+        }
+
+        /// <summary>KSP-AVC .version file: "VERSION": { MAJOR, MINOR, PATCH, BUILD } or "VERSION": "1.2.3".</summary>
+        public static string AvcVersion(string json)
+        {
+            try
+            {
+                var root = MiniJson.Parse(json);
+                var o = MiniJson.Obj(root, "VERSION");
+                if (o == null) return MiniJson.Str(root, "VERSION") ?? "";
+                string s = (MiniJson.Str(o, "MAJOR") ?? "0") + "." + (MiniJson.Str(o, "MINOR") ?? "0") + "." + (MiniJson.Str(o, "PATCH") ?? "0");
+                string b = MiniJson.Str(o, "BUILD");
+                return b != null && b != "0" ? s + "." + b : s;
+            }
+            catch (Exception) { return ""; }
+        }
+
+        private static string FileVer(string path)
+        {
+            if (!File.Exists(path)) return "";
+            var vi = FileVersionInfo.GetVersionInfo(path);
+            string v = vi.ProductVersion ?? vi.FileVersion ?? "";
+            int plus = v.IndexOf('+'); if (plus >= 0) v = v.Substring(0, plus);
+            return v.Trim();
+        }
+
+        /// <summary>"1.12.5" from readme.txt ("Version 1.12.5" near the top), else "".</summary>
+        public static string ReadKspVersion(string kspDir)
+        {
+            try
+            {
+                string p = Path.Combine(kspDir, "readme.txt");
+                if (!File.Exists(p)) return "";
+                int n = 0;
+                foreach (var line in File.ReadLines(p))
+                {
+                    var m = Regex.Match(line, @"^\s*Version\s+([0-9]+\.[0-9]+\.[0-9]+)");
+                    if (m.Success) return m.Groups[1].Value;
+                    if (++n > 60) break;
+                }
+            }
+            catch (Exception) { }
+            return "";
+        }
+    }
+}
