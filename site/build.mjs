@@ -31,6 +31,7 @@ const NAV = [
     { src: 'docs/status.md', label: 'Feature status' },
     { src: 'PRIVACY.md', label: 'Privacy' },
     { src: 'TRADEMARKS.md', label: 'Trademarks' },
+    { src: 'docs/support.md', label: 'Support and thanks' },
     { src: 'SECURITY.md', label: 'Security' },
     { src: 'CONTRIBUTING.md', label: 'Contributing' },
   ] },
@@ -191,6 +192,7 @@ function shell({ src, title, body, toc = [], home = false }) {
     <div class="side-foot">
       <a href="${REPO}" rel="noopener">GitHub</a>
       <a href="${REPO}/issues/new/choose" rel="noopener">Report a problem</a>
+      <a href="${relTo(out, 'docs/support.html')}">Support SpaceODY</a>
     </div>
   </nav>
   <main id="main" class="${home ? 'home-main' : 'doc-main'}">
