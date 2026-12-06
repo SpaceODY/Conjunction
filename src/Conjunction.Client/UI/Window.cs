@@ -104,7 +104,7 @@ namespace Conjunction
             if (HighLogic.LoadedScene == GameScenes.LOADING || HighLogic.LoadedScene == GameScenes.LOADINGBUFFER) return;
             UiStyle.Ensure();
             GUI.skin = HighLogic.Skin;
-            if (_entering) DrawEntering(); // launcher Enter Universe progress, unscaled
+            if (_entering) return; // Enter Universe: KSP's black loading screen is up; nothing of ours on top of it
             float s = Scale;
             var keep = GUI.matrix;
             GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1f));

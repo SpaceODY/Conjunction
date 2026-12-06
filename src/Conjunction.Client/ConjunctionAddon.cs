@@ -228,7 +228,12 @@ namespace Conjunction
         }
 
         // ---- Enter Universe (main menu Start Game, LaunchGate) ----
+        // Like stock loading a save: the press cuts straight to KSP's black loading screen (LoadingBufferMask); connect, join and
+        // the universe download happen behind it, then game.Start() carries on into the Space Center. No dialog, no Cancel.
+        // A failure or timeout hides the mask (back to the main menu) and shows the reason in a stock popup, never host/port.
         private bool _entering;
+        private float _enterAt, _enterStepAt;
+        private const float JoinTimeout = 45f, SnapshotTimeout = 180f;
         private void EnterUniverse()
         {
             if (_entering || _universe.Active) return;
@@ -237,6 +242,8 @@ namespace Conjunction
                        : _host.Trim().Length == 0 ? "No server chosen." : null;
             if (why != null) { ShowEnterError(why); return; }
             _entering = true;
+            _enterAt = _enterStepAt = Time.realtimeSinceStartup;
+            ShowLoadingMask(true);
             if (_session.State != SessionState.Connected && _session.State != SessionState.Connecting) Connect();
             Debug.Log("[Conjunction] Enter Universe: " + _host + ":" + _port + " as " + _name);
         }
@@ -246,9 +253,53 @@ namespace Conjunction
             if (!_entering) return;
             if (HighLogic.LoadedScene != GameScenes.MAINMENU || _universe.Active) { _entering = false; return; }
             var st = _session.State;
-            if (st == SessionState.Refused || st == SessionState.Disconnected || st == SessionState.Idle)
-            { _entering = false; ShowEnterError(_session.StatusText); return; }
+            float now = Time.realtimeSinceStartup;
+            if (st == SessionState.Refused || st == SessionState.Disconnected || st == SessionState.Idle) { EnterFailed(EnterErrorText()); return; }
+            if (_session.SnapshotPending && _enterStepAt <= _enterAt) _enterStepAt = now; // universe download started
+            if (!_session.SnapshotPending && !_session.SnapshotReady && now - _enterAt > JoinTimeout)
+            { _session.Disconnect(); EnterFailed("The server did not answer in time. It may be offline or busy; try again in a moment."); return; }
+            if (_session.SnapshotPending && now - _enterStepAt > SnapshotTimeout)
+            { _session.Disconnect(); EnterFailed("Loading the universe from the server took too long. Try again in a moment."); return; }
             if (st == SessionState.Connected && !_session.SnapshotPending && !_session.SnapshotReady) _session.RequestEnter();
+        }
+
+        private void EnterFailed(string text)
+        {
+            _entering = false;
+            ShowLoadingMask(false);
+            ShowEnterError(text);
+        }
+
+        /// <summary>Player-facing reason for a failed join. Session status texts can carry the address; these never do.</summary>
+        private string EnterErrorText()
+        {
+            var st = _session.State;
+            if (st == SessionState.Refused)
+            {
+                if (_session.ServerKeyChanged)
+                    return "This server's identity is different from last time you joined. If the host reinstalled the server, use Forget server key in the Conjunction window and try again.";
+                string t = _session.StatusText ?? "";
+                if (t.StartsWith("Refused: ")) t = t.Substring(9);
+                if (t.IndexOf(_host.Trim(), StringComparison.OrdinalIgnoreCase) >= 0 && _host.Trim().Length > 0) t = "";
+                return t.Length > 0 ? "The server refused to let you in: " + t : "The server refused to let you in.";
+            }
+            string s = _session.StatusText ?? "";
+            if (s.StartsWith("Could not open a UDP socket")) return "Could not open a network connection on this computer.";
+            if (s.StartsWith("Bad address")) return "The server's address could not be found.";
+            if (s.StartsWith("Connection lost")) return "The connection to the server was lost while joining. Try again in a moment.";
+            return "The server did not answer. It may be offline, or your connection may be blocked.";
+        }
+
+        /// <summary>Stock black loading screen (the mask KSP shows between scenes). Show also hides KSP's own UI; Hide brings it back.</summary>
+        private static void ShowLoadingMask(bool show)
+        {
+            try
+            {
+                var m = UnityEngine.Object.FindObjectOfType<LoadingBufferMask>();
+                if (m == null) { Debug.LogWarning("[Conjunction] Enter Universe: no loading mask"); return; }
+                HarmonyLib.AccessTools.Method(typeof(LoadingBufferMask), show ? "Show" : "Hide").Invoke(m, null); // private in 1.12.5
+            }
+            catch (Exception e) { Debug.LogWarning("[Conjunction] Enter Universe: loading mask " + e.Message); }
         }
 
         private void ShowEnterError(string text)
@@ -259,17 +310,6 @@ namespace Conjunction
                     new DialogGUIButton("Quit KSP", Application.Quit, true),
                     new DialogGUIButton("OK", () => { }, true)),
                 false, HighLogic.UISkin);
-        }
-
-        private void DrawEntering()
-        {
-            string what = _session.State == SessionState.Connecting ? "Connecting to the server ..."
-                        : _session.SnapshotPending || _session.SnapshotReady ? "Loading the universe ..." : "Joining the universe ...";
-            var r = new Rect(Screen.width / 2f - 170, Screen.height * 0.62f, 340, 64);
-            GUILayout.BeginArea(r, HighLogic.Skin.window);
-            GUILayout.Label(what);
-            if (GUILayout.Button("Cancel")) { _entering = false; _session.Disconnect(); }
-            GUILayout.EndArea();
         }
 
         private void LoadSettings()
