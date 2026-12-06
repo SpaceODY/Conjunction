@@ -76,6 +76,40 @@ namespace Conjunction
             _hooked = true;
             // Late in the physics step: after KSP has computed this step's vessel positions and velocities.
             TimingManager.FixedUpdateAdd(TimingManager.TimingStage.BetterLateThanNever, OnFixedUpdate);
+            GameEvents.onVesselGoOffRails.Add(OnOffRails);
+            LaunchBubble.KeepUnloaded = KeepUnloaded;
+            GameEvents.onVesselsUndocking.Add(OnUndocking);
+        }
+
+        private float _undockAt = -100f;
+        private void OnUndocking(Vessel a, Vessel b) { _undockAt = Time.realtimeSinceStartup; }
+
+        // Vessel.Load prefix (LaunchBubble): another player's ship inside a launch bubble with my active one never loads here,
+        // so it has no parts to collide with mine or crew to register (2026-12-06: loading it on a shared pad broke both ships).
+        private bool KeepUnloaded(Vessel v)
+        {
+            if (!_session.InUniverse || HighLogic.LoadedScene != GameScenes.FLIGHT) return false;
+            var active = FlightGlobals.ActiveVessel; int me = _session.MyId, o = _session.OwnerOf(v.id);
+            if (active == null || active == v || o == 0 || o == me || _session.ControllerOf(v.id) == me) return false;
+            return LaunchBubble.Shaded(active, v, Planetarium.GetUniversalTime(), RemoteLaunching(v));
+        }
+
+        // A ship becomes physical: shade at once, before its first physics step, not at the end of it (a ship spawned on a
+        // pad another player's ship stands on collided in that first step, 2026-12-06).
+        private void OnOffRails(Vessel v)
+        {
+            try
+            {
+                if (!_session.InUniverse || HighLogic.LoadedScene != GameScenes.FLIGHT) return;
+                var active = FlightGlobals.ActiveVessel;
+                if (active != null) ApplyShades(active, Planetarium.GetUniversalTime(), _session.MyId);
+            }
+            catch (Exception e) { Debug.LogError("[Conjunction] Launch bubble on unpack: " + e); }
+        }
+
+        private void ApplyShades(Vessel active, double ut, int me)
+        {
+            LaunchBubble.Apply(active, x => { int o = _session.OwnerOf(x.id); return o != 0 && o != me; }, ut, RemoteLaunching, Guarded);
         }
 
         public void Unhook()
@@ -83,6 +117,9 @@ namespace Conjunction
             if (!_hooked) return;
             _hooked = false;
             TimingManager.FixedUpdateRemove(TimingManager.TimingStage.BetterLateThanNever, OnFixedUpdate);
+            GameEvents.onVesselGoOffRails.Remove(OnOffRails);
+            LaunchBubble.KeepUnloaded = null;
+            GameEvents.onVesselsUndocking.Remove(OnUndocking);
             RestoreAllRanges();
             if (_scaledTime) { Time.timeScale = 1f; _scaledTime = false; }
             foreach (var a in _authority.Values) if (a.Vessel != null) a.Vessel.OnFlyByWire -= a.Handler;
@@ -214,7 +251,7 @@ namespace Conjunction
                 else if (_rangesChanged.Contains(v.id)) RestoreRanges(v);
             }
             // Launch bubbles (design.md 5d): other players' ships around a launch are not drawn and not solid here.
-            LaunchBubble.Apply(active, x => { int o = _session.OwnerOf(x.id); return o != 0 && o != me; }, ut, RemoteLaunching);
+            ApplyShades(active, ut, me);
             if (!iFly && activeSim == me) _mine.Add(active);
 
             // 2. Place puppets: absolute ones first, because relative ones are placed against them. Then my own
@@ -577,6 +614,23 @@ namespace Conjunction
         // Server-decided bubbles: twice a second, the distances from my ship to the other pilots' ships within 1 km, in the
         // same mode as mine (surface / orbit) and not ghosts. The server only uses a distance both pilots report.
         /// <summary>A ship flown on another machine: is it launching, by its pilot's last state (null: no fresh state, decide here)?</summary>
+        /// <summary>
+        /// Parked-ship protection (2026-12-06, design.md 5a): another player's ship that nobody is flying, on which I
+        /// have less than Interact, is not solid for me (still drawn). I cannot ram, break or claw it; the server refuses my
+        /// damage reports anyway (this keeps my screen honest). When its pilot is there flying it, crashes are real again.
+        /// </summary>
+        private bool Guarded(Vessel v)
+        {
+            if (v == null || !_session.VesselMeta.ContainsKey(v.id)) return false; // not described yet: just launched here, mine
+            string owner = _session.OwnerNameOf(v.id);
+            if (owner.Length == 0 || string.Equals(owner, _session.MyName, StringComparison.OrdinalIgnoreCase)) return false;
+            int pilot = _session.ControllerOf(v.id); var access = _session.MyAccess(v.id);
+            bool g = pilot == 0 && access < Access.Interact;
+            if (_guardSeen.Add(v.id)) Debug.Log("[Conjunction] Protection check " + v.vesselName + " " + v.id.ToString("N").Substring(0, 8) + ": owner " + owner + ", pilot " + pilot + ", my access " + access + " -> " + (g ? "protected" : "solid"));
+            return g;
+        }
+        private readonly HashSet<Guid> _guardSeen = new HashSet<Guid>();
+
         private bool? RemoteLaunching(Vessel v)
         {
             ReceivedState rs;
@@ -721,26 +775,36 @@ namespace Conjunction
             return false;
         }
 
+        private bool OwnedByMe(Vessel v)
+        {
+            string o = _session.OwnerNameOf(v.id);
+            return o.Length == 0 || string.Equals(o, _session.MyName, StringComparison.OrdinalIgnoreCase);
+        }
+
         private void StayWithMyParts(Vessel active, int activePilot, int activeSim, int me)
         {
             if ((_step % 5) != 0) return;
             if (SeekEva(active, activePilot, activeSim, me)) return;
-            if (activePilot == me || activePilot == 0)
+            // Flying a ship that is not mine (a docked pair under the other player's id): my home part stays the one from my own
+            // ship, so that after undocking I go back to my half (2026-12-06: the pilot stayed on the other player's half).
+            bool mineToFly = activePilot == me && OwnedByMe(active);
+            if (activePilot == 0 || mineToFly || (activePilot == me && (_homePart == 0 || HasPart(active, _homePart))))
             {
-                if (activePilot == me && active.rootPart != null) _homePart = active.rootPart.flightID;
+                if (mineToFly && active.rootPart != null) _homePart = active.rootPart.flightID;
                 _aboardId = active.id; _aboard = true; _seekUntil = 0;
                 return;
             }
             if (_homePart == 0) return;
             bool aboard = HasPart(active, _homePart);
-            if (_aboardId == active.id && _aboard && !aboard) _seekUntil = Time.realtimeSinceStartup + 15f;
+            // Left my part behind: on the same vessel (it split), or KSP put me on the other half of an undocking just now.
+            if (_aboard && !aboard && (_aboardId == active.id || Time.realtimeSinceStartup - _undockAt < 3f)) _seekUntil = Time.realtimeSinceStartup + 15f;
             _aboardId = active.id; _aboard = aboard;
             if (aboard || Time.realtimeSinceStartup > _seekUntil) return;
             var loaded = FlightGlobals.VesselsLoaded;
             for (int i = 0; i < loaded.Count; i++)
             {
                 var v = loaded[i];
-                if (v == active || !HasPart(v, _homePart) || _session.ControllerOf(v.id) != 0) continue;
+                if (v == active || !HasPart(v, _homePart) || (_session.ControllerOf(v.id) != 0 && _session.ControllerOf(v.id) != me)) continue;
                 Debug.Log("[Conjunction] The vessel I was riding no longer holds my part of it; moving to " + v.vesselName + " " + v.id.ToString("N").Substring(0, 8));
                 Say.Show("Separated: you are flying " + v.vesselName, 5f);
                 // If another machine was simulating the ship I rode, it simulates this piece too: keep it there.

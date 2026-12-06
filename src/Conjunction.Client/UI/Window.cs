@@ -276,6 +276,13 @@ namespace Conjunction
             float width = Mathf.Min(size.x + 4, sw - 20);
             _strip = new Rect((sw - width) / 2f, StripTop(), width, size.y);
             GUI.Label(_strip, text, UiStyle.Strip);
+            // View only aboard another player's ship: ask its pilot for control (they approve or deny)
+            if (_universe.ViewOnly && HighLogic.LoadedScene == GameScenes.FLIGHT)
+            {
+                var r = new Rect(_strip.center.x - 80f, _strip.yMax + 2f, 160f, 24f);
+                if (_universe.RequestPending) GUI.Label(r, "Waiting for the pilot...", UiStyle.Strip);
+                else if (GUI.Button(r, "Request control")) _universe.RequestControl();
+            }
         }
 
         /// <summary>Ping text for the strip: only when the link is poor (ping over PoorPingMs or packets lost), or always if
@@ -299,7 +306,7 @@ namespace Conjunction
             var b = _universe.Bubble;
             var v = HighLogic.LoadedScene == GameScenes.FLIGHT ? FlightGlobals.ActiveVessel : null;
             if (v != null && b.Guest) return UiStyle.C(UiStyle.Accent, "Close approach: " + NameOf(_session.DelegateOf(v.id)) + " simulates both ships, your controls are sent to them");
-            if (v != null && b.Following) return UiStyle.C(UiStyle.Accent, NameOf(_session.ControllerOf(v.id)) + " is flying this vessel");
+            if (v != null && b.Following && !_universe.ViewOnly) return UiStyle.C(UiStyle.Accent, NameOf(_session.ControllerOf(v.id)) + " is flying this vessel");
             var sim = new List<string>();
             foreach (var sv in b.SimulatedVessels) sim.Add(NameOf(_session.ControllerOf(sv.id)));
             if (sim.Count > 0) return UiStyle.C(UiStyle.Accent, "Close approach: you simulate for " + string.Join(", ", sim.ToArray()));

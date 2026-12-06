@@ -115,6 +115,7 @@ namespace Conjunction
             try { TrackingFilter.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Tracking Station hooks failed (the rest works): " + e); }
             try { StockBehaviour.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Stock overrides failed (the rest works): " + e); }
             RestartFeature.InstallPatch(new HarmonyLib.Harmony("conjunction.restart"));
+            try { LaunchBubble.InstallPatch(new HarmonyLib.Harmony("conjunction.launchbubble")); } catch (Exception e) { Debug.LogError("[Conjunction] Launch bubble hook failed (the rest works): " + e); }
             LoadSettings();
             LaunchGate.Check();
             if (LaunchGate.Ticket != null)

@@ -78,7 +78,7 @@ namespace Conjunction
             {
                 var roster = game.CrewRoster; var server = _s.Kerbals;
                 bool newPlayer = true; foreach (var k in server.Values) if (IsMine(k)) { newPlayer = false; break; }
-                var replace = new List<string>(); int mine = 0, foreign = 0, removed = 0;
+                int mine = 0, foreign = 0, removed = 0;
                 foreach (var pcm0 in new List<ProtoCrewMember>(roster.Crew))
                 {
                     var pcm = pcm0; KerbalInfo k; bool known = server.TryGetValue(pcm.name, out k);
@@ -86,9 +86,8 @@ namespace Conjunction
                     if (known && (inV || IsMine(k))) pcm = FromServer(roster, pcm, k, game.Mode);
                     if (inV) { pcm.rosterStatus = ProtoCrewMember.RosterStatus.Assigned; if (IsMine(k)) mine++; else foreign++; continue; }
                     if (known && IsMine(k)) { pcm.rosterStatus = Free(k.Status); mine++; continue; }
-                    if (!known && newPlayer) continue; // my starting crew: claimed once the game runs
+                    // A new player's stock starting four are not kept on a server (2026-12-06): fresh ones are made below.
                     roster.Remove(pcm); removed++;
-                    if (known && newPlayer) replace.Add(pcm.trait);
                 }
                 foreach (var k in server.Values)
                 {
@@ -98,12 +97,15 @@ namespace Conjunction
                 }
                 if (newPlayer)
                 {
-                    // a new player starts with four of their own, like a stock game: pilot, engineer, scientist, pilot
-                    var have = new List<string>(); foreach (var p in roster.Crew) if (!inVessels.Contains(p.name) && !server.ContainsKey(p.name)) have.Add(p.trait);
-                    replace.Clear();
-                    foreach (var t in new[] { "Pilot", "Engineer", "Scientist", "Pilot" }) { if (have.Contains(t)) have.Remove(t); else replace.Add(t); }
+                    // A new player starts with four of their own instead of the stock four (nobody on a server gets Jebediah, Bill,
+                    // Bob and Valentina): the same jobs and genders, random names nobody on the server has. Claimed by the
+                    // first scan; the server keeps each name to one owner, so a name two players made at once is renamed.
+                    for (int i = 0; i < Starters.Length; i++)
+                    {
+                        var n = NewKerbal(roster, Starters[i].Trait, Starters[i].Gender, true);
+                        if (n != null) { _madeHere.Add(n.name); Debug.Log("[Conjunction] Crew: starting astronaut " + n.name + " (" + Starters[i].Trait + ", " + n.gender + ")"); }
+                    }
                 }
-                foreach (var trait in replace) { var n = NewKerbal(roster, trait); if (n != null) Debug.Log("[Conjunction] Crew: new astronaut " + n.name + " (" + trait + ") in place of a taken starting name"); }
                 _sent.Clear();
                 Debug.Log("[Conjunction] Crew: " + mine + " of mine, " + foreign + " of other players aboard vessels, " + removed + " left out" + (newPlayer ? " (new player)" : ""));
             }
@@ -123,7 +125,7 @@ namespace Conjunction
             if (k.Node == null || k.Node.Length == 0)
             {
                 if (have != null) return have;
-                var blank = new ProtoCrewMember(ProtoCrewMember.KerbalType.Crew, k.Name); roster.AddCrewMember(blank); return blank;
+                return Blank(roster, k.Name);
             }
             try
             {
@@ -140,8 +142,57 @@ namespace Conjunction
             {
                 Debug.LogWarning("[Conjunction] Crew: could not read " + k.Name + " from the server: " + e);
                 if (have != null) return have;
-                var blank = new ProtoCrewMember(ProtoCrewMember.KerbalType.Crew, k.Name); roster.AddCrewMember(blank); return blank;
+                return Blank(roster, k.Name);
             }
+        }
+
+        /// <summary>A kerbal known only by name (another player's crew, no record yet). The name-only constructor leaves no
+        /// experience trait, and loading a part with such a kerbal throws in Part.RegisterCrew and ModuleCommand (2026-12-06):
+        /// give it the Pilot trait until its real record arrives.</summary>
+        public static ProtoCrewMember Blank(KerbalRoster roster, string name)
+        {
+            var pcm = new ProtoCrewMember(ProtoCrewMember.KerbalType.Crew, name);
+            KerbalRoster.SetExperienceTrait(pcm, "Pilot");
+            roster.AddCrewMember(pcm); return pcm;
+        }
+
+        /// <summary>Just before a vessel loads (Vessel.Load prefix, LaunchBubble): every seat its parts name must hold a kerbal
+        /// with a trait. A seat whose kerbal was not in my roster when the vessel was added holds null, and Part.RegisterCrew
+        /// then throws halfway through loading: the vessel comes up with broken or missing parts (2026-12-06, another
+        /// player's ship loading next to mine). Put the kerbal back (from the server's record, else by name).</summary>
+        public static void RepairCrew(Vessel v)
+        {
+            try
+            {
+                if (v == null || v.protoVessel == null || HighLogic.CurrentGame == null) return;
+                var roster = HighLogic.CurrentGame.CrewRoster; int fixedSeats = 0;
+                foreach (var pp in v.protoVessel.protoPartSnapshots)
+                {
+                    if (pp == null || pp.protoModuleCrew == null) continue;
+                    for (int i = 0; i < pp.protoModuleCrew.Count; i++)
+                    {
+                        var pcm = pp.protoModuleCrew[i];
+                        if (pcm == null)
+                        {
+                            string name = pp.protoCrewNames != null && i < pp.protoCrewNames.Count ? pp.protoCrewNames[i] : null;
+                            if (string.IsNullOrEmpty(name)) continue;
+                            pcm = roster.Exists(name) ? roster[name] : Create(HighLogic.CurrentGame, name);
+                            if (pcm == null) continue;
+                            pcm.rosterStatus = ProtoCrewMember.RosterStatus.Assigned;
+                            pp.protoModuleCrew[i] = pcm; fixedSeats++;
+                        }
+                        EnsureTrait(pcm);
+                    }
+                }
+                if (fixedSeats > 0) Debug.Log("[Conjunction] Crew: " + fixedSeats + " empty seat(s) on " + v.vesselName + " filled before it loads");
+            }
+            catch (Exception e) { Debug.LogError("[Conjunction] Crew repair before load: " + e); }
+        }
+
+        /// <summary>Gives a trait-less kerbal (made by an older build or a failed read) the Pilot trait before a part loads it.</summary>
+        public static void EnsureTrait(ProtoCrewMember pcm)
+        {
+            if (pcm != null && pcm.experienceTrait == null) KerbalRoster.SetExperienceTrait(pcm, string.IsNullOrEmpty(pcm.trait) ? "Pilot" : pcm.trait);
         }
 
         /// <summary>A kerbal named by an incoming vessel and missing here: built from the server's record when there is one.</summary>
@@ -149,17 +200,46 @@ namespace Conjunction
         {
             KerbalInfo k; var c = Current;
             if (c != null && c._s.Kerbals.TryGetValue(name, out k)) return FromServer(game.CrewRoster, null, k, game.Mode);
-            var pcm = new ProtoCrewMember(ProtoCrewMember.KerbalType.Crew, name); game.CrewRoster.AddCrewMember(pcm); return pcm;
+            return Blank(game.CrewRoster, name);
         }
 
-        private ProtoCrewMember NewKerbal(KerbalRoster roster, string trait)
+        private struct Starter { public string Trait; public ProtoCrewMember.Gender Gender; }
+        // the stock four's jobs and genders: pilot, engineer, scientist (male), pilot (female)
+        private static readonly Starter[] Starters =
+        {
+            new Starter { Trait = "Pilot", Gender = ProtoCrewMember.Gender.Male }, new Starter { Trait = "Engineer", Gender = ProtoCrewMember.Gender.Male },
+            new Starter { Trait = "Scientist", Gender = ProtoCrewMember.Gender.Male }, new Starter { Trait = "Pilot", Gender = ProtoCrewMember.Gender.Female },
+        };
+        /// <summary>The stock starting four: never made for anyone on a server.</summary>
+        public static readonly HashSet<string> StockNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Jebediah Kerman", "Bill Kerman", "Bob Kerman", "Valentina Kerman" };
+
+        private bool NameFree(KerbalRoster roster, string name)
+        {
+            return !string.IsNullOrEmpty(name) && !StockNames.Contains(name) && !_s.Kerbals.ContainsKey(name) && !roster.Exists(name);
+        }
+
+        private ProtoCrewMember NewKerbal(KerbalRoster roster, string trait, ProtoCrewMember.Gender? gender = null, bool starter = false)
         {
             for (int i = 0; i < 20; i++)
             {
                 var k = roster.GetNewKerbal(ProtoCrewMember.KerbalType.Crew);
                 if (k == null) return null;
-                if (!_s.Kerbals.ContainsKey(k.name)) { if (!string.IsNullOrEmpty(trait)) KerbalRoster.SetExperienceTrait(k, trait); return k; }
-                roster.Remove(k);
+                if (gender.HasValue && k.gender != gender.Value)
+                {
+                    k.gender = gender.Value;
+                    string nm = null;
+                    for (int j = 0; j < 20 && nm == null; j++) { var c = CrewGenerator.GetRandomName(gender.Value, _rng); if (NameFree(roster, c)) nm = c; }
+                    if (nm == null || !k.ChangeName(nm)) { roster.Remove(k); continue; }
+                }
+                if (StockNames.Contains(k.name) || _s.Kerbals.ContainsKey(k.name)) { roster.Remove(k); continue; }
+                if (!string.IsNullOrEmpty(trait)) KerbalRoster.SetExperienceTrait(k, trait);
+                if (starter)
+                {
+                    // ordinary recruits, a little braver than average: no badass, no veteran badge, no experience
+                    k.courage = 0.4f + (float)_rng.NextDouble() * 0.2f; k.stupidity = 0.2f + (float)_rng.NextDouble() * 0.3f;
+                    k.isBadass = false; k.veteran = false; k.rosterStatus = ProtoCrewMember.RosterStatus.Available;
+                }
+                return k;
             }
             return null;
         }
@@ -200,7 +280,7 @@ namespace Conjunction
                         {
                             // I claimed (or made) this name at the same moment as its owner and lost: mine gets a new name
                             string old = pcm.name; _sent.Remove(old); _madeHere.Remove(old);
-                            string fresh = FreshName(roster);
+                            string fresh = FreshName(roster, pcm.gender);
                             if (fresh != null && pcm.ChangeName(fresh)) { Renamed++; Debug.Log("[Conjunction] Crew: " + old + " belongs to " + k.Owner + "; mine is now " + fresh); }
                         }
                         else { roster.Remove(pcm); Debug.Log("[Conjunction] Crew: " + pcm.name + " belongs to " + k.Owner + ": not in my complex"); }
@@ -213,7 +293,7 @@ namespace Conjunction
             foreach (var ap in new List<ProtoCrewMember>(roster.Applicants))
             {
                 if (ap == null || !_s.Kerbals.ContainsKey(ap.name)) continue;
-                string fresh = FreshName(roster), old = ap.name;
+                string fresh = FreshName(roster, ap.gender), old = ap.name;
                 _internal = true;
                 try { if (fresh != null && ap.ChangeName(fresh)) Debug.Log("[Conjunction] Crew: applicant " + old + " is taken on this server; shown as " + fresh); }
                 finally { _internal = false; }
@@ -247,12 +327,12 @@ namespace Conjunction
             return root.ToString();
         }
 
-        private string FreshName(KerbalRoster roster)
+        private string FreshName(KerbalRoster roster, ProtoCrewMember.Gender gender)
         {
             for (int i = 0; i < 20; i++)
             {
-                string n = CrewGenerator.GetRandomName(ProtoCrewMember.Gender.Male, _rng);
-                if (!roster.Exists(n) && !_s.Kerbals.ContainsKey(n)) return n;
+                string n = CrewGenerator.GetRandomName(gender, _rng); // same gender: a name matches the kerbal it goes to
+                if (NameFree(roster, n)) return n;
             }
             return null;
         }

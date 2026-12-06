@@ -261,6 +261,8 @@ namespace Conjunction.Server
             foreach (var c in _conns.Values) if (c.InUniverse) c.Peer.Send(_writer, DeliveryMethod.ReliableOrdered);
         }
 
+        private readonly Dictionary<string, long> _controlAsks = new Dictionary<string, long>(); // "vessel:requester" -> expires (us)
+
         private Conn ControllerOf(Guid vessel)
         {
             foreach (var c in _conns.Values) if (c.Controlling == vessel) return c;
@@ -337,6 +339,8 @@ namespace Conjunction.Server
             if (FloodKick > 0 && c.WindowDrops == FloodKick) { Log(c.Name + " kept flooding (" + c.WindowDrops + " dropped in " + FloodWindowUs / 1000000 + " s): disconnected"); c.Peer.Disconnect(); }
             return false;
         }
+
+        private const double RaceFirstTolS = 1; // two claims this close in game time: the one already on the board keeps it
 
         private double FurthestUt()
         {
@@ -464,6 +468,14 @@ namespace Conjunction.Server
                 bool freed = false;
                 foreach (var v in _vessels.Values) if (v.Custodian != 0 && now - v.LastWriteUs > CustodyTimeoutUs) { v.Custodian = 0; freed = true; }
                 if (freed) BroadcastControl();
+                if (_controlAsks.Count > 0)
+                    foreach (var kv in new List<KeyValuePair<string, long>>(_controlAsks))
+                    {
+                        if (kv.Value > now) continue;
+                        _controlAsks.Remove(kv.Key);
+                        int rid; var req = int.TryParse(kv.Key.Substring(kv.Key.IndexOf(':') + 1), out rid) ? ById(rid) : null;
+                        if (req != null) SendFeedTo(req, "No answer to your control request");
+                    }
                 UpdateSimOrder(now);
                 _writer.Reset(); _writer.Put((byte)MsgType.Roster); _writer.Put(_conns.Count);
                 foreach (var c in _conns.Values) { _writer.Put(c.Id); _writer.Put(c.Scene); _writer.Put(c.Peer.Ping); _writer.Put(_simOrder.IndexOf(c.Id)); _writer.Put(c.Perf);
@@ -491,9 +503,10 @@ namespace Conjunction.Server
 
                 case MsgType.EnterReq:
                 {
+                    // Where a player's clock starts (2026-12-06): a returning player picks up at their own last time,
+                    // never pushed forward; a new player (no time of their own yet) starts at the newest time anyone has reached.
                     KnownPlayer known;
-                    double start = Universe.CommonTime;
-                    if (Universe.Players.TryGetValue(c.Name, out known) && known.UniverseTime > start) start = known.UniverseTime;
+                    double start = Universe.Players.TryGetValue(c.Name, out known) && known.UniverseTime > 0 ? known.UniverseTime : FurthestUt();
                     int visible = 0; foreach (var v in _vessels.Values) if (Visible(c, v)) visible++;
                     _writer.Reset(); _writer.Put((byte)MsgType.SnapshotBegin); _writer.Put(start); _writer.Put(visible);
                     c.Peer.Send(_writer, DeliveryMethod.ReliableOrdered);
@@ -531,11 +544,24 @@ namespace Conjunction.Server
                     if (!Plain(path, "/") || np.Progress.Count >= MaxProgressEntries) break; // security: known shape, bounded
                     if (path.Length > 0 && !np.Progress.Contains(key)) { np.Progress.Add(key); _universeDirty = true; }
                     if (kind != 0 || path.StartsWith("Records")) break;
-                    if (path.Length == 0 || Universe.Firsts.Count >= MaxProgressEntries || Universe.Firsts.Exists(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase))) break;
+                    if (path.Length == 0) break;
+                    // Firsts go by game time (UT), not by who reported first (2026-12-06): a later report with an earlier
+                    // UT takes the title over. Security: the UT may not be later than the player's clock allows, nor earlier
+                    // than the last time they reported (time never moves backwards; a claim "at UT 0" is moved to their clock).
+                    if (double.IsNaN(ut) || double.IsInfinity(ut)) break;
+                    KnownPlayer kpUt; double floor = Universe.Players.TryGetValue(c.Name, out kpUt) ? kpUt.UniverseTime : 0;
+                    ut = Math.Min(Math.Max(ut, floor - RaceFirstTolS), MaxUtOf(c));
                     string nation = NationOf(c.Name);
-                    Universe.Firsts.Add(new RaceFirstRecord { Path = path, Nation = nation, Player = c.Name, Utc = DateTime.UtcNow, UT = ut });
+                    var held = Universe.Firsts.Find(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase));
+                    if (held == null && Universe.Firsts.Count >= MaxProgressEntries) break;
+                    if (held != null && (ut >= held.UT - RaceFirstTolS || string.Equals(held.Player, c.Name, StringComparison.OrdinalIgnoreCase))) break;
+                    string was = held == null ? null : (held.Nation.Length > 0 ? held.Nation : held.Player) + " (" + held.Player + ")";
+                    if (held == null) Universe.Firsts.Add(held = new RaceFirstRecord { Path = path });
+                    held.Nation = nation; held.Player = c.Name; held.Utc = DateTime.UtcNow; held.UT = ut;
                     SaveUniverse();
-                    SendFeed("FIRST: " + (nation.Length > 0 ? nation : c.Name) + " - " + RaceFirst.Title(path) + " (" + c.Name + ")", FeedKind.Achievement);
+                    if (was != null) Log("First reassigned by game time: " + path + " now " + c.Name + " at UT " + ut.ToString("F0") + ", was " + was);
+                    SendFeed("FIRST: " + (nation.Length > 0 ? nation : c.Name) + " - " + RaceFirst.Title(path) + " (" + c.Name + ")"
+                             + (was != null ? ", earlier in game time than " + was : ""), FeedKind.Achievement);
                     SendBoard(null);
                     break;
                 }
@@ -743,6 +769,10 @@ namespace Conjunction.Server
                     { _permRefusals++; break; }
                     // limits.md: every new vessel, however it was made (VAB / SPH, KSC launch dialog, split, cheat), is checked here
                     string newOwner = rec == null ? EvaOwner(blob) : null; if (rec == null && newOwner.Length == 0) newOwner = c.Name;
+                    // Undocking: the split-off half belongs to whoever its parts came from, not to the simulator that wrote it first.
+                    string splitFrom = rec == null && newOwner == c.Name && !facts.IsDebris ? SplitOwner(c, facts) : null;
+                    if (splitFrom != null) newOwner = splitFrom;
+                    Conn handBack = null;
                     if (rec == null ? !AdmitNewVessel(c, blob, facts, newOwner) : !AdmitWrite(c, rec, blob, facts)) break;
                     bool announce = false;
                     if (rec == null)
@@ -753,7 +783,13 @@ namespace Conjunction.Server
                         SendMeta(null, blob.Id, rec);
                         Log(c.Name + " added vessel '" + blob.Name + "' " + blob.Id.ToString("N").Substring(0, 8) + " (" + blob.Data.Length + " bytes, " + facts.Parts + " parts, " + (facts.Type.Length > 0 ? facts.Type : "?") + ")");
                         announce = !facts.IsDebris && !facts.Exempt && c.InUniverse; // limits.md: fresh counts for the launch check, once stored
+                        if (splitFrom != null)
+                        {
+                            handBack = OnlineByName(splitFrom); if (handBack != null && !handBack.InUniverse) handBack = null;
+                            Log("'" + blob.Name + "' " + blob.Id.ToString("N").Substring(0, 8) + " split off in " + c.Name + "'s simulation: its parts are " + splitFrom + "'s, so it is theirs" + (handBack != null ? " (custody back to them)" : ""));
+                        }
                     }
+                    NoteParts(blob.Id, facts, rec.Owner);
                     // changedUT never goes back (a write from a player behind it cannot make it "older")
                     if (double.IsNaN(blob.ChangedUT) || double.IsInfinity(blob.ChangedUT)) blob.ChangedUT = 0;
                     // Security: never later than the sender's own clock allows (else 1e300 would make every honest write stale)
@@ -766,7 +802,8 @@ namespace Conjunction.Server
                     _writer.Reset(); _writer.Put((byte)MsgType.VesselUpdate); Wire.PutVessel(_writer, blob);
                     RelayVisible(c, rec);
                     // Nobody flies it: whoever just wrote it is its custodian from now on.
-                    if (ControllerOf(blob.Id) == null && rec.Custodian != c.Id) { rec.Custodian = c.Id; BroadcastControl(); }
+                    if (handBack != null) { rec.Custodian = handBack.Id; BroadcastControl(); }
+                    else if (ControllerOf(blob.Id) == null && rec.Custodian != c.Id) { rec.Custodian = c.Id; BroadcastControl(); }
                     break;
                 }
                 case MsgType.VesselRemove:
@@ -840,6 +877,46 @@ namespace Conjunction.Server
                         if (c.Controlling != Guid.Empty && _vessels.TryGetValue(c.Controlling, out left)) { left.Custodian = c.DelegateTo != 0 ? c.DelegateTo : c.Id; left.LastWriteUs = MonoClock.NowUs; }
                         c.Controlling = id; c.DelegateTo = 0; BroadcastControl();
                     }
+                    break;
+                }
+                case MsgType.ControlRequest:
+                {
+                    if (!c.InUniverse) break;
+                    var id = Wire.GetGuid(r);
+                    var pilot = ControllerOf(id);
+                    if (pilot == null || pilot == c || c.Aboard != id) break; // nobody flies it (just take it) / not aboard
+                    // design.md 5a: flying needs Fly; without it only the owner, flying it, can hand it over
+                    if (LevelOf(c.Name, id) < Access.Fly && !string.Equals(pilot.Name, OwnerName(id), StringComparison.OrdinalIgnoreCase))
+                    { SendFeedTo(c, "You need Fly permission on " + NameOf(id) + " to ask for control (owner " + OwnerName(id) + ")"); break; }
+                    var key = id.ToString("N") + ":" + c.Id; long now = MonoClock.NowUs; long until;
+                    if (_controlAsks.TryGetValue(key, out until) && until > now) break; // already asked
+                    _controlAsks[key] = now + Protocol.ControlAskSeconds * 1000000L;
+                    _writer.Reset(); _writer.Put((byte)MsgType.ControlAsk); Wire.PutGuid(_writer, id); _writer.Put(c.Id); _writer.Put(c.Name);
+                    pilot.Peer.Send(_writer, DeliveryMethod.ReliableOrdered);
+                    SendFeedTo(c, "Asked " + pilot.Name + " for control of " + NameOf(id));
+                    Log(c.Name + " asked " + pilot.Name + " for control of " + NameOf(id));
+                    break;
+                }
+                case MsgType.ControlAnswer:
+                {
+                    if (!c.InUniverse) break;
+                    var id = Wire.GetGuid(r); int reqId = r.GetInt(); bool ok = r.GetBool();
+                    var key = id.ToString("N") + ":" + reqId; long until;
+                    if (!_controlAsks.TryGetValue(key, out until)) break;
+                    _controlAsks.Remove(key);
+                    var req = ById(reqId);
+                    if (ControllerOf(id) != c || until < MonoClock.NowUs) break; // not theirs to give (any more), or too late
+                    if (req == null || !req.InUniverse || req.Aboard != id) { SendFeedTo(c, "They are no longer aboard " + NameOf(id)); break; }
+                    if (!ok) { SendFeedTo(req, c.Name + " kept control of " + NameOf(id)); Log(c.Name + " kept control of " + NameOf(id)); break; }
+                    // Hand over: the requester flies it from now; the old pilot stays aboard, view only. The ship the requester
+                    // flew before stays with the machine that simulated it (as on any switch).
+                    VesselRecord left;
+                    if (req.Controlling != Guid.Empty && req.Controlling != id && _vessels.TryGetValue(req.Controlling, out left)) { left.Custodian = req.DelegateTo != 0 ? req.DelegateTo : req.Id; left.LastWriteUs = MonoClock.NowUs; }
+                    c.Controlling = Guid.Empty; c.DelegateTo = 0;
+                    req.Controlling = id; req.DelegateTo = 0;
+                    BroadcastControl();
+                    SendFeedTo(req, "You have control of " + NameOf(id)); SendFeedTo(c, req.Name + " now has control of " + NameOf(id));
+                    Log(c.Name + " handed control of " + NameOf(id) + " to " + req.Name);
                     break;
                 }
                 case MsgType.Near:
@@ -1265,12 +1342,17 @@ namespace Conjunction.Server
         /// A player reports one astronaut. A name nobody has is claimed for them; their own is updated (a death counts only
         /// here: the owner's game); anyone else's is refused and the true record sent back so their game can correct itself.
         /// </summary>
+        public static readonly HashSet<string> StockKerbals = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Jebediah Kerman", "Bill Kerman", "Bob Kerman", "Valentina Kerman" };
+
         private void KerbalReport(Conn c, KerbalInfo k)
         {
             KerbalRecord rec;
             if (!Universe.Kerbals.TryGetValue(k.Name, out rec))
             {
                 if (k.Removed) return;
+                // Nobody on a server gets the stock starting four (2026-12-06): new players start with four random kerbals.
+                // Names already owned (servers older than this rule) stay with their owner.
+                if (StockKerbals.Contains(k.Name)) { _kerbalRefusals++; SendFeedTo(c, k.Name + " is not available on this server"); return; }
                 int mine = 0; foreach (var x in Universe.Kerbals.Values) if (string.Equals(x.Owner, c.Name, StringComparison.OrdinalIgnoreCase)) mine++;
                 if (mine >= MaxKerbalsPerPlayer) { _kerbalRefusals++; SendFeedTo(c, "You already have " + mine + " astronauts"); return; }
                 Universe.Kerbals[k.Name] = new KerbalRecord { Owner = c.Name, Status = k.Status, Node = k.Node, ChangedUtc = DateTime.UtcNow };

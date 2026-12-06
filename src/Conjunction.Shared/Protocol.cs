@@ -12,6 +12,7 @@ namespace Conjunction.Shared
     {
         public const ushort Version = 18; // 16: key-pair identity, encrypted sessions (Security.cs); 17: facilities, bubbles; 18: chat
         public const string ModVersion = "0.12.0-b"; // "-b" = beta: the b comes off for the official release (a release sorts after its beta)
+        public const int ControlAskSeconds = 30; // a control request not answered within this is dropped
         /// <summary>Oldest protocol this build still speaks (design.md 5d version compatibility, docs/compatibility.md). Equal to
         /// Version until an older message set is kept alive for a release; raise it when an old set is dropped.</summary>
         public const ushort MinVersion = 18;
@@ -93,6 +94,10 @@ namespace Conjunction.Shared
         Chat = 54,          // S->C reliable: ChatLine (channel, from id, name, nation, text, filter spans)
         ChatNotice = 55,    // S->C reliable: ChatRefusal, seconds (mute time left, else 0): why my line was not passed on
         ChatState = 56,     // S->C reliable: muted (bool), seconds left (-1 = until unmuted), reason. On join and on every change.
+        // ---- Control hand-over by request (2026-12-06). New types only: an older peer ignores them (no answer = times out) ----
+        ControlRequest = 57, // C->S reliable: vessel. "Let me fly the ship I am aboard" (its pilot is asked)
+        ControlAsk = 58,     // S->C reliable: vessel, requester id, requester name. To the pilot: approve or deny within ControlAskSeconds
+        ControlAnswer = 59,  // C->S reliable: vessel, requester id, approve (bool)
         // ---- M10: game settings from the web admin (GameSettings.cs) ----
         GameSettings = 39,   // S->C reliable: preset, wantSchema, n x (node, field, value). In the snapshot and on every change.
         SettingsSchema = 40, // C->S reliable: int length + deflated JSON (SettingsSchema), only when asked
@@ -589,6 +594,9 @@ namespace Conjunction.Shared
             a = Access.None; return false;
         }
     }
+
+    /// <summary>A control request for the pilot to answer (MsgType.ControlAsk).</summary>
+    public struct ControlAskInfo { public Guid Vessel; public int From; public string Name; }
 
     public sealed class PlayerInfo
     {

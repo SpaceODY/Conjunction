@@ -72,6 +72,8 @@ namespace Conjunction.Shared
         /// crashed another game and credited escape milestones, 2026-12-06). Never stored nor relayed.</summary>
         public bool NonFinite;
         public HashSet<string> PartNames = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>Each part's persistentId (stable through docking and undocking): who a split-off piece came from.</summary>
+        public List<uint> PartIds = new List<uint>();
 
         public bool IsDebris => Type == "Debris";
         /// <summary>A kerbal on EVA, a flag, an asteroid / comet: never counted as one of a player's vessels.</summary>
@@ -104,6 +106,7 @@ namespace Conjunction.Shared
                 else if (depth == 1 && klen == 3 && string.CompareOrdinal(text, a, "sit", 0, 3) == 0) f.Sit = text.Substring(vs, b - vs);
                 else if (inPart && depth == partDepth && klen == 4 && string.CompareOrdinal(text, a, "name", 0, 4) == 0) f.PartNames.Add(text.Substring(vs, b - vs));
                 else if (inPart && depth == partDepth && klen == 4 && string.CompareOrdinal(text, a, "crew", 0, 4) == 0 && vs < b) f.Crew++;
+                else if (inPart && depth == partDepth && klen == 12 && string.CompareOrdinal(text, a, "persistentId", 0, 12) == 0) { uint pid; if (uint.TryParse(text.Substring(vs, b - vs), out pid)) f.PartIds.Add(pid); }
                 else if ((inOrbit && depth == 2 || depth == 1 && klen == 3 && (string.CompareOrdinal(text, a, "lat", 0, 3) == 0 || string.CompareOrdinal(text, a, "lon", 0, 3) == 0 || string.CompareOrdinal(text, a, "alt", 0, 3) == 0))
                          && NotFinite(text, vs, b)) f.NonFinite = true;
             }

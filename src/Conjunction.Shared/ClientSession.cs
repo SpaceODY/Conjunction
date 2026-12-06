@@ -525,6 +525,24 @@ namespace Conjunction.Shared
         }
 
         /// <summary>Tell the server which vessel this player is flying (Guid.Empty = none).</summary>
+        /// <summary>Ask the pilot of the ship I am aboard to hand it over (they approve or deny).</summary>
+        public void SendControlRequest(Guid id)
+        {
+            if (!CanSend || !InUniverse || id == Guid.Empty) return;
+            _writer.Reset(); _writer.Put((byte)MsgType.ControlRequest); Wire.PutGuid(_writer, id);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+        }
+
+        public void SendControlAnswer(Guid id, int requester, bool approve)
+        {
+            if (!CanSend || !InUniverse) return;
+            _writer.Reset(); _writer.Put((byte)MsgType.ControlAnswer); Wire.PutGuid(_writer, id); _writer.Put(requester); _writer.Put(approve);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+        }
+
+        /// <summary>Control requests for ships I fly, oldest first (UniverseSync shows them).</summary>
+        public readonly Queue<ControlAskInfo> ControlAsks = new Queue<ControlAskInfo>();
+
         public void SendControl(Guid id)
         {
             if (!CanSend || !InUniverse) return;
@@ -879,6 +897,12 @@ namespace Conjunction.Shared
                 {
                     var why = (ChatRefusal)r.GetByte(); int sec = r.GetInt();
                     ChatNote(_chatLast, Chat.RefusalText(why, sec));
+                    break;
+                }
+                case MsgType.ControlAsk:
+                {
+                    var a = new ControlAskInfo { Vessel = Wire.GetGuid(r), From = r.GetInt(), Name = Plain(r.GetString(64)) };
+                    if (ControlAsks.Count < 8) ControlAsks.Enqueue(a);
                     break;
                 }
                 case MsgType.ChatState:

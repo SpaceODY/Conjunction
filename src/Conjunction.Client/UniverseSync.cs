@@ -147,6 +147,7 @@ namespace Conjunction
                         // Stock loading does not mark crew as assigned (a normal save already says so). Without this
                         // a kerbal sitting in a vessel would also be offered for the next launch.
                         var have = game.CrewRoster[name];
+                        CrewSync.EnsureTrait(have);
                         if (have.type != ProtoCrewMember.KerbalType.Tourist) have.type = ProtoCrewMember.KerbalType.Crew;
                         if (have.rosterStatus != ProtoCrewMember.RosterStatus.Assigned) have.rosterStatus = ProtoCrewMember.RosterStatus.Assigned;
                         continue;
@@ -272,6 +273,7 @@ namespace Conjunction
 
             ApplyRemoteEvents();
             UpdateControl();
+            if (HighLogic.LoadedScene == GameScenes.FLIGHT) ShowControlAsks();
             if (HighLogic.LoadedScene == GameScenes.FLIGHT) SendLoadedVessels();
             DetectVanished();
 
@@ -303,7 +305,7 @@ namespace Conjunction
             {
                 _reconnecting = true; _lostAt = now; _nextReconnect = now + 1f; _attempts = 0; _wasConnected = false;
                 _announced = false; LostDetail = "";
-                Bubble.Unhook();
+                Bubble.Unhook(); ReleaseViewOnly(); // alone now: whatever I am on is mine to fly
                 Debug.LogWarning("[Conjunction] Connection lost (" + _session.StatusText + "); reconnecting");
             }
             if (!_announced && now - _lostAt >= LostGrace)
@@ -403,6 +405,7 @@ namespace Conjunction
             _reconnecting = false; _pendingRemoves.Clear(); _gone.Clear();
             Active = false;
             Unhook();
+            ReleaseViewOnly();
             _nextSend.Clear(); _urgent.Clear(); _lastSent.Clear(); _reported.Clear(); _present.Clear();
             Warning = "";
             if (tellServer) _session.LeaveUniverse();
@@ -414,9 +417,83 @@ namespace Conjunction
             Guid want = active != null ? active.id : Guid.Empty;
             if (want != _sentControl) { _sentControl = want; _session.SendControl(want); }
 
-            if (active != null && _session.ControlledByOther(active.id))
-                Warning = "Another player is flying this vessel. What you do to it here is not saved.";
-            else if (Warning.StartsWith("Another player")) Warning = "";
+            // Another player flies the ship I am on (2026-12-06): view only. Its motion, staging and engines come from
+            // the pilot; my controls, action groups, staging and part right-click actions are locked until they let go.
+            bool viewOnly = active != null && _session.ControlledByOther(active.id);
+            if (viewOnly)
+            {
+                PlayerInfo p; int pilot = _session.ControllerOf(active.id);
+                string who = _session.Players.TryGetValue(pilot, out p) && p.Name.Length > 0 ? p.Name : "Another player";
+                Warning = who + " is flying this vessel - view only";
+                if (!_viewOnlyLock)
+                {
+                    InputLockManager.SetControlLock(ViewOnlyControls, ViewOnlyLock); _viewOnlyLock = true;
+                    Debug.Log("[Conjunction] View only: " + who + " is flying " + active.vesselName);
+                }
+            }
+            else
+            {
+                if (Warning.EndsWith(" - view only")) Warning = "";
+                ReleaseViewOnly();
+            }
+        }
+
+        private const string ViewOnlyLock = "ConjunctionViewOnly";
+        private const ControlTypes ViewOnlyControls = ControlTypes.ALL_SHIP_CONTROLS | ControlTypes.TWEAKABLES | ControlTypes.TWEAKABLES_ANYCONTROL
+                                                      | ControlTypes.TWEAKABLES_FULLONLY | ControlTypes.ACTIONS_ALL | ControlTypes.GROUPS_ALL | ControlTypes.STAGING;
+        private bool _viewOnlyLock;
+        private void ReleaseViewOnly()
+        {
+            if (!_viewOnlyLock) return;
+            InputLockManager.RemoveControlLock(ViewOnlyLock); _viewOnlyLock = false;
+            Debug.Log("[Conjunction] View only: released");
+        }
+        public bool ViewOnly => _viewOnlyLock;
+
+        // ---------------------------------------------------------------- control hand-over by request (2026-12-06)
+
+        private float _askedAt = -100f;
+        /// <summary>View only: ask the pilot to hand the ship over (the window's "Request control" button).</summary>
+        public bool RequestControl()
+        {
+            var v = HighLogic.LoadedScene == GameScenes.FLIGHT ? FlightGlobals.ActiveVessel : null;
+            if (v == null || !_viewOnlyLock || Time.realtimeSinceStartup - _askedAt < 5f) return false;
+            _askedAt = Time.realtimeSinceStartup;
+            _session.SendControlRequest(v.id);
+            Debug.Log("[Conjunction] Asked for control of " + v.vesselName);
+            return true;
+        }
+        public bool RequestPending => Time.realtimeSinceStartup - _askedAt < Protocol.ControlAskSeconds && _viewOnlyLock;
+
+        private PopupDialog _askDialog; private ControlAskInfo _ask; private float _askShownAt;
+        /// <summary>Someone aboard my ship asks to fly it: Approve / Deny (no answer = it lapses on the server).</summary>
+        private void ShowControlAsks()
+        {
+            if (_askDialog != null)
+            {
+                bool stillMine = FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.id == _ask.Vessel && !_session.ControlledByOther(_ask.Vessel);
+                if (!stillMine || Time.realtimeSinceStartup - _askShownAt > Protocol.ControlAskSeconds) { _askDialog.Dismiss(); _askDialog = null; }
+                return;
+            }
+            if (_session.ControlAsks.Count == 0) return;
+            _ask = _session.ControlAsks.Dequeue();
+            var v = FlightGlobals.FindVessel(_ask.Vessel);
+            if (v == null || v != FlightGlobals.ActiveVessel) { _session.SendControlAnswer(_ask.Vessel, _ask.From, false); return; }
+            var a = _ask; _askShownAt = Time.realtimeSinceStartup;
+            Debug.Log("[Conjunction] " + a.Name + " asks for control of " + v.vesselName);
+            _askDialog = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new MultiOptionDialog("ConjunctionControlAsk", a.Name + " is aboard " + v.vesselName + " and asks to fly it. You would stay aboard, view only, until they hand it back.",
+                    "Control request", HighLogic.UISkin, 380f,
+                    new DialogGUIButton("Hand over to " + a.Name, () => Answer(a, true), true),
+                    new DialogGUIButton("Keep control", () => Answer(a, false), true)),
+                false, HighLogic.UISkin);
+            _askDialog.onDestroy.AddListener(() => _askDialog = null);
+        }
+
+        private void Answer(ControlAskInfo a, bool ok)
+        {
+            _session.SendControlAnswer(a.Vessel, a.From, ok);
+            Debug.Log("[Conjunction] Control request from " + a.Name + ": " + (ok ? "handed over" : "kept"));
         }
 
         /// <summary>
