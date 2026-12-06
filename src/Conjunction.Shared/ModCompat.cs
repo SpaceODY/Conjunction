@@ -95,6 +95,7 @@ namespace Conjunction.Shared
         public sealed class Finding
         {
             public Level Level; public string Mod, Text;
+            public bool Fixable; // a required mod that is missing or at another version: CKAN can install it (not Conjunction itself)
             public override string ToString() { return Level + ": " + Text; }
         }
 
@@ -122,9 +123,13 @@ namespace Conjunction.Shared
             foreach (var d in pack.Depends)
             {
                 var m = mine.Find(d.Id);
-                if (m == null) { add(Level.Block, d.Id, "Missing: " + d.Id + (d.Version != null ? " " + d.Version : "") + " (the server requires it)."); continue; }
+                bool ckan = !string.Equals(d.Id, "Conjunction", StringComparison.OrdinalIgnoreCase) && FindBlocked(d.Id) == null;
+                if (m == null) { add(Level.Block, d.Id, "Missing: " + d.Id + (d.Version != null ? " " + d.Version : "") + " (the server requires it)."); f[f.Count - 1].Fixable = ckan; continue; }
                 if (d.Version != null && CompareVersions(m.Version, d.Version) != 0)
+                {
                     add(Level.Block, d.Id, d.Id + ": the server requires " + d.Version + ", you have " + (m.Version.Length > 0 ? m.Version : "an unknown version") + ".");
+                    f[f.Count - 1].Fixable = ckan;
+                }
             }
 
             foreach (var m in mine.Mods)

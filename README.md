@@ -161,14 +161,36 @@ Requirements:
 
 Then:
 1. Make a fresh copy of KSP 1.12.5 just for Conjunction, then copy `GameData/Conjunction` from a release into its
-   `GameData` folder.
-2. Start KSP (from the copied folder). Without Harmony or ModuleManager, Conjunction says what is missing and won't connect.
+   `GameData` folder, and `ConjunctionLauncher.exe` next to `KSP_x64.exe`.
+2. Start **ConjunctionLauncher.exe**, never KSP directly. KSP started any other way (the exe, Steam, a shortcut) shows
+   *"Please start KSP from the Conjunction launcher"* and a Quit button. There is no single-player path in this install.
+
+The launcher runs on Windows 10/11 with nothing else to install (it uses the .NET Framework that ships with Windows).
 
 There are no release downloads yet (see Status). Full steps: [Player Guide](docs/player-guide.md).
 
 ---
 
 ## Playing
+
+**The launcher** works like a game's multiplayer server list:
+- Type your **player name** at the top. It is how other players and the server know you.
+- **Add Server**: a name for your list, the address your host gave you (`host:port`, port 7654 if left out), and the
+  password if the server has one. **Edit** and **Remove** change the list. Each row shows whether the server is up,
+  its name, players online and your ping; it refreshes every 15 seconds or with **Refresh**.
+- **Join Server** (or double-click): the launcher asks the server for its list of required mods and checks your
+  `GameData` against it:
+  - green: matches the server;
+  - amber (warning, you can *Start anyway*): a mod not yet verified with Conjunction, newer than the newest verified
+    version, or installed but not on the server's list (if it adds parts, the server will refuse you);
+  - red (stops the launch): wrong KSP version, a required mod missing or at another version, or a mod known not to work
+    with Conjunction (see the block list below). If CKAN (`ckan-windows.exe`) is next to the launcher, **Install with
+    CKAN** installs the missing required mods from their authors' own download sites.
+  - When everything matches, KSP starts. At the main menu, **Enter Universe** (it replaces *Start Game*) joins that
+    server and drops you at its Space Center.
+- Your server list and name are kept in `ConjunctionLauncher.json` next to the launcher. Passwords are stored there and
+  are never put on KSP's command line.
+
 
 ### In-game UI
 
@@ -208,6 +230,16 @@ Full steps, including Linux with systemd and remote access: [Server Host Guide](
 4. Players connect to your address on the UDP port (default **7654**). With playit.gg, create a UDP tunnel to that port.
 
 Command-line options: `--data <folder>` (default `./data`) and `--port <udp port>`.
+
+**Required mods (`data/modpack.ckan`).** The server tells the launcher which mods players need. Without this file it
+requires stock KSP 1.12.5 plus Conjunction (same version as the server), Harmony and ModuleManager. To require mods,
+install them in your own KSP with CKAN, use CKAN's *Export modpack*, and save the file as `data/modpack.ckan`
+(a CKAN metapackage: each mod's CKAN identifier and exact version). The server only publishes that list; it never
+hosts mod files. It refuses to start if the file is broken or names a blocked mod.
+
+**Blocked mods** (known not to work with Conjunction; no override): Principia, FMRS, KRASH, KSP Recall, KSP1 Retooled,
+LunaMultiplayer, DarkMultiPlayer, PhysicsRangeExtender, Kerbalism, Kerbal Construction Time, RP-1, BDArmory,
+VesselMover, HyperEdit, KAS, KIS. A mod leaves the list in the release that supports it.
 
 ### config.json
 | Setting | Default | Meaning |
@@ -320,10 +352,9 @@ Found a security problem? Please open an issue that says *security* without the 
 
 ## Planned
 
-- **Mod sync (CKAN-based):** the server publishes its list of required gameplay mods and versions. An *optional*
-  launcher installs that exact set into your KSP through CKAN, fetching every mod from its author's own download
-  host. The server never hosts mod files. Players who manage mods by hand don't need the launcher. Every player is
-  checked when joining, and the server names any mod that differs.
+- **Mod sync, next steps:** the launcher already checks your mods against the server and can install missing ones
+  through CKAN. Next: updating Conjunction itself from a release, and the join check naming the mod that differs
+  (DLL and ModuleManager config hashes) instead of only refusing a different part list.
 - **Mod support:** Scatterer, EVE, MechJeb, Kerbal Engineer Redux and FreeIVA are tested first. Request others in
   [Issues](../../issues).
 - More permission features: ownership transfer between players (the receiver must accept), Klaw capture seizing a
@@ -361,11 +392,13 @@ are never committed here.
 ```
 dotnet build src/Conjunction.Client -c Release -p:KspDir="C:/path/to/Kerbal Space Program"
 dotnet publish src/Conjunction.Server -c Release -r win-x64     # or linux-x64
+dotnet build src/Conjunction.Launcher -c Release                 # Windows only
 ```
 
 Source layout:
 - `src/Conjunction.Client`: the KSP plugin (.NET Framework 4.7.2, Unity 2019.4)
 - `src/Conjunction.Server`: the dedicated server (.NET 8 console app)
+- `src/Conjunction.Launcher`: the launcher (WPF, .NET Framework 4.7.2, Windows)
 - `src/Conjunction.Shared`: the wire protocol and code shared by both
 - `third_party/LiteNetLib`: the networking library, vendored with small patches listed in `README-CONJUNCTION.md`
 

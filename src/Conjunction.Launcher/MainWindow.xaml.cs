@@ -287,19 +287,45 @@ namespace Conjunction.Launcher
             bool warned = lines.Any(l => l.Brush == B("Warn"));
             if (blocked)
             {
-                JoinStatus.Text = "Your KSP does not match " + it.Title + " (" + pack.Depends.Count + " required mod" + (pack.Depends.Count == 1 ? "" : "s") + "). Fix the red lines first."
-                                + " Automatic install through CKAN is coming next.";
+                var blocks = found.Where(x => x.Level == ModCompat.Level.Block).ToList();
+                bool fixable = blocks.All(x => x.Fixable);
+                string ckan = CkanRunner.Find(AppDomain.CurrentDomain.BaseDirectory, _kspDir);
+                JoinStatus.Text = "Your KSP does not match " + it.Title + " (" + pack.Depends.Count + " required mod" + (pack.Depends.Count == 1 ? "" : "s") + "). "
+                                + (!fixable ? "Fix the red lines first."
+                                   : ckan != null ? "CKAN can install the missing mods from their authors' sites."
+                                   : "Put ckan-windows.exe (github.com/KSP-CKAN/CKAN/releases) next to this launcher to install them automatically, or install them by hand.");
                 JoinStatus.Foreground = B("Bad");
                 LaunchBtn.Visibility = Visibility.Collapsed;
+                if (fixable && ckan != null)
+                {
+                    _sync = () => SyncWithCkan(it, pack, ckan, blocks, lines);
+                    LaunchBtn.Content = "Install with CKAN"; LaunchBtn.Visibility = Visibility.Visible;
+                }
                 return;
             }
+            _sync = null;
             JoinStatus.Text = warned ? "Your mods match the server, with warnings." : "Your mods match the server.";
             LaunchBtn.Content = warned ? "Start anyway" : "Start KSP";
             LaunchBtn.Visibility = Visibility.Visible;
             if (!warned) Launch(it);
         }
 
-        private void Launch_Click(object sender, RoutedEventArgs e) { if (_joining != null) Launch(_joining); }
+        private Action _sync; // set while the join dialog offers "Install with CKAN"
+        private void Launch_Click(object sender, RoutedEventArgs e) { if (_sync != null) { var s = _sync; _sync = null; s(); } else if (_joining != null) Launch(_joining); }
+
+        private async void SyncWithCkan(ServerItem it, ModPack pack, string ckan, List<ModCompat.Finding> fixable, List<Line> lines)
+        {
+            int seq = _joinSeq;
+            LaunchBtn.Visibility = Visibility.Collapsed;
+            JoinStatus.Text = "CKAN is installing the server's mods …"; JoinStatus.Foreground = B("Dim");
+            var log = new ObservableCollection<Line>(lines);
+            Findings.ItemsSource = log;
+            string err = await CkanRunner.Sync(ckan, _kspDir, pack, fixable, _installed,
+                line => Dispatcher.BeginInvoke(new Action(() => { log.Add(new Line { Text = line, Brush = B("Dim") }); while (log.Count > 300) log.RemoveAt(0); })));
+            if (seq != _joinSeq || JoinOverlay.Visibility != Visibility.Visible) return;
+            if (err != null) { JoinFail(err); return; }
+            ShowCheck(it, pack); // check again: launches if everything now matches
+        }
         private void JoinCancel_Click(object sender, RoutedEventArgs e) { _joinSeq++; JoinOverlay.Visibility = Visibility.Collapsed; JoinStatus.Foreground = B("Dim"); }
 
         private bool KspRunning()
