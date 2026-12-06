@@ -43,6 +43,7 @@ namespace Conjunction.Launcher
             ScanInstall();
             UpdateButtons();
             LoadWallpaper();
+            Loaded += (s, e) => GlassBackdrop(this);
             LauncherVer.Text = "Launcher " + Version();
             SourceInitialized += (s, e) => DarkTitleBar();
 
@@ -157,11 +158,43 @@ namespace Conjunction.Launcher
                     if (rel.Length > 0 && ModCompat.CompareVersions(rel, Version()) > 0) continue;
                     if (pick == null || (rel.Length > 0 && (best == null || best.Length == 0 || ModCompat.CompareVersions(rel, best) >= 0))) { pick = o; best = rel; }
                 }
+                // dev: --wall <id> shows a given photo (used to check button contrast on every wallpaper)
+                var a = Environment.GetCommandLineArgs(); int w = Array.IndexOf(a, "--wall");
+                if (w > 0 && w + 1 < a.Length) foreach (var o in list) if (MiniJson.Str(o, "id") == a[w + 1]) pick = o;
                 if (pick == null) return;
                 Wallpaper.Source = new BitmapImage(new Uri("pack://application:,,,/Assets/Wallpapers/" + MiniJson.Str(pick, "id") + ".jpg"));
                 CreditText.Text = MiniJson.Str(pick, "title") + ". " + MiniJson.Str(pick, "credit");
             }
             catch (Exception) { /* the plain background is fine */ }
+        }
+
+        // Glass buttons show the blurred wallpaper behind them (BlurHost), cut to their own rectangle, the way CSS backdrop-filter
+        // does on the web admin. Each one gets its own VisualBrush whose viewbox follows the button's position.
+        private void GlassBackdrop(DependencyObject root)
+        {
+            var glass = (Style)FindResource("GlassButton");
+            foreach (var child in LogicalTreeHelper.GetChildren(root))
+            {
+                var d = child as DependencyObject; if (d == null) continue;
+                var b = d as Button;
+                if (b != null && b.Style == glass)
+                {
+                    var brush = new VisualBrush(BlurHost) { ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.Fill };
+                    b.Tag = brush;
+                    EventHandler sync = (s, e) =>
+                    {
+                        if (!b.IsVisible || b.ActualWidth <= 0) return;
+                        try
+                        {
+                            var r = b.TransformToVisual(BlurHost).TransformBounds(new Rect(0, 0, b.ActualWidth, b.ActualHeight));
+                            if (brush.Viewbox != r) brush.Viewbox = r;
+                        }
+                        catch (InvalidOperationException) { /* not in the tree yet */ }
+                    };
+                    b.LayoutUpdated += sync;
+                }
+                GlassBackdrop(d);
+            }
         }
 
         [System.Runtime.InteropServices.DllImport("dwmapi.dll")]

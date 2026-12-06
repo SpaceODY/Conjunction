@@ -21,6 +21,16 @@
     <SolidColorBrush x:Key="Good" Color="#6FD09A"/>
     <SolidColorBrush x:Key="Warn" Color="#F0C264"/>
     <SolidColorBrush x:Key="Bad" Color="#FF7A70"/>
+    <!-- glass buttons over the wallpaper (Theme.md "Buttons"): blurred backdrop + white tint + light stroke + top highlight + shadow -->
+    <SolidColorBrush x:Key="GlassFill" Color="#24FFFFFF"/>
+    <SolidColorBrush x:Key="GlassFillHover" Color="#38FFFFFF"/>
+    <SolidColorBrush x:Key="GlassFillPress" Color="#14FFFFFF"/>
+    <SolidColorBrush x:Key="GlassStroke" Color="#4DFFFFFF"/>
+    <SolidColorBrush x:Key="GlassHighlight" Color="#40FFFFFF"/>
+    <SolidColorBrush x:Key="GlassFallback" Color="#E6161D28"/>
+    <SolidColorBrush x:Key="GlassShade" Color="#38090D14"/>
+    <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+    <DropShadowEffect x:Key="BtnShadow" Color="#03060A" BlurRadius="16" ShadowDepth="3" Direction="270" Opacity="0.55"/>
     <FontFamily x:Key="Sans">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="Display">Segoe UI Variable Display, Segoe UI</FontFamily>
     <CornerRadius x:Key="R">4</CornerRadius>
@@ -60,9 +70,13 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource R}" Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
+            <Grid>
+              <Border CornerRadius="{StaticResource R}" Background="{StaticResource AccentFill}" Effect="{StaticResource BtnShadow}"/>
+              <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource R}" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+              <Border Margin="1" CornerRadius="3" BorderThickness="0,1,0,0" BorderBrush="{StaticResource GlassHighlight}" IsHitTestVisible="False"/>
+            </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource AccentHover}"/></Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger>
@@ -77,6 +91,39 @@
       <Setter Property="Foreground" Value="{StaticResource Accent}"/>
       <Setter Property="Padding" Value="6,2"/>
       <Setter Property="FontSize" Value="13"/>
+    </Style>
+
+    <!-- Glass: secondary buttons that sit on the wallpaper. Tag carries the blurred-backdrop brush (MainWindow.GlassBackdrop). -->
+    <Style x:Key="GlassButton" TargetType="Button" BasedOn="{StaticResource Ghost}">
+      <Setter Property="Padding" Value="14,8"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Border CornerRadius="{StaticResource R}" Background="{StaticResource Bg}" Effect="{StaticResource BtnShadow}"/>
+              <Border CornerRadius="{StaticResource R}" Background="{StaticResource GlassFallback}"/>
+              <Border CornerRadius="{StaticResource R}" Background="{TemplateBinding Tag}"/>
+              <Border CornerRadius="{StaticResource R}" Background="{StaticResource GlassShade}"/>
+              <Border x:Name="b" CornerRadius="{StaticResource R}" Background="{StaticResource GlassFill}" BorderBrush="{StaticResource GlassStroke}" BorderThickness="1" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+              <Border Margin="1" CornerRadius="3" BorderThickness="0,1,0,0" BorderBrush="{StaticResource GlassHighlight}" IsHitTestVisible="False"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource GlassFillHover}"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource GlassFillPress}"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Icon" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource Icons}"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Margin" Value="0,1,8,0"/>
     </Style>
 
     <Style TargetType="TextBox">

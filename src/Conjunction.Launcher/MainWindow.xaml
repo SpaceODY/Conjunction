@@ -6,25 +6,34 @@
         Foreground="{StaticResource Text}" FontFamily="{StaticResource Sans}" Icon="Assets/ConjunctionLauncher.ico"
         TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
   <Grid>
+    <!-- blurred copy of the wallpaper + scrim: the backdrop the glass buttons show through (WPF has no backdrop-filter) -->
+    <Grid x:Name="BlurHost" ClipToBounds="True">
+      <Rectangle Margin="-40">
+        <Rectangle.Fill><VisualBrush Visual="{Binding ElementName=Backdrop}" Stretch="None" AlignmentX="Center" AlignmentY="Center"/></Rectangle.Fill>
+        <Rectangle.Effect><BlurEffect Radius="36" KernelType="Gaussian" RenderingBias="Performance"/></Rectangle.Effect>
+      </Rectangle>
+    </Grid>
     <!-- wallpaper + scrim (Theme.md) -->
-    <Image x:Name="Wallpaper" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-    <Rectangle>
-      <Rectangle.Fill>
-        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-          <GradientStop Color="#D1090D14" Offset="0"/>
-          <GradientStop Color="#73090D14" Offset="0.6"/>
-          <GradientStop Color="#73090D14" Offset="1"/>
-        </LinearGradientBrush>
-      </Rectangle.Fill>
-    </Rectangle>
-    <Rectangle>
-      <Rectangle.Fill>
-        <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
-          <GradientStop Color="#8C090D14" Offset="0"/>
-          <GradientStop Color="#00090D14" Offset="0.55"/>
-        </LinearGradientBrush>
-      </Rectangle.Fill>
-    </Rectangle>
+    <Grid x:Name="Backdrop">
+      <Image x:Name="Wallpaper" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      <Rectangle>
+        <Rectangle.Fill>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#D1090D14" Offset="0"/>
+            <GradientStop Color="#73090D14" Offset="0.6"/>
+            <GradientStop Color="#73090D14" Offset="1"/>
+          </LinearGradientBrush>
+        </Rectangle.Fill>
+      </Rectangle>
+      <Rectangle>
+        <Rectangle.Fill>
+          <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
+            <GradientStop Color="#8C090D14" Offset="0"/>
+            <GradientStop Color="#00090D14" Offset="0.55"/>
+          </LinearGradientBrush>
+        </Rectangle.Fill>
+      </Rectangle>
+    </Grid>
 
     <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition Width="264"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -73,7 +82,7 @@
         <Grid Margin="0,0,0,20">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <TextBlock Text="Servers" FontFamily="{StaticResource Display}" FontSize="34" FontWeight="Light" VerticalAlignment="Bottom"/>
-          <Button Grid.Column="1" Content="Add server" Style="{StaticResource Ghost}" Click="Add_Click" VerticalAlignment="Bottom"/>
+          <Button Grid.Column="1" Style="{StaticResource Primary}" Click="Add_Click" VerticalAlignment="Bottom" Padding="16,9"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" Style="{StaticResource Icon}"/><TextBlock Text="Add server"/></StackPanel></Button>
         </Grid>
 
         <Border Grid.Row="1" Background="{StaticResource Glass}" CornerRadius="{StaticResource R}" Padding="8">
@@ -122,9 +131,9 @@
         </Border>
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
-          <Button x:Name="EditBtn" Content="Edit" Style="{StaticResource Ghost}" Click="Edit_Click" Margin="0,0,8,0"/>
-          <Button x:Name="RemoveBtn" Content="Remove" Style="{StaticResource Ghost}" Click="Remove_Click" Margin="0,0,8,0"/>
-          <Button Content="Refresh" Style="{StaticResource Ghost}" Click="Refresh_Click"/>
+          <Button x:Name="EditBtn" Style="{StaticResource GlassButton}" Click="Edit_Click" Margin="0,0,8,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE70F;" Style="{StaticResource Icon}"/><TextBlock Text="Edit"/></StackPanel></Button>
+          <Button x:Name="RemoveBtn" Style="{StaticResource GlassButton}" Click="Remove_Click" Margin="0,0,8,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74D;" Style="{StaticResource Icon}"/><TextBlock Text="Remove"/></StackPanel></Button>
+          <Button Style="{StaticResource GlassButton}" Click="Refresh_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72C;" Style="{StaticResource Icon}"/><TextBlock Text="Refresh"/></StackPanel></Button>
         </StackPanel>
 
         <!-- the chosen server, large, over the photo -->
