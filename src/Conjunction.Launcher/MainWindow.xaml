@@ -193,7 +193,7 @@
 
     <!-- join: mod check and launch -->
     <Grid x:Name="JoinOverlay" Background="#B3090D14" Visibility="Collapsed">
-      <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="620" Padding="28,24" VerticalAlignment="Center" MaxHeight="500">
+      <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="620" Padding="28,24" VerticalAlignment="Center" MaxHeight="500" Margin="0,16">
         <Border.Effect><DropShadowEffect BlurRadius="60" ShadowDepth="20" Direction="270" Color="#03060A" Opacity="0.55"/></Border.Effect>
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -223,7 +223,7 @@
 
     <!-- personal mods: the player's own, kept on every server -->
     <Grid x:Name="ModsOverlay" Background="#B3090D14" Visibility="Collapsed">
-      <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="680" Padding="28,24" VerticalAlignment="Center" MaxHeight="620">
+      <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="680" Padding="28,24" VerticalAlignment="Center" MaxHeight="620" Margin="0,16">
         <Border.Effect><DropShadowEffect BlurRadius="60" ShadowDepth="20" Direction="270" Color="#03060A" Opacity="0.55"/></Border.Effect>
         <Grid>
           <Grid.RowDefinitions>
@@ -294,9 +294,14 @@
 
     <!-- first run: privacy notice (before anything else) -->
     <Grid x:Name="PrivacyOverlay" Background="#E6090D14" Visibility="Collapsed">
-      <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="640" Padding="32,28" VerticalAlignment="Center">
+      <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="640" Padding="32,28" VerticalAlignment="Center" Margin="0,16">
         <Border.Effect><DropShadowEffect BlurRadius="60" ShadowDepth="20" Direction="270" Color="#03060A" Opacity="0.55"/></Border.Effect>
-        <StackPanel>
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button x:Name="PrivacyOk" Content="I understand" Style="{StaticResource Primary}" Click="PrivacyOk_Click"/>
+          </StackPanel>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel>
           <TextBlock Text="Before you start" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12"/>
           <TextBlock x:Name="PrivacyBody" TextWrapping="Wrap" FontSize="14.5" LineHeight="21" Margin="0,0,0,18"/>
           <TextBlock Text="About the launcher" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,4"/>
@@ -312,18 +317,23 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
           <TextBlock Margin="0,16,0,0" FontSize="14"><Hyperlink NavigateUri="https://github.com/SpaceODY/Conjunction/blob/dev/PRIVACY.md" RequestNavigate="Link_Navigate" Foreground="{StaticResource Accent}">Read the full privacy notice</Hyperlink></TextBlock>
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
-            <Button x:Name="PrivacyOk" Content="I understand" Style="{StaticResource Primary}" Click="PrivacyOk_Click"/>
           </StackPanel>
-        </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
       </Border>
     </Grid>
 
     <!-- first run: setup wizard (a KSP just for Conjunction, its folder, Conjunction + requirements) -->
     <Grid x:Name="SetupOverlay" Background="#E6090D14" Visibility="Collapsed">
-      <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="680" Padding="32,28" VerticalAlignment="Center">
+      <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="680" Padding="32,28" VerticalAlignment="Center" Margin="0,16">
         <Border.Effect><DropShadowEffect BlurRadius="60" ShadowDepth="20" Direction="270" Color="#03060A" Opacity="0.55"/></Border.Effect>
-        <StackPanel>
+        <DockPanel>
+          <Grid DockPanel.Dock="Bottom" Margin="0,20,0,0">
+            <Button x:Name="SetupBack" Content="Back" Style="{StaticResource Ghost}" HorizontalAlignment="Left" Click="SetupBack_Click"/>
+            <Button x:Name="SetupNext" Content="Next" Style="{StaticResource Primary}" HorizontalAlignment="Right" Click="SetupNext_Click"/>
+          </Grid>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel>
           <TextBlock x:Name="SetupStep" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,0,0,6"/>
           <TextBlock x:Name="SetupTitle" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12"/>
 
@@ -387,18 +397,15 @@
                       Content="Add the launcher to the Start menu (for this Windows user, no admin rights)"/>
             <TextBlock x:Name="SetupStatus" Margin="0,14,0,0" TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource Muted}"/>
           </StackPanel>
-
-          <Grid Margin="0,24,0,0">
-            <Button x:Name="SetupBack" Content="Back" Style="{StaticResource Ghost}" HorizontalAlignment="Left" Click="SetupBack_Click"/>
-            <Button x:Name="SetupNext" Content="Next" Style="{StaticResource Primary}" HorizontalAlignment="Right" Click="SetupNext_Click"/>
-          </Grid>
-        </StackPanel>
+          </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
       </Border>
     </Grid>
 
     <!-- about: credits, where mods come from, privacy -->
     <Grid x:Name="AboutOverlay" Background="#B3090D14" Visibility="Collapsed">
-      <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="640" Padding="32,28" VerticalAlignment="Center" MaxHeight="640">
+      <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="640" Padding="32,28" VerticalAlignment="Center" MaxHeight="640" Margin="0,16">
         <Border.Effect><DropShadowEffect BlurRadius="60" ShadowDepth="20" Direction="270" Color="#03060A" Opacity="0.55"/></Border.Effect>
         <DockPanel>
           <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">

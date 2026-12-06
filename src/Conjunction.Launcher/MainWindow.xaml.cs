@@ -60,6 +60,33 @@ namespace Conjunction.Launcher
             _timer.Start();
             Closed += (s, e) => { _timer.Stop(); _net.Dispose(); };
             DevShot();
+            ShotOnRequest();
+        }
+
+        // Dev only: with CONJ_SHOT_DIR set, writing a file name into <dir>/shot.req saves the window there as a PNG.
+        // Used by the cold end-user test, which drives the real window through UI Automation while it stays off-screen.
+        private void ShotOnRequest()
+        {
+            string dir = Environment.GetEnvironmentVariable("CONJ_SHOT_DIR");
+            if (string.IsNullOrEmpty(dir)) return;
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            t.Tick += (s, e) =>
+            {
+                string req = Path.Combine(dir, "shot.req");
+                if (!File.Exists(req)) return;
+                try
+                {
+                    string name = Path.GetFileName(File.ReadAllText(req).Trim());
+                    File.Delete(req);
+                    var root = (FrameworkElement)Content;
+                    var bmp = new RenderTargetBitmap((int)root.ActualWidth * 2, (int)root.ActualHeight * 2, 192, 192, PixelFormats.Pbgra32);
+                    bmp.Render(root);
+                    var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(bmp));
+                    using (var f = File.Create(Path.Combine(dir, name))) enc.Save(f);
+                }
+                catch (Exception) { }
+            };
+            t.Start();
         }
 
         // Dev check without touching the desktop: --shot <png> [--join <row>] [--edit] renders the window off-screen after a

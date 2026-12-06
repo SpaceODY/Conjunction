@@ -184,7 +184,12 @@ namespace Conjunction.Launcher
             if (_setupBusy) return;
             if (_setupPage == 1) { ShowSetup(2); return; }
             if (_setupPage == 2) { _kspDir = _setupDir; Save(); ScanInstall(); ShowSetup(3); return; }
-            if (_setupPage == 4) { SetupOverlay.Visibility = Visibility.Collapsed; RefreshAll(); return; } // finished: "Open the server list"
+            if (_setupPage == 4) // finished: "Open the server list"; a new player still needs a name before Join works
+            {
+                SetupOverlay.Visibility = Visibility.Collapsed; RefreshAll();
+                if (NameBox.Text.Trim().Length == 0) { NameBox.Focus(); System.Windows.Input.Keyboard.Focus(NameBox); }
+                return;
+            }
             if (KspRunning()) { SetupStatus.Text = "Close KSP first."; SetupStatus.Foreground = B("Warn"); return; }
 
             _setupBusy = true; SetupNext.IsEnabled = false; SetupBack.IsEnabled = false;
