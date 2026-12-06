@@ -132,7 +132,7 @@ namespace Conjunction
             if (v == null) { UiStyle.Hint("Select a vessel."); return; }
             VesselMetaInfo meta;
             bool known = _session.VesselMeta.TryGetValue(v.id, out meta);
-            UiStyle.Section(v.vesselName);
+            UiStyle.Section(v.GetDisplayName());
             if (!known) { UiStyle.Hint("Not on the server yet (just launched). You own it."); return; }
             string nation = meta.Nation ?? "";
             GUILayout.Label("Owner: " + UiStyle.B(meta.Owner) + (nation.Length > 0 ? "   Nation: " + NationView.Tag(nation) : ""));
@@ -235,11 +235,14 @@ namespace Conjunction
         private bool _raceMine;
         private void DrawRace()
         {
-            GUILayout.BeginHorizontal();
             UiStyle.Section("Space race — firsts (" + _session.Board.Count + ")");
-            GUILayout.FlexibleSpace();
-            if (_session.MyNation.Length > 0) _raceMine = GUILayout.Toggle(_raceMine, "Only my nation", GUILayout.Width(130));
-            GUILayout.EndHorizontal();
+            if (_session.MyNation.Length > 0)
+            {
+                GUILayout.BeginHorizontal();
+                _raceMine = GUILayout.Toggle(_raceMine, "Only my nation");
+                GUILayout.FlexibleSpace();
+                GUILayout.EndHorizontal();
+            }
             if (_session.Board.Count == 0) { UiStyle.Hint("No firsts yet. The first nation to reach a milestone (first launch, first orbit, first Mun landing ...) takes it."); return; }
             // grouped by body, in the order the firsts were taken
             var groups = new List<string>(); var byBody = new Dictionary<string, List<RaceFirst>>();

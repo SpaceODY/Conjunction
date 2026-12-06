@@ -43,7 +43,20 @@ namespace Conjunction.Shared
                 }
             }
             for (int i = 0; i < Patterns.Length; i++)
-                text = Patterns[i].Replace(text, m => i == 4 && m.Value == "127.0.0.1" ? m.Value : m.Result(Replacements[i]));
+            {
+                string src = text;
+                text = Patterns[i].Replace(src, m =>
+                {
+                    if (i == 4)
+                    {
+                        if (m.Value == "127.0.0.1") return m.Value;
+                        // version numbers, not addresses: 0.x.x.x, x.x.0.0 (assembly versions), v1.2.3.4, part of a longer dotted number
+                        char before = m.Index > 0 ? src[m.Index - 1] : ' ';
+                        if (m.Value.StartsWith("0.") || m.Value.EndsWith(".0.0") || before == 'v' || before == 'V' || before == '.' || char.IsDigit(before)) return m.Value;
+                    }
+                    return m.Result(Replacements[i]);
+                });
+            }
             return text;
         }
 

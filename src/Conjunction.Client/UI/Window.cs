@@ -19,7 +19,8 @@ namespace Conjunction
         private readonly int _windowId = "Conjunction.Main".GetHashCode();
         private readonly int _stripId = "Conjunction.Strip".GetHashCode();
         private Rect _window = new Rect(80, 80, W, H);
-        private bool _openMenu = true, _openGame;
+        private bool _openMenu = false, _openGame;
+        private bool _placed; // window position came from ui.cfg
         private bool _showStrip = true, _showDiag;
         private float _scaleMul = 1f;
         private Tab _tab = Tab.Players;
@@ -90,6 +91,7 @@ namespace Conjunction
             GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1f));
             float sw = Screen.width / s, sh = Screen.height / s;
 
+            if (!_placed) { _window.x = sw - W - 70; _window.y = 50; _placed = true; } // first run: top-right, clear of the navball
             DrawStrip(sw);
             bool over = false;
             if (Open)
@@ -121,12 +123,12 @@ namespace Conjunction
         private void DrawWindow(int id)
         {
             var tabs = VisibleTabs();
-            if (!tabs.Contains(_tab)) _tab = tabs[0];
+            var shown = tabs.Contains(_tab) ? _tab : tabs[0]; // keep the player's pick for scenes where it shows
             if (tabs.Count > 1)
             {
                 GUILayout.BeginHorizontal();
                 foreach (var t in tabs)
-                    if (GUILayout.Button(TabLabel(t), t == _tab ? UiStyle.TabOn : UiStyle.Tab)) { _tab = t; _scroll = Vector2.zero; SaveUi(); }
+                    if (GUILayout.Button(TabLabel(t), t == shown ? UiStyle.TabOn : UiStyle.Tab)) { _tab = t; _scroll = Vector2.zero; SaveUi(); }
                 GUILayout.FlexibleSpace();
                 GUILayout.EndHorizontal();
             }
@@ -135,7 +137,7 @@ namespace Conjunction
             _scroll = GUILayout.BeginScrollView(_scroll);
             try
             {
-                switch (_tab)
+                switch (shown)
                 {
                     case Tab.Connect: DrawConnect(); break;
                     case Tab.Players: DrawPlayers(); break;
@@ -242,7 +244,7 @@ namespace Conjunction
         }
 
         // Under the stock altimeter in flight; near the top elsewhere. (Placement not yet checked in-game.)
-        private float StripTop() { return HighLogic.LoadedScene == GameScenes.FLIGHT && !MapView.MapIsEnabled ? 74f : 6f; }
+        private float StripTop() { return HighLogic.LoadedScene == GameScenes.FLIGHT && !MapView.MapIsEnabled ? 80f : 6f; }
 
         private string RoleText()
         {
@@ -297,8 +299,8 @@ namespace Conjunction
                 var n = File.Exists(UiPath) ? ConfigNode.Load(UiPath) : null;
                 if (n == null) return;
                 float f; bool b;
-                if (float.TryParse(n.GetValue("x"), out f)) _window.x = f;
-                if (float.TryParse(n.GetValue("y"), out f)) _window.y = f;
+                float y;
+                if (float.TryParse(n.GetValue("x"), out f) && float.TryParse(n.GetValue("y"), out y)) { _window.x = f; _window.y = y; _placed = true; }
                 if (float.TryParse(n.GetValue("scale"), out f)) _scaleMul = Mathf.Clamp(f, 0.7f, 1.6f);
                 if (bool.TryParse(n.GetValue("openInGame"), out b)) _openGame = b;
                 if (bool.TryParse(n.GetValue("strip"), out b)) _showStrip = b;

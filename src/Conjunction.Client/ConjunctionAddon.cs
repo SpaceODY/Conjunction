@@ -31,6 +31,7 @@ namespace Conjunction
         private static bool _auto;
         private float _autoAt = -1f;
         private bool _autoConnected, _autoEntered;
+        private int _autoRetries; // first connect can beat the server's start: retry every 10 s, at most 30 times
 
         private static string SettingsPath => Path.Combine(KSPUtil.ApplicationRootPath, "GameData/Conjunction/PluginData/settings" + (_profile.Length > 0 ? "-" + _profile : "") + ".cfg");
 
@@ -55,6 +56,14 @@ namespace Conjunction
             {
                 _autoConnected = true;
                 if (Hashing.IsValidName(_name.Trim())) Connect(); else Debug.LogWarning("[Conjunction] -conj-auto: no valid player name; use -conj-name");
+            }
+            else if ((_session.State == SessionState.Refused || _session.State == SessionState.Disconnected || _session.State == SessionState.Idle) && _autoRetries < 30)
+            {
+                if (Time.realtimeSinceStartup < _autoAt + 10f) return;
+                _autoAt = Time.realtimeSinceStartup;
+                _autoRetries++;
+                Debug.Log("[Conjunction] -conj-auto: connect failed (" + _session.State + "), retry " + _autoRetries + "/30");
+                Connect();
             }
             else if (_session.State == SessionState.Connected && !_session.SnapshotPending && !_session.SnapshotReady && !_universe.Active)
             {
