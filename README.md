@@ -228,6 +228,10 @@ There are no release downloads yet (see Status). Full steps: [Getting started](d
   `~/.config/conjunction` on Linux), not in KSP. **Options > Your identity** exports a backup (optionally with a
   password), imports one, or opens its folder; the game never shows the key or its location. **Never share this file.
   Anyone with it can play as you.** Your name is a label: pick another and, if it is free, your account moves to it.
+- **Tracking Station filters:** a second row under the stock filter bar shows All, Mine, My nation, one button per
+  nation and a Player menu, each with a count. It works together with the stock vessel-type buttons, and the map's
+  orbits follow it. The list is grouped by nation and player under headers you can click to fold. Vessels another
+  player sees in a different time are tagged "(ghost)". Vessels hidden from you never show up in any view.
 - **Nothing sensitive on screen:** server addresses, passwords and secrets are never shown in-game, so streaming or
   sharing a screenshot is safe.
 

@@ -42,6 +42,7 @@ namespace Conjunction
         private void UiAwake()
         {
             LoadUi();
+            TrackingFilter.Changed = SaveUi;
             _toolbar = new Toolbar(() => { if (!Open) Open = true; }, () => { if (Open) Open = false; });
             _toolbar.Install();
             GameEvents.onGameSceneLoadRequested.Add(OnSceneRequested);
@@ -334,6 +335,7 @@ namespace Conjunction
                 if (bool.TryParse(n.GetValue("strip"), out b)) _showStrip = b;
                 if (bool.TryParse(n.GetValue("diagnostics"), out b)) _showDiag = b;
                 try { _tab = (Tab)Enum.Parse(typeof(Tab), n.GetValue("tab") ?? "Players"); } catch (Exception) { }
+                TrackingFilter.Load(n);
             }
             catch (Exception e) { Debug.LogWarning("[Conjunction] Could not read ui.cfg: " + e.Message); }
         }
@@ -347,6 +349,7 @@ namespace Conjunction
                 n.AddValue("x", _window.x.ToString("F0")); n.AddValue("y", _window.y.ToString("F0"));
                 n.AddValue("scale", _scaleMul.ToString("F2")); n.AddValue("openInGame", _openGame);
                 n.AddValue("strip", _showStrip); n.AddValue("diagnostics", _showDiag); n.AddValue("tab", _tab.ToString());
+                TrackingFilter.Save(n);
                 n.Save(UiPath);
             }
             catch (Exception e) { Debug.LogWarning("[Conjunction] Could not save ui.cfg: " + e.Message); }

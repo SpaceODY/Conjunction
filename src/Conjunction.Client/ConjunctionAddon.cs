@@ -102,6 +102,8 @@ namespace Conjunction
             try { _universe.Crew.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Crew hook failed (the rest works): " + e); }
             try { _universe.Progress.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Progression hook failed (the rest works): " + e); }
             try { RaceBoard.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Space-race hook failed (the rest works): " + e); }
+            TrackingFilter.Session = _session;
+            try { TrackingFilter.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Tracking Station hooks failed (the rest works): " + e); }
             RestartFeature.InstallPatch(new HarmonyLib.Harmony("conjunction.restart"));
             LoadSettings();
             LaunchGate.Check();
@@ -130,6 +132,7 @@ namespace Conjunction
                 if (_session.SnapshotReady && !_universe.Active && HighLogic.LoadedScene == GameScenes.MAINMENU) _universe.EnterFromSnapshot();
                 _universe.Update();
                 NationView.Update();
+                TrackingBar.Update();
                 _universe.Progress.Update();
                 _universe.Crew.Update();
                 _universe.Servos.Update();

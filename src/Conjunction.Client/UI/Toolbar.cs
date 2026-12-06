@@ -51,20 +51,26 @@ namespace Conjunction
             if (light != _shown) { _shown = light; _button.SetTexture(Icon(light)); }
         }
 
-        // 38x38 drawn in code: two crossing orbits (a conjunction) and a status dot.
+        // 38x38: the toolbar.png art (or two crossing orbits drawn in code) and a status dot drawn over it.
         private Texture2D Icon(Light light)
         {
             if (_icons[(int)light] != null) return _icons[(int)light];
             const int S = 38;
             var t = new Texture2D(S, S, TextureFormat.ARGB32, false);
-            var px = new Color32[S * S];
-            var white = new Color32(235, 240, 245, 255);
-            for (int y = 0; y < S; y++)
-                for (int x = 0; x < S; x++)
-                {
-                    float a = Ring(x, y, 15f, 19f, 14f, 1.6f) + Ring(x, y, 23f, 19f, 14f, 1.6f);
-                    px[y * S + x] = a > 0 ? new Color32(white.r, white.g, white.b, (byte)(Mathf.Clamp01(a) * 255)) : new Color32(0, 0, 0, 0);
-                }
+            Color32[] px;
+            var art = Icons.Texture("toolbar"); // GameData/Conjunction/Icons/toolbar.png; drawn orbits if missing
+            if (art != null) px = Icons.Scaled(art, S);
+            else
+            {
+                px = new Color32[S * S];
+                var white = new Color32(235, 240, 245, 255);
+                for (int y = 0; y < S; y++)
+                    for (int x = 0; x < S; x++)
+                    {
+                        float a = Ring(x, y, 15f, 19f, 14f, 1.6f) + Ring(x, y, 23f, 19f, 14f, 1.6f);
+                        px[y * S + x] = a > 0 ? new Color32(white.r, white.g, white.b, (byte)(Mathf.Clamp01(a) * 255)) : new Color32(0, 0, 0, 0);
+                    }
+            }
             if (light != Light.Off)
             {
                 Color32 dot = light == Light.Good ? new Color32(130, 220, 80, 255) : light == Light.Warn ? new Color32(255, 183, 51, 255) : new Color32(255, 80, 70, 255);
