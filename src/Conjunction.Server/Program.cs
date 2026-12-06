@@ -18,13 +18,14 @@ namespace Conjunction.Server
                 else if (args[i] == "--wait-pid" && i + 1 < args.Length) int.TryParse(args[++i], out waitPid);
                 else if (args[i] == "--help" || args[i] == "-h")
                 {
-                    Console.WriteLine("ConjunctionServer [--data <folder>] [--port <udp port>]\nData folder: %APPDATA%/ConjunctionServer or ~/.local/share/conjunction-server unless --data is given; settings in its config.json. Web admin: http://127.0.0.1:7655/ (AdminBind / AdminPort in config.json).\n" + Commands.Help);
+                    Console.WriteLine("ConjunctionServer [--data <folder>] [--port <udp port>]\nData folder: data/servers/main next to this program unless --data is given; settings in its config.json. Web admin: http://127.0.0.1:7655/ (AdminBind / AdminPort in config.json).\n" + Commands.Help);
                     return 0;
                 }
             }
 
-            // Data lives outside the program folder so an upgrade or reinstall never touches it (DataFolder; an old ./data is copied once).
+            // Data lives next to the program in data/servers/main (DataFolder; data from older versions is copied once).
             dataDir = DataFolder.Resolve(dataDir, s => Console.WriteLine(s));
+            { string warn = DataFolder.TempWarning(dataDir); if (warn != null) Console.WriteLine(warn); }
 
             // Upgrade (Updater): the new build first proves it can read this data folder, then replaces the old one.
             if (selftest)

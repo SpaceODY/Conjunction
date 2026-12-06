@@ -40,10 +40,13 @@ who keep it on.
 > **Planned:** a Linux arm64 build (Raspberry Pi class machines), and a move from .NET 8 to .NET 10. Neither changes
 > how you run the server.
 
-Everything the server keeps lives in its **data folder**, outside the program folder so that replacing or upgrading the
-program never touches it: `%APPDATA%\ConjunctionServer` on Windows, `~/.local/share/conjunction-server` on Linux
-(`$XDG_DATA_HOME` if set), or whatever `--data <folder>` names. A server that used the old `./data` folder copies it
-there on its first start and leaves the old folder as it was, with a `MOVED.txt` inside:
+Everything the server keeps lives in its **data folder**, next to the program: `data/servers/main/` in the folder
+you extracted the server to (one subfolder per server; `main` for now), or whatever `--data <folder>` names. Replacing
+the program file during an upgrade never touches it, and moving the server to another machine is one folder copy.
+Extract the zip to a folder of its own before you start it: a server started from inside the zip warns that its data
+is in a temporary folder. A server that used an older location (`%APPDATA%\ConjunctionServer`,
+`~/.local/share/conjunction-server` or a flat `./data`) copies it there on its first start and leaves the old folder as
+it was, with a `MOVED.txt` inside:
 
 | Path | What |
 |---|---|
@@ -60,7 +63,7 @@ Options: `--data <folder>` and `--port <udp port>`. `--help` lists them and the 
 ## 2. Install on Windows
 
 1. Make a folder, for example `C:\ConjunctionServer`, and put `ConjunctionServer.exe` in it.
-2. Double-click it, or run it from a terminal in that folder. On first start it creates `config.json` in the data folder (`%APPDATA%\ConjunctionServer`).
+2. Double-click it, or run it from a terminal in that folder. On first start it creates `config.json` in the data folder (`data\servers\main` next to the program).
 3. **Write down the web admin password** printed in the console window on first start. It is shown only once
    ([section 7](#7-the-web-admin-page)).
 4. If Windows Firewall asks, allow it on **private** networks. If players join over the internet by port forwarding,

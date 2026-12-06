@@ -365,9 +365,9 @@ Full steps, including Linux with systemd and remote access: [Server Host Guide](
 Command-line options: `--data <folder>` and `--port <udp port>`.
 
 **Data folder.** Everything the server must not lose (universe, vessels, settings, the admin password hash, bans,
-player identities, the mod list, backups) lives outside the program folder, so an upgrade or a fresh download never
-touches it: `%APPDATA%\ConjunctionServer` on Windows, `~/.local/share/conjunction-server` on Linux, or `--data <folder>`.
-A server that used the old `./data` folder copies it there on its first start and leaves the old one in place.
+player identities, the mod list, backups) lives in `data/servers/main` next to the server program (or `--data <folder>`);
+an upgrade replaces only the program file. Data from an older location (`%APPDATA%\ConjunctionServer`,
+`~/.local/share/conjunction-server`, a flat `./data`) is copied there on first start and the old folder left in place.
 
 **Required mods (`<data>/modpack.ckan`).** The server tells the launcher which mods players need. Without this file it
 requires stock KSP 1.12.5 plus Conjunction (same version as the server), Harmony and ModuleManager. To require mods,

@@ -126,8 +126,8 @@ need, keep it safe, and **tell your players** what your server keeps and who can
 
 ### What your server stores
 
-Everything is in the server's data folder: the folder given with `--data`, otherwise `%APPDATA%\ConjunctionServer` on
-Windows and `~/.local/share/conjunction-server` on Linux.
+Everything is in the server's data folder: the folder given with `--data`, otherwise `data/servers/main` next to the
+server program.
 
 | Data | Kept |
 |---|---|
