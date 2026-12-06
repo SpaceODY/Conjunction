@@ -83,6 +83,7 @@ namespace Conjunction.Server
         public static readonly Dictionary<string, (string value, string why)> LockedSettings = new Dictionary<string, (string, string)>(StringComparer.Ordinal)
         {
             { "Difficulty.BypassEntryPurchaseAfterResearch", ("true", "A node your nation researched arrives with its parts: no second purchase.") },
+            { "Difficulty.IndestructibleFacilities", ("true", "Always on with Conjunction: every player shares the space center, so nobody can damage it or has to repair it.") },
         };
 
         public string SchemaPath => Path.Combine(_dir, "settings-schema.json");
