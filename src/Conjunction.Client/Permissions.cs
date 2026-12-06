@@ -129,23 +129,26 @@ namespace Conjunction
         {
             var v = _selected != null ? _selected.GetValue(__instance) as Vessel : null;
             try { return v == null || MayRemove(v.id, v.vesselName, RemoveKind.Recover); }
-            catch (Exception) { return true; }
+            catch (Exception e) { Debug.LogError("[Conjunction] Recover check: " + e); return true; }
         }
         private static bool TerminatePrefix(SpaceTracking __instance)
         {
             var v = _selected != null ? _selected.GetValue(__instance) as Vessel : null;
             try { return v == null || MayRemove(v.id, v.vesselName, RemoveKind.Terminate); }
-            catch (Exception) { return true; }
+            catch (Exception e) { Debug.LogError("[Conjunction] Terminate check: " + e); return true; }
         }
         private static bool RecoverFromFlightPrefix(ProtoVessel __0)
         {
             try { return __0 == null || MayRemove(__0.vesselID, __0.vesselName, RemoveKind.Recover); }
-            catch (Exception) { return true; }
+            catch (Exception e) { Debug.LogError("[Conjunction] Recover check: " + e); return true; }
         }
         /// <summary>The vessel's Recover / Terminate setting (Only me / My nation / Anyone); refused: says why.</summary>
         private static bool MayRemove(Guid id, string name, RemoveKind kind)
         {
-            if (Session == null || Session.MayIRemove(id, kind)) return true;
+            bool ok = Session == null || Session.MayIRemove(id, kind);
+            if (Session != null) Debug.Log("[Conjunction] " + kind + " " + name + ": " + (ok ? "allowed" : "refused") + " (access " + Session.MyAccess(id) + ", setting " + Session.ScopeOf(id, kind)
+                + ", my nation '" + Session.MyNation + "', owner " + Session.OwnerNameOf(id) + " of '" + Session.NationOfPlayer(Session.OwnerNameOf(id)) + "')");
+            if (ok) return true;
             string o = Session.OwnerNameOf(id), what = kind == RemoveKind.Recover ? "recover" : "terminate";
             var scope = Session.ScopeOf(id, kind);
             Say(scope == RemoveScope.MyNation ? "Only " + o + "'s nation may " + what + " " + name : "Only " + o + " may " + what + " " + name);
