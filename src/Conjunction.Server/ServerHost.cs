@@ -544,6 +544,7 @@ namespace Conjunction.Server
                     if (!FacilityId(fid) || float.IsNaN(level) || level < 0f || level > 1f || double.IsNaN(paid) || paid < 0 || paid > 10000000) break;
                     var np = ProgressOf(c.Name);
                     float had; np.Facilities.TryGetValue(fid, out had);
+                    if (level <= had + 1e-4f && paid <= 0) break; // nothing paid, nothing new: ignore (no refund, no broadcast)
                     if (level <= had + 1e-4f)
                     {
                         np.Funds += paid; // upgraded twice at the same moment (or already had it): the second one is paid back

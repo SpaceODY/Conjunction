@@ -143,11 +143,25 @@ namespace Conjunction
             if (game.Mode == Game.Modes.CAREER && p.Facilities.Count > 0)
             {
                 var uf = Scenario("ScenarioUpgradeableFacilities", scenes);
-                foreach (var kv in p.Facilities) uf.AddNode(kv.Key).AddValue("lvl", kv.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+                // Every building must be listed: KSP takes a building missing from this node as fully upgraded (seen 2026-12-06:
+                // a nation with one upgrade got every other building at the top level).
+                var ids = new HashSet<string>(StockFacilities);
+                if (ScenarioUpgradeableFacilities.protoUpgradeables != null) foreach (var k in ScenarioUpgradeableFacilities.protoUpgradeables.Keys) ids.Add(k);
+                foreach (var k in p.Facilities.Keys) ids.Add(k);
+                foreach (var id in ids)
+                {
+                    float lv; p.Facilities.TryGetValue(id, out lv);
+                    uf.AddNode(id).AddValue("lvl", lv.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+                }
                 Put(game, new ProtoScenarioModule(uf));
             }
             Debug.Log("[Conjunction] Nation progress: " + game.Mode + ", funds " + p.Funds.ToString("F0") + ", science " + p.Science.ToString("F1") + ", " + p.Techs.Count + " techs, " + p.Progress.Count + " milestones");
         }
+
+        private static readonly string[] StockFacilities = {
+            "SpaceCenter/Administration", "SpaceCenter/AstronautComplex", "SpaceCenter/LaunchPad", "SpaceCenter/MissionControl",
+            "SpaceCenter/ResearchAndDevelopment", "SpaceCenter/Runway", "SpaceCenter/SpaceplaneHangar", "SpaceCenter/TrackingStation",
+            "SpaceCenter/VehicleAssemblyBuilding" };
 
         private static void Put(Game game, ProtoScenarioModule m)
         {
@@ -277,6 +291,7 @@ namespace Conjunction
 
         // ---- Space Center buildings (per nation) ----
         private readonly Dictionary<string, double> _upgradeCost = new Dictionary<string, double>();
+        private readonly Dictionary<string, int> _raising = new Dictionary<string, int>();
         private readonly List<KeyValuePair<string, KeyValuePair<float, double>>> _unsentFacility = new List<KeyValuePair<string, KeyValuePair<float, double>>>();
 
         private void OnFacilityUpgrading(Upgradeables.UpgradeableFacility f, int level)
@@ -288,6 +303,7 @@ namespace Conjunction
         private void OnFacilityUpgraded(Upgradeables.UpgradeableFacility f, int level)
         {
             if (_applying || f == null || string.IsNullOrEmpty(f.id) || UniverseSync.Current == null || !UniverseSync.Current.Active) return;
+            int raised; if (_raising.TryGetValue(f.id, out raised) && raised == level) { _raising.Remove(f.id); return; } // my raise, fired late
             double paid; if (!_upgradeCost.TryGetValue(f.id, out paid)) paid = 0; _upgradeCost.Remove(f.id);
             float norm = f.GetNormLevel();
             Debug.Log("[Conjunction] I upgraded " + f.id + " to level " + (level + 1) + " (" + norm.ToString("F2") + ") for " + paid.ToString("F0"));
@@ -304,11 +320,19 @@ namespace Conjunction
                 ScenarioUpgradeableFacilities.ProtoUpgradeable pu;
                 if (!ScenarioUpgradeableFacilities.protoUpgradeables.TryGetValue(kv.Key, out pu) || pu == null) continue;
                 if (pu.GetLevel() >= kv.Value - 1e-4f) continue;
-                int count = Math.Max(1, pu.GetLevelCount());
-                int lvl = Mathf.Clamp(Mathf.RoundToInt(kv.Value * (count - 1)), 0, count - 1);
                 if (pu.configNode != null) pu.configNode.SetValue("lvl", kv.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture), true);
-                if (pu.facilityRefs != null) foreach (var f in pu.facilityRefs) if (f != null) f.SetLevel(lvl);
-                Debug.Log("[Conjunction] " + kv.Key + " raised to level " + (lvl + 1) + " (my nation upgraded it)");
+                int shown = -1;
+                if (pu.facilityRefs != null)
+                    foreach (var f in pu.facilityRefs)
+                    {
+                        if (f == null) continue;
+                        // levels are 0..MaxLevel; the nation's value is normalised (0.5 = level 1 of 0..2). Seen 2026-12-06: the
+                        // proto's level count read 1, every building stayed at 0 and the raise repeated forever.
+                        int lvl = Mathf.Clamp((int)Math.Round(kv.Value * f.MaxLevel, MidpointRounding.AwayFromZero), 0, f.MaxLevel);
+                        if (f.FacilityLevel >= lvl) continue;
+                        _raising[f.id] = lvl; f.SetLevel(lvl); shown = lvl;
+                    }
+                if (shown >= 0) Debug.Log("[Conjunction] " + kv.Key + " raised to level " + (shown + 1) + " (my nation upgraded it)");
             }
         }
 
