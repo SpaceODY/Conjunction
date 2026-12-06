@@ -13,6 +13,9 @@ namespace Conjunction.Shared
     /// </summary>
     public static class ModCompat
     {
+        /// <summary>Shown to a host who adds mods and to a player joining a modded server (2026-12-06: a short disclaimer,
+        /// no "verified" claims; known-broken mods are still refused outright).</summary>
+        public const string ModdedDisclaimer = "Modded servers aren't guaranteed to work. Expect bugs; continue at your own risk.";
         public sealed class Blocked
         {
             public string Id, Why; public string[] Folders;

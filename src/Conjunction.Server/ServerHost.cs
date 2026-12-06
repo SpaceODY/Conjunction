@@ -1467,19 +1467,16 @@ namespace Conjunction.Server
             }
             catch (Exception e) { Log("modpack.ckan is not a valid CKAN modpack: " + e.Message + ". Not starting."); return false; }
             // One summary line; only problems are named one by one (no long list of mod names).
-            int tested = 0, untested = 0;
+            int modded = 0;
             foreach (var d in ModPack.Depends)
             {
                 var b = ModCompat.FindBlocked(d.Id);
                 if (b != null) { Log("modpack requires " + d.Id + ", which is known not to work with Conjunction (" + b.Why + "). Not starting."); return false; }
-                string ver;
                 if (ModCompat.IsDlc(d.Id)) { Log("Requires the " + ModCompat.FindDlc(d.Id).Name + " expansion (players import it from their own KSP)."); continue; }
                 if (RequiredMods.Contains(d.Id, StringComparer.OrdinalIgnoreCase)) continue;
-                if (!ModCompat.Verified.TryGetValue(d.Id, out ver)) untested++;
-                else if (d.Version != null && ModCompat.CompareVersions(d.Version, ver) > 0) Log("Warning: " + d.Id + " " + d.Version + " is newer than " + ver + ", the version tested with Conjunction.");
-                else tested++;
+                modded++;
             }
-            if (tested + untested > 0) Log("Mods: " + tested + " tested with Conjunction, " + untested + " not tested yet.");
+            if (modded > 0) Log("Modded server (" + modded + " mod" + (modded == 1 ? "" : "s") + "): " + ModCompat.ModdedDisclaimer);
             var packed = ModPack.Compress(json);
             if (ModPackQuery.PageCount(packed) > ModPackQuery.MaxPages) { Log("modpack.ckan is too large to serve. Not starting."); return false; }
             _modPackPacked = packed;

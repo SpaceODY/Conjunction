@@ -11,7 +11,7 @@ namespace Conjunction.Server
     /// M9/M10 web admin Mods tab: the owner picks the mods the server requires and publishes them as modpack.ckan, the
     /// CKAN metapackage the launcher reads through "CJM?" (ModPack / ModPackQuery). Ids and versions only; URLs and install
     /// rules come from CKAN-meta on each player's PC. Known-incompatible mods are refused with no override; mods on the visual list
-    /// mods are never listed (each player chooses those); unverified or newer-than-verified mods only warn.
+    /// mods are never listed (each player chooses those); any other mod gets the modded-server disclaimer.
     /// Once a list is published it replaces the first-joiner reference install for the part and KSP version checks.
     /// </summary>
     public sealed partial class ServerHost
@@ -36,17 +36,15 @@ namespace Conjunction.Server
         /// <summary>True once the owner has published a list (modpack.ckan exists).</summary>
         public bool ModPackPublished => File.Exists(ModPackPath);
 
-        /// <summary>What the page says about one mod: ok / required / untested / newer / visual / block, with a sentence.</summary>
+        /// <summary>What the page says about one mod: mod / required / visual / block, with a sentence.</summary>
         public static (string level, string text) ModStatus(string id, string version)
         {
             var b = ModCompat.FindBlocked(id);
             if (b != null) return ("block", "Does not work with Conjunction: " + b.Why + ".");
             if (ModCompat.VisualOnly.Contains(id)) return ("visual", "Usually a look-only mod each player adds for themselves. Require it only if this server needs it.");
             if (RequiredMods.Contains(id, StringComparer.OrdinalIgnoreCase)) return ("required", "Always required by Conjunction.");
-            string ver;
-            if (!ModCompat.Verified.TryGetValue(id, out ver)) return ("untested", "Not tested with Conjunction yet. Most mods work; if this one misbehaves, report it.");
-            if (!string.IsNullOrEmpty(version) && ModCompat.CompareVersions(version, ver) > 0) return ("newer", "Newer than " + ver + ", the version tested with Conjunction.");
-            return ("ok", "Verified with Conjunction.");
+            // No "tested" / "verified" labels: every other mod is simply a mod, under one disclaimer (ModCompat.ModdedDisclaimer).
+            return ("mod", "");
         }
 
         /// <summary>ModStatus, plus: a mod that needs a blocked mod is blocked too (the launcher would install that mod).</summary>

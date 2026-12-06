@@ -444,8 +444,10 @@
   // ------------------------------------------------------------------ mods (published as modpack.ckan for the launcher)
   const modState = { draft: [], dlc: [], dirty: false, server: null, query: "", results: null, watching: false };
   const REQUIRED = ["conjunction", "harmony2", "modulemanager"];
-  const LEVEL_WORD = { ok: "Tested", required: "Required", untested: "Not tested yet", newer: "Newer than tested", block: "Blocked", visual: "Usually personal" };
-  const LEVEL_PILL = { ok: "ok", required: "", untested: "info", newer: "warn", block: "bad", visual: "" };
+  const LEVEL_WORD = { mod: "Mod", required: "Required", block: "Blocked", visual: "Usually personal" };
+  const LEVEL_PILL = { mod: "", required: "", block: "bad", visual: "" };
+  // One short disclaimer for any modded server (no "tested" labels); known-broken mods stay blocked.
+  const MODDED_DISCLAIMER = "Modded servers aren't guaranteed to work. Expect bugs; continue at your own risk.";
   function levelPill(x) { return h("span", { class: "pill " + (LEVEL_PILL[x.level] || ""), text: LEVEL_WORD[x.level] || x.level, title: x.text }); }
   function versionPicker(x, onChange, fixed) {
     if (fixed) return h("span", { class: "mono", text: x.version || "any" });
@@ -458,7 +460,7 @@
   }
   function modRow(x, i) {
     const fixed = REQUIRED.includes(x.id.toLowerCase());
-    const say = x.level === "newer" || x.level === "block" || x.level === "visual";
+    const say = x.level === "block" || x.level === "visual";
     return h("tr", null,
       h("td", null, h("b", { text: x.name || x.id }), x.name && x.name !== x.id ? h("div", { class: "muted small mono", text: x.id }) : null,
         !x.inCkan ? h("div", { class: "small warn-text", text: "Not in CKAN's list: the launcher cannot install it." }) : null),
@@ -470,9 +472,8 @@
     // Counts, not a long list of names. Only problems and unpublished additions get their own rows; the rest sits behind "All mods".
     const d = modState.draft;
     const was = new Set(m.mods.map((x) => x.id.toLowerCase()));
-    const problem = (x) => x.level === "block" || x.level === "newer" || !x.inCkan;
-    const tested = d.filter((x) => x.level === "ok" && !REQUIRED.includes(x.id.toLowerCase())).length;
-    const untested = d.filter((x) => (x.level === "untested" || x.level === "visual") && x.inCkan).length;
+    const problem = (x) => x.level === "block" || !x.inCkan;
+    const modded = d.filter((x) => !REQUIRED.includes(x.id.toLowerCase()) && x.level !== "block").length;
     const issues = d.filter(problem).length;
     const attention = d.map((x, i) => [x, i]).filter(([x]) => problem(x) || !was.has(x.id.toLowerCase()));
     const head = h("div", { class: "row between" },
@@ -483,8 +484,7 @@
         m.published ? h("button", { class: "small danger", onclick: modStock }, "Back to stock") : null,
         h("button", { class: "primary", id: "mods-publish", disabled: !modState.dirty, onclick: modPublish }, "Publish list")));
     const tally = h("div", { class: "mod-tally" },
-      tested || !untested ? h("div", { class: "t-ok" }, h("b", { text: String(tested) }), h("span", { text: tested === 1 ? "mod tested with Conjunction" : "mods tested with Conjunction" })) : null,
-      untested ? h("div", { class: "t-info" }, h("b", { text: String(untested) }), h("span", { text: "not tested with Conjunction yet. Most mods work; report one that misbehaves." })) : null,
+      modded ? h("div", { class: "t-info" }, h("b", { text: String(modded) }), h("span", { text: (modded === 1 ? "mod. " : "mods. ") + MODDED_DISCLAIMER })) : null,
       issues ? h("div", { class: "t-warn" }, h("b", { text: String(issues) }), h("span", { text: issues === 1 ? "needs a look, listed below" : "need a look, listed below" })) : null);
     const notes = [];
     if (modState.dirty) notes.push(h("p", { class: "notice", text: "Not published yet. Players see the change after you publish it." }));
