@@ -226,6 +226,7 @@ Type these in the server console, in the web admin Console tab, or append them t
 | `reset-reference` | Forget the reference install |
 | `kick <player> [reason]` | Disconnect a player for `KickMinutes` |
 | `mute <player> [minutes] [reason]` / `unmute <player>` | Stop a player's chat; the player is told why and for how long. No minutes = until unmuted. Mutes are in memory: a restart lifts them |
+| `notice <text>` | Tell every player online something (a restart, maintenance): it appears in their KSP message app and on screen. Up to 180 characters; players who join later do not get it |
 | `chat` | The last 100 chat lines (Global and each nation) and current mutes. Kept in memory only, never written to disk |
 | `ban <player> [reason]` / `unban <player or ban id>` | Ban a player (by name and identity key) / lift a ban or kick. IP and machine bans are on the web admin page |
 | `identities` | The server's fingerprint and every player's key |

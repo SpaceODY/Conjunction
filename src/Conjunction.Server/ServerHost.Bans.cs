@@ -172,7 +172,7 @@ namespace Conjunction.Server
                 bool hit = string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)
                     || rec.Addresses.Any(x => IpRule.Matches(x, c.Peer.Address)) || (rec.Machines.Count > 0 && rec.Machines.Contains(SaltMachine(c.Hello.Machine)));
                 if (!hit) continue;
-                SendFeedTo(c, (rec.IsKick ? "Kicked" : "Banned") + " by the server admin" + (rec.Reason.Length > 0 ? ": " + rec.Reason : ""));
+                SendFeedTo(c, (rec.IsKick ? "Kicked" : "Banned") + " by the server admin" + (rec.Reason.Length > 0 ? ": " + rec.Reason : ""), FeedKind.Alert);
                 c.Peer.Disconnect();
             }
             if (!rec.IsKick) Log("Banned " + name + " (" + Describe(rec) + ")" + (rec.Reason.Length > 0 ? ": " + rec.Reason : ""));

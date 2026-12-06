@@ -30,7 +30,7 @@ namespace Conjunction.Server
             if (minutes < 0) minutes = Config.KickMinutes;
             reason = Clean(reason);
             if (minutes > 0) Bar(c.Name, reason, DateTime.UtcNow.AddMinutes(minutes), by);
-            SendFeedTo(c, "Kicked by the server admin" + (reason.Length > 0 ? ": " + reason : ""));
+            SendFeedTo(c, "Kicked by the server admin" + (reason.Length > 0 ? ": " + reason : ""), FeedKind.Alert);
             c.Peer.Disconnect();
             Log("Kicked " + c.Name + (minutes > 0 ? " for " + minutes + " min" : "") + (reason.Length > 0 ? " (" + reason + ")" : ""));
             return null;

@@ -91,7 +91,7 @@ This README is the overview; the guides have the details.
 - **Progression is per nation.** Each nation has its own funds, science, reputation and tech tree. Career, science and
   sandbox modes are supported.
 - **Space-race board:** stock milestones (first orbit, first Mun landing, and so on) are recorded per nation. The first
-  nation to reach each one is credited, and everyone gets a feed line.
+  nation to reach each one is credited, and everyone gets a message in KSP's message app.
 - Vessels and orbit lines are coloured by nation.
 
 ### Vessel and astronaut permissions
@@ -242,6 +242,9 @@ There are no release downloads yet (see Status). Full steps: [Getting started](d
 - **Tabs:** Players, Nation, Race, Mods, Log, Options, and an opt-in Diagnostics tab. Connecting goes through
   the launcher; the Connect tab shows only in developer mode (`dev = True` in `settings.cfg`).
 - **Status strip:** ping, who simulates a close approach, and a red banner if the connection is lost.
+- **Messages:** server notices (space-race firsts, nations founded or joined, refunds, warnings, kicks, the admin's
+  `notice`) arrive in KSP's own message app (the envelope on the toolbar); warnings and admin notices also flash on screen.
+  Joins and leaves stay in the window's Log tab.
 - **Chat:** the **`** key or the Chat button on the Players tab (see [Chat](#chat)).
 - **Report an issue** (KSP's Esc menu in flight and at the Space Center, *Report an Issue...*; at the main menu the
   window's Log tab): writes a scrubbed diagnostics zip and opens a prefilled GitHub bug form.
@@ -418,6 +421,7 @@ Use `reset-reference` after changing the server's mod set.
 | `reset-reference` | Forget the reference install |
 | `kick <player> [reason]` | Disconnect a player; they cannot rejoin for `KickMinutes` |
 | `mute <player> [minutes] [reason]` / `unmute <player>` | Stop a player's chat (no minutes = until unmuted; a server restart lifts mutes) |
+| `notice <text>` | A notice to every player online: it appears in their message app and on screen (180 characters) |
 | `chat` | The last 100 chat lines and current mutes (kept in memory only, never on disk) |
 | `ban <player> [reason]` / `unban <player or ban id>` | Ban a player (their name and their identity key, so a new name does not help) / lift a ban or kick. IP and machine bans are on the web admin page |
 | `identities` | The server's fingerprint and each player's key |

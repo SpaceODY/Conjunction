@@ -37,6 +37,8 @@ namespace Conjunction.Shared
         public readonly ClockSync Clock = new ClockSync();
         public readonly Dictionary<int, PlayerInfo> Players = new Dictionary<int, PlayerInfo>();
         public readonly List<string> Feed = new List<string>();
+        /// <summary>Main thread: each feed line as it arrives, with its kind (ui.md "Notices").</summary>
+        public Action<string, FeedKind> FeedAdded = delegate { };
 
         // ---- universe (M2) ----
         /// <summary>Vessels received in the snapshot; valid once SnapshotReady is true.</summary>
@@ -843,9 +845,12 @@ namespace Conjunction.Shared
                 case MsgType.Feed:
                 {
                     string line = r.GetString(200);
+                    var kind = r.AvailableBytes >= 1 ? (FeedKind)r.GetByte() : FeedKind.Event;
+                    if ((byte)kind > (byte)FeedKind.Server) kind = FeedKind.Event;
                     line = Plain(line); Feed.Add(line);
                     if (Feed.Count > MaxFeedLines) Feed.RemoveAt(0);
                     Log("Feed: " + line);
+                    FeedAdded(line, kind);
                     break;
                 }
             }

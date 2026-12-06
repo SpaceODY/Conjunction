@@ -11,7 +11,7 @@ namespace Conjunction.Server
     {
         public const string Help = "Commands: players, vessels, kick <player> [reason], ban <player> [reason], unban <player>, bans, " +
             "nation <player> <nation>, remove <n>, backup, repairs, race-reset, wipe-vessels, kerbals, clone <n>, nudge <n>, reset-reference, " +
-            "admin-password <new>, identities, rename <player> <new name>, release <player>, mute <player> [minutes] [reason], unmute <player>, chat, stop";
+            "admin-password <new>, identities, rename <player> <new name>, release <player>, mute <player> [minutes] [reason], unmute <player>, chat, notice <text>, stop";
 
         /// <summary>Run one command line. Returns false for stop / exit / quit (the caller stops the server).</summary>
         public static bool Run(ServerHost host, string line, Action<string> say)
@@ -53,6 +53,7 @@ namespace Conjunction.Server
                     say("  " + (host.ChatMutePlayer(parts[0], Math.Max(0, min), reason) ?? "muted"));
                     break;
                 }
+                case "notice": say("  " + (host.AdminNotice(rest) ?? "sent to every player")); break;
                 case "unmute": say("  " + (rest.Length == 0 ? "unmute <player>" : host.ChatUnmutePlayer(rest) ?? "unmuted")); break;
                 case "chat": { int n = 0; foreach (var l in host.ChatLinesForConsole()) { say("  " + l); n++; } say("  " + n + " lines (memory only, last " + Shared.Chat.RecentKept + ")"); break; }
                 case "identities": foreach (var l in host.IdentityLines()) say("  " + l); break;

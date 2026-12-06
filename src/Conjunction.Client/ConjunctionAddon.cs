@@ -121,6 +121,7 @@ namespace Conjunction
             }
             LaunchGate.InstallMenuPatch(new HarmonyLib.Harmony("conjunction.menu"), EnterUniverse);
             EscReport.Report = ReportFromMenu; try { EscReport.Install(new HarmonyLib.Harmony("conjunction.escreport")); } catch (Exception e) { Debug.LogError("[Conjunction] Esc menu hook failed: " + e); }
+            Notices.Mask = UiSafe; Notices.Install(_session);
             SyncButton.Session = _session; SyncButton.DoSync = pid => UiSafe(_universe.SyncTo(pid));
             UiAwake();
             Debug.Log("[Conjunction] v" + Protocol.ModVersion + " (protocol " + Protocol.Version + ") loaded on KSP " + Versioning.GetVersionString() + (_profile.Length > 0 ? ", profile " + _profile : "") + (_auto ? ", auto-connect" : ""));
@@ -132,6 +133,7 @@ namespace Conjunction
             StockBehaviour.Update();
             VesselAccess.Update();
             SyncButton.Update();
+            Notices.Update();
             WindowBrand.Update();
             _session.SetScene(HighLogic.LoadedScene.ToString());
             _session.Update();

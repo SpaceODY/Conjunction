@@ -480,7 +480,7 @@ namespace Conjunction.Server
                     string nation = NationOf(c.Name);
                     Universe.Firsts.Add(new RaceFirstRecord { Path = path, Nation = nation, Player = c.Name, Utc = DateTime.UtcNow, UT = ut });
                     SaveUniverse();
-                    SendFeed("FIRST: " + (nation.Length > 0 ? nation : c.Name) + " - " + RaceFirst.Title(path) + " (" + c.Name + ")");
+                    SendFeed("FIRST: " + (nation.Length > 0 ? nation : c.Name) + " - " + RaceFirst.Title(path) + " (" + c.Name + ")", FeedKind.Achievement);
                     SendBoard(null);
                     break;
                 }
@@ -967,12 +967,12 @@ namespace Conjunction.Server
                 if (!NationInfo.IsValidColor(color)) color = NationInfo.Palette[Universe.Nations.Count % NationInfo.Palette.Length];
                 n = new Nation { Color = color.ToLowerInvariant(), Flag = flag ?? "", Founder = player, FoundedUtc = DateTime.UtcNow };
                 Universe.Nations[nation] = n;
-                SendFeed(player + " founded the nation " + nation);
+                SendFeed(player + " founded the nation " + nation, FeedKind.Nation);
             }
             else
             {
                 foreach (var kv in Universe.Nations) if (kv.Value == n) nation = kv.Key; // the stored spelling
-                SendFeed(player + " joined " + nation);
+                SendFeed(player + " joined " + nation, FeedKind.Nation);
             }
             k.Nation = nation;
             SaveUniverse();
@@ -1237,17 +1237,27 @@ namespace Conjunction.Server
             to.Peer.Send(_writer, DeliveryMethod.ReliableOrdered);
         }
 
-        private void SendFeedTo(Conn c, string line)
+        private void SendFeedTo(Conn c, string line, FeedKind kind = FeedKind.Notice)
         {
-            _writer.Reset(); _writer.Put((byte)MsgType.Feed); _writer.Put(line);
+            _writer.Reset(); _writer.Put((byte)MsgType.Feed); _writer.Put(line); _writer.Put((byte)kind);
             c.Peer.Send(_writer, DeliveryMethod.ReliableOrdered);
         }
 
-        private void SendFeed(string line)
+        private void SendFeed(string line, FeedKind kind = FeedKind.Event)
         {
             Log(line);
-            _writer.Reset(); _writer.Put((byte)MsgType.Feed); _writer.Put(line);
+            _writer.Reset(); _writer.Put((byte)MsgType.Feed); _writer.Put(line); _writer.Put((byte)kind);
             foreach (var c in _conns.Values) c.Peer.Send(_writer, DeliveryMethod.ReliableOrdered);
+        }
+
+        /// <summary>The admin's notice to every player (console `notice`, web admin): shown in their message app. Null = sent.</summary>
+        public string AdminNotice(string text)
+        {
+            text = Chat.Clean(text ?? "");
+            if (text.Length == 0) return "notice <text>";
+            if (text.Length > 180) text = text.Substring(0, 180);
+            SendFeed("Server: " + text, FeedKind.Server);
+            return null;
         }
 
         /// <summary>Returns null when the player may join, otherwise the reason and a message a human can act on.</summary>
@@ -1383,7 +1393,7 @@ namespace Conjunction.Server
             SendBoard(c);
             if (MuteLeft(c.Name) != 0) SendChatState(c);
             SendFeed(c.Name + " joined");
-            if (c.Warning != null) SendFeed("Warning for " + c.Name + ": " + c.Warning);
+            if (c.Warning != null) SendFeed("Warning for " + c.Name + ": " + c.Warning, FeedKind.Alert);
             if (c.Admit.Note != null) SendFeedTo(c, c.Admit.Note);
         }
 

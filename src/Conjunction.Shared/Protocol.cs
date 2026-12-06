@@ -43,7 +43,7 @@ namespace Conjunction.Shared
         PlayerLeft = 5,  // S->C reliable
         Status = 6,      // C->S reliable (own scene)
         Roster = 7,      // S->C reliable (scene + ping of everyone, periodic)
-        Feed = 8,        // S->C reliable
+        Feed = 8,        // S->C reliable: line, then (2026-12-06, optional) a FeedKind byte; older peers stop after the line
         // ---- M2: universe ---- (all reliable-ordered)
         EnterReq = 10,      // C->S  ask for the universe snapshot
         SnapshotBegin = 11, // S->C  universe time (double), vessel count
@@ -470,6 +470,11 @@ namespace Conjunction.Shared
 
     /// <summary>Why a vessel left the universe (VesselRemove's optional trailing byte).</summary>
     public enum RemoveKind : byte { Gone = 0, Recover = 1, Terminate = 2 }
+
+    /// <summary>What a Feed line is, so the client can put it where it belongs (ui.md "Notices"): Event = joins/leaves (log only),
+    /// Notice = something for me (refund, found vessel, admission note), Achievement = a space-race first, Nation = a nation founded / joined,
+    /// Alert = kick, ban, join warning, Server = the admin's own notice. Lines without the byte (older server) read as Event.</summary>
+    public enum FeedKind : byte { Event = 0, Notice = 1, Achievement = 2, Nation = 3, Alert = 4, Server = 5 }
 
     /// <summary>Who may do what with a vessel. The same code decides on the server (enforcement) and the client (UI, Harmony).</summary>
     public static class Perm
