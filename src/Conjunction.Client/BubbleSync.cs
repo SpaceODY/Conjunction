@@ -112,6 +112,7 @@ namespace Conjunction
             catch (Exception e) { Debug.LogError("[Conjunction] Bubble sync error: " + e); }
         }
 
+        private const float RejoinDelay = 5f; private float _lastHandBack = -100f;
         private Guid _handId; private Vector3d _handVel; private bool _handSurface; private float _handUntil; private int _handSeen;
 
         private void GiveHandBackVelocity(Vessel active)
@@ -153,8 +154,21 @@ namespace Conjunction
             // rails with the speed it had when the hand-over began (seen 2026-12-05: a plane at 65 m/s came back at 3.6 m/s and
             // ran off the runway). Keep the last followed velocity and give it to the ship once it is physical again.
             Puppet hp;
-            if (Following && !following && _puppets.TryGetValue(active.id, out hp) && hp.Placed)
-            { _handId = active.id; _handVel = hp.Vel; _handSurface = hp.Surface; _handUntil = Time.realtimeSinceStartup + 5f; _handSeen = 0; }
+            if (Following && !following)
+            {
+                _lastHandBack = Time.realtimeSinceStartup;
+                // The simulator's last state carries the absolute velocity whatever the anchor was: use it. (A copy followed
+                // for under a second has no settled puppet velocity: seen 2026-12-05, a 350 m/s plane handed back at 4 m/s.)
+                ReceivedState hs;
+                if (_session.States.TryGetValue(active.id, out hs) && hs.State.Body >= 0 && hs.State.Body < FlightGlobals.Bodies.Count)
+                {
+                    var hb = FlightGlobals.Bodies[hs.State.Body]; var hv = new Vector3d(hs.State.Vx, hs.State.Vy, hs.State.Vz);
+                    _handId = active.id; _handSurface = hs.State.Surface; _handVel = _handSurface ? FromBody(hb, hv) : FromFixed(hv);
+                    _handUntil = Time.realtimeSinceStartup + 5f; _handSeen = 0;
+                }
+                else if (_puppets.TryGetValue(active.id, out hp) && hp.Placed)
+                { _handId = active.id; _handVel = hp.Vel; _handSurface = hp.Surface; _handUntil = Time.realtimeSinceStartup + 5f; _handSeen = 0; }
+            }
             if (following) _handId = Guid.Empty;
             else if (_handId != Guid.Empty) GiveHandBackVelocity(active);
             if (following != Following) { _ignoreBefore[active.id] = _session.Clock.ServerNowUs(); _followSinceUs = _ignoreBefore[active.id]; }
@@ -407,7 +421,7 @@ namespace Conjunction
             KSPActionGroup.Custom06, KSPActionGroup.Custom07, KSPActionGroup.Custom08, KSPActionGroup.Custom09, KSPActionGroup.Custom10
         };
 
-        private sealed class Authority { public Vessel Vessel; public FlightInputCallback Handler; public int Seen, ReadyStep, Pilot; }
+        private sealed class Authority { public Vessel Vessel; public FlightInputCallback Handler; public int Seen, ReadyStep, Pilot, VelSteps; public bool FixVel, FixSurface; public Vector3d FixV; }
         private readonly HashSet<int> _riders = new HashSet<int>();
         private readonly Dictionary<Guid, Authority> _authority = new Dictionary<Guid, Authority>();
         private readonly List<Vessel> _mine = new List<Vessel>();
@@ -493,6 +507,9 @@ namespace Conjunction
                     if (chain && bestChain && p.Distance >= bestDist) continue;
                     best = p; bestPlayer = who; bestDist = p.Distance; bestChain = chain;
                 }
+                // Not again right after a hand-back: positions of the other ship are re-anchored then and can read short for a
+                // moment (seen: 343 m read as 67 m), which made two planes at 350 m/s hand over and back four times in 3 s.
+                if (best != null && Time.realtimeSinceStartup - _lastHandBack < RejoinDelay) best = null;
                 if (best != null)
                 {
                     Debug.Log("[Conjunction] Close approach (" + bestDist.ToString("F0") + " m" + (bestChain ? ", a guest of theirs" : "") + "): handing simulation of my vessel to player " + bestPlayer);
@@ -528,6 +545,52 @@ namespace Conjunction
         /// True when this machine is NOT the one that simulates the vessel: it is a puppet here, or my own vessel while
         /// another player simulates it. Only the simulating machine may decide that it crashed (one authority).
         /// </summary>
+        // ---- Landed anchor ----
+        // A ship standing on the ground that nobody is driving stays on rails: it cannot creep, and it never goes through a
+        // pack/unpack cycle while KSP is still settling it (seen 2026-12-05: a parked plane re-packed mid-load came back with
+        // its joints stretched, rose at 16 m/s and lost parts). It goes physical when its pilot gives any input, when its
+        // pilot's states say it moves, or when a moving ship comes close; it stays released for AnchorHold seconds after that.
+        private const float AnchorHold = 10f; private const double AnchorNear = 40, AnchorMoving = 0.5, AnchorNearSpeed = 1.0;
+        private readonly Dictionary<Guid, float> _anchorFree = new Dictionary<Guid, float>();
+        public static int AnchorRefusals; private float _anchorLog;
+
+        public bool Anchored(Vessel v)
+        {
+            if (v == null || !_session.InUniverse || v.isEVA) return false;
+            if (!(v.LandedOrSplashed || v.situation == Vessel.Situations.PRELAUNCH)) return false;
+            int me = _session.MyId, pilot = _session.ControllerOf(v.id);
+            if (v == FlightGlobals.ActiveVessel && (pilot == 0 || pilot == me)) return false; // my own ship is always mine to drive
+            float now = Time.realtimeSinceStartup, free;
+            bool busy = false;
+            ReceivedInput ri;
+            string why = null;
+            if (pilot != 0 && _session.Inputs.TryGetValue(v.id, out ri) && !Idle(ref ri.Input)) { busy = true; why = "input thr=" + ri.Input.Throttle.ToString("F2") + " p=" + ri.Input.Pitch.ToString("F2") + " ws=" + ri.Input.WheelSteer.ToString("F2") + " wt=" + ri.Input.WheelThrottle.ToString("F2"); }
+            ReceivedState rs;
+            if (!busy && pilot != 0 && _session.States.TryGetValue(v.id, out rs) && rs.State.Surface
+                && rs.State.Vx * rs.State.Vx + rs.State.Vy * rs.State.Vy + rs.State.Vz * rs.State.Vz > AnchorMoving * AnchorMoving) { busy = true; why = "pilot state moves"; }
+            if (!busy)
+            {
+                var loaded = FlightGlobals.VesselsLoaded;
+                for (int i = 0; i < loaded.Count && !busy; i++)
+                {
+                    var o = loaded[i];
+                    if (o == v || o.packed) continue;
+                    // horizontal speed only: a ship settling onto its wheels after loading drops at ~1 m/s (seen 2026-12-05: that released the anchor)
+                    Vector3d hv = Vector3d.Exclude(o.upAxis, o.srf_velocity);
+                    if ((o.CoMD - v.CoMD).sqrMagnitude < AnchorNear * AnchorNear && hv.sqrMagnitude > AnchorNearSpeed * AnchorNearSpeed) { busy = true; why = "near moving " + o.vesselName + " " + o.srf_velocity.magnitude.ToString("F1"); }
+                }
+            }
+            if (busy) { if (now > _anchorLog) { _anchorLog = now + 2f; Debug.Log("[Conjunction] Anchor released: " + v.vesselName + " " + why); } _anchorFree[v.id] = now + AnchorHold; return false; }
+            return !(_anchorFree.TryGetValue(v.id, out free) && now < free);
+        }
+
+        private static bool Idle(ref PilotInput c)
+        {
+            const float e = 0.01f;
+            return Math.Abs(c.Throttle) < e && Math.Abs(c.Pitch) < e && Math.Abs(c.Yaw) < e && Math.Abs(c.Roll) < e && Math.Abs(c.X) < e
+                && Math.Abs(c.Y) < e && Math.Abs(c.Z) < e && Math.Abs(c.WheelSteer) < e && Math.Abs(c.WheelThrottle) < e;
+        }
+
         public bool SimulatedElsewhere(Vessel v)
         {
             if (v == null || !_session.InUniverse) return false;
@@ -647,6 +710,15 @@ namespace Conjunction
                 // before the parts become physical, or the ship collides with itself and sheds parts.
                 SetColliders(v, true);
                 a.ReadyStep = _step + 3;
+                // A puppet sat on rails where the surface mode leaves KSP's orbit idle: KSP unpacks it with a stale speed
+                // (seen 2026-12-05: a parked plane taken over by the simulator was thrown 13 m up and lost 5 parts).
+                // Keep the pilot's last velocity and give it to the parts once it is physical.
+                ReceivedState ts;
+                if (_session.States.TryGetValue(v.id, out ts) && ts.State.Body >= 0 && ts.State.Body < FlightGlobals.Bodies.Count)
+                {
+                    var tb = FlightGlobals.Bodies[ts.State.Body]; var tv = new Vector3d(ts.State.Vx, ts.State.Vy, ts.State.Vz);
+                    a.FixSurface = ts.State.Surface; a.FixV = a.FixSurface ? FromBody(tb, tv) : FromFixed(tv); a.FixVel = true;
+                }
                 _puppets.Remove(v.id);
                 Debug.Log("[Conjunction] Now simulating " + v.vesselName + " for player " + _session.ControllerOf(v.id));
             }
@@ -654,7 +726,17 @@ namespace Conjunction
             SetSimRanges(v);
             // Never ahead of my own vessel: after a time jump mine is held on rails for a few steps, and a ship that turns
             // physical before it ends up one physics step (45 m in low orbit) away from where it belongs.
-            if (v.packed && v != active && !active.packed && TimeWarp.CurrentRateIndex == 0) v.GoOffRails();
+            // Anchor: a parked ship nobody is driving stays on rails (GoOffRails is refused while Anchored).
+            if (v.packed && v != active && !active.packed && TimeWarp.CurrentRateIndex == 0 && !Anchored(v)) { CollisionManager.UpdateAllColliders(); v.GoOffRails(); }
+            if (a.FixVel && !v.packed && ++a.VelSteps >= 2)
+            {
+                // One step after unpacking, so srf/obt velocities describe the unpacked ship; add the difference to every part.
+                a.FixVel = false;
+                Vector3d now = a.FixSurface ? v.srf_velocity : v.obt_velocity;
+                Vector3 d = (Vector3)(a.FixV - now);
+                for (int i = 0; i < v.parts.Count; i++) { var rb = v.parts[i].rb; if (rb != null) { rb.velocity += d; if (v.LandedOrSplashed) rb.angularVelocity = Vector3.zero; } }
+                Debug.Log("[Conjunction] Take-over: " + v.vesselName + " keeps the pilot's speed (" + a.FixV.magnitude.ToString("F1") + " m/s, was " + now.magnitude.ToString("F1") + ")");
+            }
 
             ReceivedInput ri;
             if (_session.Inputs.TryGetValue(v.id, out ri) && ri.Count != a.Seen)
@@ -870,6 +952,8 @@ namespace Conjunction
             // been placed again, nothing may be measured relative to them (test 3: one 7.3 km relative vector got out).
             foreach (var p in _puppets.Values) { p.Placed = false; p.DCount = 0; }
             _quietUntilStep = _step + 5;
+            // My own clock entry measures the simulator of my ship (its states come under my id): name that player.
+            if (toPlayer == _session.MyId && _session.DelegateOf(active.id) != 0) toPlayer = _session.DelegateOf(active.id);
             PlayerInfo info; _session.Players.TryGetValue(toPlayer, out info);
             string msg = "Time synced forward " + by.ToString("F1") + " s to " + (info != null ? info.Name : "player " + toPlayer);
             Debug.Log("[Conjunction] " + msg + " (UT " + targetUt.ToString("F2") + ")");

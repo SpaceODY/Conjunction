@@ -157,7 +157,13 @@ namespace Conjunction
         {
             try
             {
-                if (Bubble == null || !Bubble.SimulatedElsewhere(__instance)) return true;
+                if (Bubble == null) return true;
+                if (!Bubble.SimulatedElsewhere(__instance))
+                {
+                    if (!Bubble.Anchored(__instance)) return true;
+                    if (BubbleSync.AnchorRefusals++ % 500 == 0) Debug.Log("[Conjunction] Anchor: " + __instance.vesselName + " stays parked on rails (" + BubbleSync.AnchorRefusals + ")");
+                    return false;
+                }
                 if (RefusedUnpacks++ % 500 == 0) Debug.Log("[Conjunction] Refused to unpack " + __instance.vesselName + " (simulated on another machine), " + RefusedUnpacks + " so far");
                 return false;
             }

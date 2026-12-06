@@ -48,6 +48,10 @@ formation flight, rovers bumping into each other and crew boarding another playe
   (hinges, rotors, pistons). Breaking Ground deployed science also works.
 - Three or more players in one bubble work, as do chains of players spread across a bubble.
 - Engine plumes and effects of other players' ships are shown on every player's screen, driven by the simulating PC.
+- **Landed anchor:** a ship standing on the ground that nobody is driving is held in place (kept out of physics), so
+  parked planes, landers and bases never creep or get kicked when players come and go. It wakes up as soon as its
+  pilot gives any input, or a moving ship comes within 40 m, and stays awake for 10 s after the last activity.
+  Your own ship is never held. A *base mode* that keeps a ship held even while flown is planned.
 
 ### Time: per-player clocks, never backwards
 - Everyone may time-warp whenever they like. Each player has their own universe time, and **time only moves forward**.
@@ -128,14 +132,21 @@ formation flight, rovers bumping into each other and crew boarding another playe
 
 ## Installing (players)
 
+> **Use a fresh, dedicated KSP install for Conjunction. Never install it into a KSP you play single-player saves on.**
+> Conjunction is closer to an extension game than a normal mod: it replaces core mechanics KSP was built on for single
+> player (time, physics authority, saves, the main menu flow). Copy a clean KSP 1.12.5 folder for it and keep your
+> single-player install separate. Each server setup is its own install, and once mod sync arrives the server decides
+> what that install's GameData contains.
+
 Requirements:
 - KSP **1.12.5**. Making History and Breaking Ground are supported, but the server decides which DLC are needed.
 - [Harmony](https://github.com/KSPModdingLibs/HarmonyKSP) (`000_Harmony`)
 - [ModuleManager](https://github.com/sarbian/ModuleManager)
 
 Then:
-1. Copy `GameData/Conjunction` from a release into your KSP `GameData` folder.
-2. Start KSP. Without Harmony or ModuleManager, Conjunction says what is missing and won't connect.
+1. Make a fresh copy of KSP 1.12.5 just for Conjunction, then copy `GameData/Conjunction` from a release into its
+   `GameData` folder.
+2. Start KSP (from the copied folder). Without Harmony or ModuleManager, Conjunction says what is missing and won't connect.
 
 There are no release downloads yet (see Status).
 
