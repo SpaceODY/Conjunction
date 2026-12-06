@@ -1,8 +1,8 @@
 # Conjunction
 
-A multiplayer mod for **Kerbal Space Program 1.12.5**. Several players share one persistent universe on a dedicated server.
-Each player warps on their own clock, and real physics works between players who fly near each other: docking,
-formation flight, rovers bumping into each other and crew boarding another player's ship.
+**Conjunction is a free multiplayer mod for Kerbal Space Program 1 (version 1.12.5).** You and your friends play
+together in one shared game on a server: launch side by side, meet up in orbit, dock your ships, and build stations and
+bases together. Each player can still time-warp on their own.
 
 > **Status: in development, not yet released.** The `dev` branch is ongoing work and may be broken at any moment.
 > `main` only gets builds that have been tested and packaged, and releases are made from `main`.

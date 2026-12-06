@@ -214,11 +214,11 @@ function homeBody() {
   return `
     <section class="hero">
       <div class="hero-inner">
-        <p class="eyebrow">Multiplayer for Kerbal Space Program 1.12.5 · Free · Beta</p>
-        <h1>One universe.<br>Everyone on their own clock.</h1>
-        <p class="lede">Conjunction puts you and your friends in one persistent universe on a dedicated server. Warp
-        whenever you like, and when you fly close to someone, real physics works between you: docking, formation flight,
-        rovers bumping and crews boarding each other's ships.</p>
+        <p class="eyebrow">A free mod for Kerbal Space Program 1 (1.12.5) · Beta</p>
+        <h1>Multiplayer for Kerbal Space Program</h1>
+        <p class="lede">Conjunction is a free multiplayer mod for KSP 1. You and your friends play together in one shared
+        game on a server: launch side by side, meet up in orbit, dock your ships, and build stations and bases together.
+        Each player can still time-warp on their own.</p>
         <div class="cta">
           <a class="btn primary" href="docs/getting-started.html">Get started</a>
           <a class="btn glass" href="docs/host-guide.html">Host a server</a>
