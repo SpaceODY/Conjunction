@@ -17,6 +17,10 @@ namespace Conjunction
 
         private readonly ClientSession _session = new ClientSession();
         private string _host = "127.0.0.1", _port = Protocol.DefaultPort.ToString(), _name = "", _password = "";
+        /// <summary>For the main menu (MenuPanel): the server Enter Universe joins, and its name once connected. Never shown.</summary>
+        internal string MenuHost => (_host ?? "").Trim();
+        internal int MenuPort { get { int p; return int.TryParse(_port, out p) ? p : 0; } }
+        internal string MenuServerName => _session != null ? _session.ServerName : "";
         // 16: the player's key pair, in the user profile (IdentityPanel / Shared/Identity.cs). No secret is kept in the KSP install.
         private IdentityPanel _identity;
         private KnownServers _knownServers;
@@ -237,8 +241,8 @@ namespace Conjunction
 
         private void DrawEntering()
         {
-            string what = _session.State == SessionState.Connecting ? "Connecting to " + _host + " ..."
-                        : _session.SnapshotPending || _session.SnapshotReady ? "Loading the universe ..." : "Joining " + _host + " ...";
+            string what = _session.State == SessionState.Connecting ? "Connecting to the server ..."
+                        : _session.SnapshotPending || _session.SnapshotReady ? "Loading the universe ..." : "Joining the universe ...";
             var r = new Rect(Screen.width / 2f - 170, Screen.height * 0.62f, 340, 64);
             GUILayout.BeginArea(r, HighLogic.Skin.window);
             GUILayout.Label(what);

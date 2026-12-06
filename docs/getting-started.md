@@ -122,8 +122,8 @@ Pick the server and press **Join server**. The launcher compares your KSP with t
 KSP starts. It takes a while the first time. The launcher hides while KSP runs and comes back when you close the game
 (you can turn this off under **About and privacy**).
 
-1. On the main menu, **Start Game** now reads **Enter Universe**. Press it. You join the server you picked in the
-   launcher and land in its Space Center. There are no local saves in Conjunction: the universe lives on the server.
+1. The main menu shows your server's name, players online and ping under the KSP logo. Press **Enter Universe**
+   (it replaces *Start Game*). You join the server you picked in the launcher and land in its Space Center. There are no local saves in Conjunction: the universe lives on the server.
 2. **The first time on a server**, you either **found a nation** (pick a name and a colour) or **join one** a friend
    already founded. Funds, science and the tech tree are shared within a nation. Only the server's owner can move you
    to another nation later, so agree with your friends first.

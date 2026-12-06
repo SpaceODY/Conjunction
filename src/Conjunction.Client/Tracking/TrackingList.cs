@@ -19,6 +19,7 @@ namespace Conjunction
     public static class TrackingList
     {
         private static readonly Dictionary<string, bool> _folded = new Dictionary<string, bool>();
+        private const float FoldBox = 18f; // px, the +/- box on a group header
         private static readonly List<GameObject> _headers = new List<GameObject>();
         private static FieldInfo _widgets, _container;
         public static int Headers => _headers.Count;
@@ -112,7 +113,13 @@ namespace Conjunction
                 {
                     var frt = frame.GetComponent<RectTransform>();
                     var fit = frame.GetComponent<AspectRatioFitter>(); if (fit != null) fit.enabled = false;
-                    frt.sizeDelta = new Vector2(16, 16);
+                    // a fixed small square, vertically centred, like KSP's own list expanders: the stock frame stretches to
+                    // the row's height (anchors / layout group), which made a tall thin bar
+                    var fle = frame.GetComponent<LayoutElement>() ?? frame.AddComponent<LayoutElement>();
+                    fle.minWidth = fle.preferredWidth = fle.minHeight = fle.preferredHeight = FoldBox;
+                    fle.flexibleWidth = fle.flexibleHeight = 0; fle.ignoreLayout = true;
+                    frt.anchorMin = frt.anchorMax = new Vector2(0f, 0.5f); frt.pivot = new Vector2(0f, 0.5f);
+                    frt.sizeDelta = new Vector2(FoldBox, FoldBox); frt.anchoredPosition = new Vector2(6f, 0f);
                     var mark = UnityEngine.Object.Instantiate(status.gameObject, frame.transform, false);
                     mark.name = "Fold";
                     var mt = mark.GetComponent<TextMeshProUGUI>();

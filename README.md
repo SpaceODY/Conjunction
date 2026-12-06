@@ -208,8 +208,9 @@ There are no release downloads yet (see Status). Full steps: [Getting started](d
   - red (stops the launch): wrong KSP version, a required mod missing or at another version, or a mod known not to work
     with Conjunction (see the block list below). If only required mods are missing or at another version,
     **Install mods** fetches them for you (see *How mod sync works* below).
-  - When everything matches, KSP starts. At the main menu, **Enter Universe** (it replaces *Start Game*) joins that
-    server and drops you at its Space Center.
+  - When everything matches, KSP starts. The main menu shows, under the KSP logo, the server's name, how many players
+    are online and your ping, then **Enter Universe** (it replaces *Start Game*), Settings, Credits and Quit.
+    Enter Universe joins that server and drops you at its Space Center. To change server, go back to the launcher.
 - Your server list and name are kept in `%APPDATA%\Conjunction\launcher.json`, outside the launcher and KSP folders, so
   updating either never loses them. Passwords are stored there and are never put on KSP's command line.
 - Streamer-safe: server addresses and your KSP folder path are hidden on screen until you press **Show addresses**
