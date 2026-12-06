@@ -18,20 +18,14 @@ namespace Conjunction.Server
     {
         public static readonly string[] RequiredMods = { "Conjunction", "Harmony2", "ModuleManager" };
         public const int MaxListedMods = 300;
-        /// <summary>Squad's expansions as CKAN names them (kind "dlc": sold by the publisher, never downloadable), and the id
-        /// the game reports in HelloInfo.Dlc. A published list names the ones it requires in "depends" like any mod.</summary>
-        public static readonly (string ckan, string game, string title)[] Dlcs =
-        {
-            ("MakingHistory-DLC", "MakingHistory", "Making History"),
-            ("BreakingGround-DLC", "Serenity", "Breaking Ground"),
-        };
-        public static bool IsDlc(string id) => Dlcs.Any(d => string.Equals(d.ckan, id, StringComparison.OrdinalIgnoreCase));
+        /// <summary>Squad's expansions: the shared table in ModCompat (CKAN id, game folder id, title).</summary>
+        public static bool IsDlc(string id) => ModCompat.IsDlc(id);
 
         /// <summary>The expansions the published list requires (game ids), or null when no list is published.</summary>
         public List<(string game, string title)> RequiredDlc()
         {
             if (!ModPackPublished || ModPack == null) return null;
-            return Dlcs.Where(d => ModPack.Find(d.ckan) != null).Select(d => (d.game, d.title)).ToList();
+            return ModCompat.Dlcs.Where(d => ModPack.Find(d.Id) != null).Select(d => (d.Folder, d.Name)).ToList();
         }
         private static readonly Regex ModId = new Regex(@"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,99}$");
         private static readonly Regex ModVersionText = new Regex(@"^[A-Za-z0-9][A-Za-z0-9_.:+~\-]{0,63}$");
@@ -91,7 +85,7 @@ namespace Conjunction.Server
             return new
             {
                 published = ModPackPublished, ksp = ModPack?.KspVersion ?? "", mods = list,
-                dlc = Dlcs.Select(d => (object)new { id = d.ckan, title = d.title, required = ModPackPublished && ModPack?.Find(d.ckan) != null }).ToList(),
+                dlc = ModCompat.Dlcs.Select(d => (object)new { id = d.Id, title = d.Name, required = ModPackPublished && ModPack?.Find(d.Id) != null }).ToList(),
                 catalog = new { state = c.State, message = c.Message, count = c.Count, updated = c.Ready ? (DateTime?)c.UpdatedUtc : null },
                 reference = Universe.HasReference ? "KSP " + Universe.KspVersion + ", " + Universe.PartCount + " parts" : ""
             };
@@ -130,9 +124,9 @@ namespace Conjunction.Server
                 if (seen.Add(r)) deps.Insert(1, new Dictionary<string, object> { { "name", r } });
             foreach (var x in dlc ?? Enumerable.Empty<string>())
             {
-                var d = Dlcs.FirstOrDefault(t => string.Equals(t.ckan, x, StringComparison.OrdinalIgnoreCase));
-                if (d.ckan == null) return "\"" + Clip(x ?? "") + "\" is not a KSP expansion";
-                if (seen.Add(d.ckan)) deps.Add(new Dictionary<string, object> { { "name", d.ckan } });
+                var d = ModCompat.FindDlc(x ?? "");
+                if (d == null) return "\"" + Clip(x ?? "") + "\" is not a KSP expansion";
+                if (seen.Add(d.Id)) deps.Add(new Dictionary<string, object> { { "name", d.Id } });
             }
 
             var root = new Dictionary<string, object>
