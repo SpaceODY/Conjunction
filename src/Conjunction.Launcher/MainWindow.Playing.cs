@@ -120,7 +120,15 @@ namespace Conjunction.Launcher
             try { if (!string.IsNullOrEmpty(dbg)) File.AppendAllText(dbg, DateTime.Now.ToString("HH:mm:ss.fff") + " " + line + Environment.NewLine); } catch (Exception) { }
         }
 
-        private const string IssuesUrl = "https://github.com/SpaceODY/Conjunction/issues/new";
+        private const string RepoUrl = "https://github.com/SpaceODY/Conjunction";
+        private const string IssuesUrl = RepoUrl + "/issues/new";
+
+        /// <summary>Opens the project's GitHub page in the browser (dev runs only log it).</summary>
+        private void GitHub_Click(object sender, RoutedEventArgs e)
+        {
+            if (DevKsp) { DevLog("github: would open " + RepoUrl); return; }
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(RepoUrl) { UseShellExecute = true }); } catch (Exception) { }
+        }
 
         private void HideWhilePlaying_Changed(object sender, RoutedEventArgs e)
         {

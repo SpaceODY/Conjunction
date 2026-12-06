@@ -70,6 +70,8 @@
             <Button x:Name="PersonalBtn" Content="Personal mods" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="-6,0,0,0" Click="Personal_Click"
                     ToolTip="Your own visual and sound mods (Scatterer, EVE, Waterfall …), kept on every server with your settings."/>
             <Button Content="About and privacy" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="-6,0,0,0" Click="About_Click"/>
+            <Button x:Name="GitHubBtn" Content="Conjunction on GitHub" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="-6,0,0,0" Click="GitHub_Click"
+                    ToolTip="Source code, releases and issue reports: github.com/SpaceODY/Conjunction"/>
             <Button x:Name="ClearCacheBtn" Content="Clear download cache" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="-6,0,0,0" Click="ClearCache_Click"
                     ToolTip="Mod downloads and ModuleManager caches kept on this PC so switching servers is quick. Installed mods stay."/>
           </StackPanel>
