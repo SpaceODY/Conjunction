@@ -91,11 +91,12 @@ namespace Conjunction
             GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1f));
             float sw = Screen.width / s, sh = Screen.height / s;
 
-            if (!_placed) { _window.x = sw - W - 70; _window.y = 50; _placed = true; } // first run: top-right, clear of the navball
             DrawStrip(sw);
             bool over = false;
             if (Open)
             {
+                // first open without ui.cfg: top-right, clear of the navball (at first open, not first OnGUI: the screen size settles late)
+                if (!_placed) { _window.x = sw - W - 70; _window.y = 50; _placed = true; }
                 _window = GUILayout.Window(_windowId, _window, DrawWindow, "Conjunction " + Protocol.ModVersion, GUILayout.Width(W), GUILayout.Height(H));
                 _window.x = Mathf.Clamp(_window.x, 0, Mathf.Max(0, sw - _window.width));
                 _window.y = Mathf.Clamp(_window.y, 0, Mathf.Max(0, sh - 40));

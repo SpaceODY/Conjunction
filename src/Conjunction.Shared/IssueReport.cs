@@ -50,9 +50,9 @@ namespace Conjunction.Shared
                     if (i == 4)
                     {
                         if (m.Value == "127.0.0.1") return m.Value;
-                        // version numbers, not addresses: 0.x.x.x, x.x.0.0 (assembly versions), v1.2.3.4, part of a longer dotted number
+                        // version numbers, not host addresses: 0.x.x.x, x.x.x.0 (assembly versions; .0 is a network, not a host), v1.2.3.4, part of a longer dotted number
                         char before = m.Index > 0 ? src[m.Index - 1] : ' ';
-                        if (m.Value.StartsWith("0.") || m.Value.EndsWith(".0.0") || before == 'v' || before == 'V' || before == '.' || char.IsDigit(before)) return m.Value;
+                        if (m.Value.StartsWith("0.") || m.Value.EndsWith(".0") || before == 'v' || before == 'V' || before == '.' || char.IsDigit(before)) return m.Value;
                     }
                     return m.Result(Replacements[i]);
                 });
