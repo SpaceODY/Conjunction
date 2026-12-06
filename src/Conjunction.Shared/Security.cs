@@ -365,9 +365,22 @@ namespace Conjunction.Shared
             }
         }
 
+        // ---- raw STUN pass-through (NatPunch.cs): only to and from endpoints registered here, only STUN-shaped datagrams.
+        private readonly HashSet<IPEndPoint> _raw = new HashSet<IPEndPoint>(new EpComparer());
+        /// <summary>Let STUN traffic to/from this endpoint bypass the layer (sent raw, delivered as an unconnected message).</summary>
+        public void AllowRaw(IPEndPoint ep) { lock (_lock) _raw.Add(ep); }
+        public long RawIn, RawOut;
+
         public override void ProcessInboundPacket(ref IPEndPoint endPoint, ref byte[] data, ref int length)
         {
             if (length < 2) { length = 0; return; }
+            if (length >= Stun.HeaderSize && length < data.Length && Stun.LooksLikeStun(data, 0, length))
+            {
+                bool raw; lock (_lock) raw = endPoint != null && _raw.Contains(endPoint);
+                if (!raw) { DroppedBad++; length = 0; return; }
+                Buffer.BlockCopy(data, 0, data, 1, length); data[0] = PropUnconnected; length += 1; RawIn++;
+                return;
+            }
             if (data[0] == MarkClear)
             {
                 // Only unconnected messages (the key exchange) may arrive in the clear, and only while there is no session.
@@ -414,6 +427,11 @@ namespace Conjunction.Shared
 
         public override void ProcessOutBoundPacket(ref IPEndPoint endPoint, ref byte[] data, ref int offset, ref int length)
         {
+            if (length > Stun.HeaderSize && (data[offset] & 0x1F) == PropUnconnected && Stun.LooksLikeStun(data, offset + 1, length - 1))
+            {
+                bool raw; lock (_lock) raw = endPoint != null && _raw.Contains(endPoint);
+                if (raw) { Buffer.BlockCopy(data, offset + 1, data, offset, length - 1); length -= 1; RawOut++; return; }
+            }
             Session s;
             lock (_lock)
             {

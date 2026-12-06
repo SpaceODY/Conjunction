@@ -1,0 +1,147 @@
+// Conjunction public server list: record format, validation and signature checks. No Cloudflare APIs here,
+// so the same code runs under Node for tests. Everything a server sends is treated as hostile.
+
+export const MAGIC = "CJLIST1";
+export const DEL_MAGIC = "CJLIST1-DEL";
+export const LIMITS = {
+  body: 2048,          // bytes in an announce/remove request
+  name: 48,            // characters
+  host: 253,
+  mode: 12,
+  version: 24,
+  mods: 24,            // mod ids in the summary
+  modId: 40,
+  clockSkewS: 300,     // signed timestamp must be this close to the Worker's clock
+};
+const MODES = new Set(["career", "science", "sandbox"]);
+const MOD_ID = /^[A-Za-z0-9_.\-]{1,40}$/;
+const HOSTNAME = /^(?=.{1,253}$)([A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?)(\.[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?)+$/;
+const VERSION = /^[0-9A-Za-z.\-+]{1,24}$/;
+const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+export function b64ToBytes(s) {
+  if (typeof s !== "string" || !B64.test(s)) return null;
+  try { const bin = atob(s); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
+  catch { return null; }
+}
+
+/** Server names: printable text only. Control, bidi-override, zero-width and tag/markup characters are refused, not stripped. */
+export function cleanName(s) {
+  if (typeof s !== "string") return null;
+  s = s.normalize("NFC").trim();
+  if (s.length < 1 || [...s].length > LIMITS.name) return null;
+  if (/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿￹-￻<>{}\\]/u.test(s)) return null;
+  if (/[\u{e0000}-\u{e007f}]/u.test(s)) return null;
+  return s;
+}
+
+/** IPv4 literal -> octets, else null. */
+export function ipv4(s) {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s || "");
+  if (!m) return null;
+  const o = m.slice(1).map(Number);
+  return o.every(x => x <= 255) ? o : null;
+}
+
+/** Addresses nobody outside the host's own network could reach, or that would point players at infrastructure. */
+export function isNonPublicIp(s) {
+  const o = ipv4(s);
+  if (o) {
+    const [a, b] = o;
+    return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19));
+  }
+  if (s.includes(":")) {
+    const l = s.toLowerCase();
+    return l === "::" || l === "::1" || l.startsWith("fc") || l.startsWith("fd") || l.startsWith("fe8") || l.startsWith("fe9") ||
+      l.startsWith("fea") || l.startsWith("feb") || l.startsWith("ff") || l.startsWith("::ffff:");
+  }
+  return false;
+}
+
+export function validHost(s) {
+  if (typeof s !== "string" || s.length > LIMITS.host) return false;
+  if (ipv4(s)) return !isNonPublicIp(s);
+  if (/^[0-9a-fA-F:]+$/.test(s) && s.includes(":")) return s.length <= 39 && !isNonPublicIp(s);
+  if (!HOSTNAME.test(s)) return false;
+  const l = s.toLowerCase();
+  return !(l === "localhost" || l.endsWith(".localhost") || l.endsWith(".local") || l.endsWith(".internal") || l.endsWith(".lan") ||
+    l.endsWith(".home.arpa") || /^\d+(\.\d+)*$/.test(l));
+}
+
+function int(s, lo, hi) {
+  if (!/^\d{1,10}$/.test(s)) return null;
+  const n = Number(s);
+  return n >= lo && n <= hi ? n : null;
+}
+
+/**
+ * Announce body = the signed text itself plus the signature line:
+ *   CJLIST1 \n key \n host|auto \n port \n name \n players \n max \n mode \n version \n protocol \n password(0/1) \n mods(a,b,c) \n punch(0/1) \n ts \n sig
+ * The signature covers every line before it, joined with \n. Returns {rec, signed, sig} or {error}.
+ */
+export function parseAnnounce(text) {
+  if (typeof text !== "string" || text.length > LIMITS.body) return { error: "too large" };
+  const L = text.split("\n");
+  if (L.length !== 15 || L[0] !== MAGIC) return { error: "bad format" };
+  const key = b64ToBytes(L[1]);
+  if (!key || key.length !== 32) return { error: "bad key" };
+  const auto = L[2] === "auto";
+  if (!auto && !validHost(L[2])) return { error: "bad address" };
+  const port = int(L[3], 1, 65535);
+  const name = cleanName(L[4]);
+  const players = int(L[5], 0, 999), max = int(L[6], 1, 999);
+  const mode = MODES.has(L[7]) ? L[7] : null;
+  const version = VERSION.test(L[8]) ? L[8] : null;
+  const protocol = int(L[9], 1, 65535);
+  const pw = L[10] === "1" ? 1 : L[10] === "0" ? 0 : null;
+  const mods = L[11] === "" ? [] : L[11].split(",");
+  const punch = L[12] === "1" ? 1 : L[12] === "0" ? 0 : null;
+  const ts = int(L[13], 1, 4102444800);
+  const sig = b64ToBytes(L[14]);
+  if (port === null) return { error: "bad port" };
+  if (name === null) return { error: "bad name" };
+  if (players === null || max === null || players > max) return { error: "bad player count" };
+  if (!mode || !version || protocol === null || pw === null || punch === null || ts === null) return { error: "bad field" };
+  if (mods.length > LIMITS.mods || !mods.every(m => MOD_ID.test(m))) return { error: "bad mod list" };
+  if (!sig || sig.length !== 64) return { error: "bad signature" };
+  return {
+    rec: { key: L[1], host: L[2], auto, port, name, players, max, mode, version, protocol, pw, mods: L[11], punch, ts },
+    signed: L.slice(0, 14).join("\n"), sig, keyBytes: key,
+  };
+}
+
+/** Remove body: CJLIST1-DEL \n key \n ts \n sig */
+export function parseRemove(text) {
+  if (typeof text !== "string" || text.length > 512) return { error: "too large" };
+  const L = text.split("\n");
+  if (L.length !== 4 || L[0] !== DEL_MAGIC) return { error: "bad format" };
+  const key = b64ToBytes(L[1]), ts = int(L[2], 1, 4102444800), sig = b64ToBytes(L[3]);
+  if (!key || key.length !== 32 || ts === null || !sig || sig.length !== 64) return { error: "bad field" };
+  return { key: L[1], keyBytes: key, ts, signed: L.slice(0, 3).join("\n"), sig };
+}
+
+export async function verifyEd25519(keyBytes, message, sig) {
+  try {
+    const k = await crypto.subtle.importKey("raw", keyBytes, { name: "Ed25519" }, false, ["verify"]);
+    return await crypto.subtle.verify({ name: "Ed25519" }, k, sig, new TextEncoder().encode(message));
+  } catch { return false; }
+}
+
+/** POST /v1/punch body: CJPUNCH1 \n server key \n client IPv4 \n client port \n nonce(16 B, base64). */
+export function parsePunch(text) {
+  if (typeof text !== "string" || text.length > 256) return { error: "too large" };
+  const L = text.split("\n");
+  if (L.length !== 5 || L[0] !== "CJPUNCH1") return { error: "bad format" };
+  const key = b64ToBytes(L[1]), nonce = b64ToBytes(L[4]), port = int(L[3], 1, 65535);
+  if (!key || key.length !== 32) return { error: "bad key" };
+  if (!ipv4(L[2]) || isNonPublicIp(L[2])) return { error: "bad address" };
+  if (port === null || !nonce || nonce.length !== 16) return { error: "bad field" };
+  return { key: L[1], ip: L[2], port, nonce: L[4] };
+}
+
+/** SHA-256(salt + ip), hex, first 32 chars: rate limits without storing anyone's address. */
+export async function ipTag(ip, salt) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode((salt || "") + "|" + (ip || "")));
+  return [...new Uint8Array(d)].slice(0, 16).map(b => b.toString(16).padStart(2, "0")).join("");
+}

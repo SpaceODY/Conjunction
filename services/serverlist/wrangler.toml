@@ -1,0 +1,19 @@
+# Conjunction public server list. Free plan only: do not attach a payment method or enable Workers Paid,
+# so going over a limit fails requests instead of billing anyone (serverlist.md in the private docs).
+name = "conjunction-list"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+[[durable_objects.bindings]]
+name = "REGISTRY"
+class_name = "Registry"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Registry"]
+
+# Secrets (set with `wrangler secret put`, never in this file):
+#   ADMIN_TOKEN  random, 32+ characters: operator block/unblock
+#   IP_SALT      random: source addresses are stored only as SHA-256(salt|ip) for rate limits

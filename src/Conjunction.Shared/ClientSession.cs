@@ -226,8 +226,16 @@ namespace Conjunction.Shared
         /// 16: connect securely. First a key exchange (unconnected messages), checked against the key remembered for this
         /// address; then LiteNetLib connects through the encrypted layer with a hello signed by the player's key.
         /// </summary>
-        public void Connect(string host, int port, HelloInfo hello, PlayerIdentity id, string password, KnownServers known)
+        /// <summary>Punch-through for a server listed with NAT traversal (serverlist.md): the list URL and the server's listed key.</summary>
+        public sealed class PunchPlan { public string ListUrl; public byte[] ServerKey; }
+        private PunchPlan _punch; private int _punchStep; // 0 = none/finished, 1 = asking STUN, 2 = asking the list to signal the server
+        private IPEndPoint _stunEp; private byte[] _stunTx; private int _stunTries; private long _punchNextUs; private volatile int _punchHttp;
+        private volatile string _punchNote = "";
+        public string PunchResult { get; private set; } = "";
+
+        public void Connect(string host, int port, HelloInfo hello, PlayerIdentity id, string password, KnownServers known, PunchPlan punch = null)
         {
+            _punch = punch; _punchStep = 0; PunchResult = "";
             bool sameTarget = host == _host && port == _port;
             _host = host; _port = port; _hello = hello; _id = id; _password = password ?? ""; _known = known;
             if (!sameTarget) _sendLegacy = false;
@@ -257,7 +265,52 @@ namespace Conjunction.Shared
             State = SessionState.Connecting;
             StatusText = "Connecting to " + host + ":" + port + " ...";
             Log(StatusText);
+            if (_punch != null && _punch.ServerKey != null && _punch.ServerKey.Length == 32 && !string.IsNullOrEmpty(_punch.ListUrl) && StartPunch()) return;
             SendKx();
+        }
+
+        private bool StartPunch()
+        {
+            try { _stunEp = NetUtils.MakeEndPoint(Stun.DefaultServer, Stun.DefaultPort); }
+            catch (Exception e) { PunchResult = "no STUN (" + e.Message + ")"; Log("Punch-through skipped: " + PunchResult); return false; }
+            _layer.AllowRaw(_stunEp);
+            _punchStep = 1; _stunTries = 0; _punchNextUs = 0;
+            StatusText = "Opening a path to " + _host + ":" + _port + " ...";
+            return true;
+        }
+
+        /// <summary>Update(): walk the punch steps; when they end (well or not) the normal key exchange starts.</summary>
+        private void PunchUpdate(long now)
+        {
+            if (_punchStep == 1 && now >= _punchNextUs)
+            {
+                if (_stunTries >= 3) { EndPunch("STUN did not answer"); return; }
+                _stunTries++; _punchNextUs = now + 1000000;
+                _net.SendUnconnectedMessage(Stun.Request(out _stunTx), _stunEp);
+            }
+            else if (_punchStep == 2 && (_punchHttp != 0 || now >= _punchNextUs))
+                EndPunch(_punchHttp == 0 ? "the list did not answer" : _punchNote);
+        }
+
+        private void EndPunch(string result)
+        {
+            _punchStep = 0; PunchResult = result; Log("Punch-through: " + result);
+            StatusText = "Connecting to " + _host + ":" + _port + " ...";
+            SendKx();
+        }
+
+        private void OnStunAnswer(byte[] data)
+        {
+            var mapped = Stun.ParseResponse(data, _stunTx);
+            if (mapped == null) return;
+            _punchStep = 2; _punchHttp = 0; _punchNextUs = MonoClock.NowUs + 10000000;
+            var nonce = Crypto.RandomBytes(16);
+            NatPunch.PostAsync(_punch.ListUrl.TrimEnd('/') + "/v1/punch", NatPunch.RequestBody(_punch.ServerKey, mapped, nonce), (status, body) =>
+            {
+                string first = body.Split('\n')[0]; if (first.Length > 120) first = first.Substring(0, 120);
+                _punchNote = status == 200 ? "server signalled (we are " + mapped + ")" : "list refused (" + status + " " + Plain(first) + ")";
+                _punchHttp = status == 200 ? 1 : -1;
+            });
         }
 
         private void SendKx()
@@ -475,11 +528,12 @@ namespace Conjunction.Shared
         /// <summary>Call once per frame.</summary>
         public void Update()
         {
-            if (_retryWithLegacy) { _retryWithLegacy = false; Connect(_host, _port, _hello, _id, _password, _known); }
+            if (_retryWithLegacy) { _retryWithLegacy = false; Connect(_host, _port, _hello, _id, _password, _known, _punch); }
             if (_net == null) return;
             _net.PollEvents();
             if (_net == null) return; // a callback may have torn the session down
-            if (_kx != null && MonoClock.NowUs >= _kxNextUs)
+            if (_punchStep != 0) { PunchUpdate(MonoClock.NowUs); if (_net == null) return; }
+            else if (_kx != null && MonoClock.NowUs >= _kxNextUs)
             {
                 if (_kxTries >= 10) { Fail(SessionState.Disconnected, "No answer from server"); return; }
                 SendKx();
@@ -764,7 +818,10 @@ namespace Conjunction.Shared
         void INetEventListener.OnNetworkReceiveUnconnected(IPEndPoint ep, NetPacketReader reader, UnconnectedMessageType type)
         {
             if (type != UnconnectedMessageType.BasicMessage || reader.AvailableBytes > 512) return;
-            OnKx(ep, reader.GetRemainingBytes());
+            var data = reader.GetRemainingBytes();
+            if (_punchStep == 1 && _stunEp != null && ep != null && ep.Address.Equals(_stunEp.Address) && ep.Port == _stunEp.Port && Stun.LooksLikeStun(data, 0, data.Length)) { OnStunAnswer(data); return; }
+            if (NatPunch.IsPacket(data)) return; // the server opening its side of the path
+            OnKx(ep, data);
         }
         void INetEventListener.OnNetworkLatencyUpdate(NetPeer peer, int latency) { }
         void INetEventListener.OnConnectionRequest(ConnectionRequest request) { request.Reject(); }

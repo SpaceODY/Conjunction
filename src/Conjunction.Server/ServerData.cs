@@ -56,6 +56,16 @@ namespace Conjunction.Server
         public string AdminWallpaper { get; set; } = "";
         /// <summary>Random, made at first use: machine bans store HMAC(MachineSalt, client hash), so they mean nothing on another server.</summary>
         public string MachineSalt { get; set; } = "";
+
+        // Public server list (serverlist.md). Off by default: nothing about this server is sent anywhere unless Public is true.
+        /// <summary>Show this server in the launcher's public server list.</summary>
+        public bool Public { get; set; } = false;
+        /// <summary>Required when Public: the address players connect to, e.g. your playit.gg address ("name.ply.gg") or a domain.
+        /// "auto" = publish the internet address the list sees (your home IP: only for a port-forwarded server).</summary>
+        public string PublicAddress { get; set; } = "";
+        /// <summary>The port players connect to (playit.gg gives its own). 0 = the server's UDP port.</summary>
+        public int PublicPort { get; set; } = 0;
+        public string ListUrl { get; set; } = Shared.PublicList.DefaultUrl;
     }
 
     /// <summary>

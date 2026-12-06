@@ -18,3 +18,4 @@ src/Conjunction.Tests/
 # docs site build output
 site/_site/
 site/node_modules/
+services/serverlist/.wrangler/

@@ -328,12 +328,14 @@ namespace Conjunction.Server
                 Log("Reference install: KSP " + Universe.KspVersion + ", DLC [" + Universe.Dlc + "], " + Universe.PartCount + " parts");
             else
                 Log("No reference install yet: the first player to join defines it");
+            ListingStart();
             return true;
         }
 
         public void Stop()
         {
             if (_net == null) return;
+            ListingStop();
             _net.Stop(true); _net = null; _conns.Clear();
             FlushVessels();
             SaveUniverse();
@@ -355,6 +357,7 @@ namespace Conjunction.Server
         {
             if (_net == null) return;
             _net.PollEvents();
+            ListingTick();
 
             Inbound msg;
             while (_inbox.TryDequeue(out msg))
@@ -1335,6 +1338,17 @@ namespace Conjunction.Server
         void INetEventListener.OnNetworkReceiveUnconnected(IPEndPoint ep, NetPacketReader reader, UnconnectedMessageType type)
         {
             if (type != UnconnectedMessageType.BasicMessage || _net == null) return;
+            // server list (serverlist.md): raw STUN answers in punch mode, then listing proofs. By magic first, then size.
+            if (reader.AvailableBytes <= 1024)
+            {
+                byte[] raw = reader.RawData; int at = reader.Position, len = reader.AvailableBytes;
+                if (_punchMode && Stun.LooksLikeStun(raw, at, len)) { OnStunAnswer(ep, reader.GetRemainingBytes()); return; }
+                if (len >= 4 && raw[at] == ListingProof.AskMagic[0] && raw[at + 1] == ListingProof.AskMagic[1] && raw[at + 2] == ListingProof.AskMagic[2] && raw[at + 3] == ListingProof.AskMagic[3])
+                {
+                    if (len == ListingProof.AskSize) OnListingProof(ep, reader.GetRemainingBytes());
+                    return;
+                }
+            }
             // 16: key exchange (CJX1, fixed size) first; everything else is the server-list ping or a modpack page.
             if (reader.AvailableBytes == Handshake.Kx1Size)
             {
