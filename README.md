@@ -181,8 +181,8 @@ There are no release downloads yet (see Status). Full steps: [Player Guide](docs
 - **Join Server** (or double-click): the launcher asks the server for its list of required mods and checks your
   `GameData` against it:
   - green: matches the server;
-  - amber (warning, you can *Start anyway*): a mod not yet verified with Conjunction, newer than the newest verified
-    version, or installed but not on the server's list (if it adds parts, the server will refuse you);
+  - amber (warning, you can *Start anyway*): a mod installed but not on the server's list (if it adds parts, the
+    server will refuse you). Mods not yet tested with Conjunction are counted in one line, not warned about;
   - red (stops the launch): wrong KSP version, a required mod missing or at another version, or a mod known not to work
     with Conjunction (see the block list below). If only required mods are missing or at another version,
     **Install mods** fetches them for you (see *How mod sync works* below).
@@ -193,14 +193,12 @@ There are no release downloads yet (see Status). Full steps: [Player Guide](docs
 - Streamer-safe: server addresses and your KSP folder path are hidden on screen until you press **Show addresses**
   (hidden again at every start). Editing a server does not show its address either; leave the field empty to keep it.
 
-
 ### In-game UI
 
 - Open the Conjunction window with its **toolbar button** (its light shows the connection: green connected, amber
   connecting, red lost) or **F8**, at the main menu or in game.
-- **Tabs:** Players, Vessel, Nation, Race, Mods, Log, Options, and an opt-in Diagnostics tab. Connecting is meant to
-  go through the launcher (see Planned); until then the Connect tab shows only in developer mode (`dev = True` in
-  `settings.cfg`).
+- **Tabs:** Players, Vessel, Nation, Race, Mods, Log, Options, and an opt-in Diagnostics tab. Connecting goes through
+  the launcher; the Connect tab shows only in developer mode (`dev = True` in `settings.cfg`).
 - **Status strip:** ping, who simulates a close approach, and a red banner if the connection is lost.
 - **Report an issue** (Log tab): writes a scrubbed diagnostics zip and opens a prefilled GitHub bug form.
 - **Data folder:** settings, window layout and reports live in `%APPDATA%\Conjunction\client` (Linux
