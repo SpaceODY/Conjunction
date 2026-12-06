@@ -1,0 +1,193 @@
+# Privacy
+
+*Plain-English notice for Conjunction, a free multiplayer mod for Kerbal Space Program. It is not legal advice.
+Last updated 2026-12-06 for Conjunction 0.10 to 0.11.*
+
+Conjunction has no accounts, no analytics and no tracking. SpaceODY does not run game servers and does not receive
+your game data. What there is to know is below: what stays on your PC, what a server you join sees, and the few
+outside services involved.
+
+Some items are still being tested and arrive with the next releases. They are marked *(coming)*.
+
+- [Summary for players](#summary-for-players)
+- [Summary for server hosts](#summary-for-server-hosts)
+- [For players](#for-players)
+- [For server hosts](#for-server-hosts)
+- [The public server list](#the-public-server-list)
+- [Outside services](#outside-services)
+- [Children](#children)
+- [Changes and contact](#changes-and-contact)
+
+---
+
+## Summary for players
+
+*The launcher and the game show this text on first run.*
+
+> Conjunction connects your game to servers run by other players, not by us. A server you join sees your player name,
+> your identity key, your IP address and an anonymous ID of your PC (used only for bans), and keeps your vessels and
+> progress. Everything you do in that universe can be seen by the server's host and, depending on permissions, by
+> other players. Your identity key stays on your PC: back it up and never share it. Downloads of mods come straight
+> from each mod's own website. Read the full privacy notice: https://github.com/SpaceODY/Conjunction/blob/HEAD/PRIVACY.md
+
+## Summary for server hosts
+
+*The web admin page shows this text on first sign-in.*
+
+> Running a Conjunction server means you hold data about the people who play on it: player names, identity keys, IP
+> addresses, anonymous PC IDs for bans, ban history, logs and everything they build. That data stays on your machine;
+> you are responsible for it and should tell your players what you keep. If you list your server publicly, its name,
+> address, player count and mod list become visible to anyone, and an address set to "auto" or "punch" shows your
+> internet IP. Read the full privacy notice: https://github.com/SpaceODY/Conjunction/blob/HEAD/PRIVACY.md
+
+---
+
+## For players
+
+### What stays on your PC
+
+| What | Where |
+|---|---|
+| Settings: your player name, the last server, a server password if you saved one, window layout | Windows `%APPDATA%\Conjunction\client\`, Linux `~/.config/conjunction/client/`, macOS `~/Library/Application Support/Conjunction/client/` |
+| Identity key *(coming)*: your private key, and the keys of servers you have joined (`known_servers.txt`) | Windows `%APPDATA%\Conjunction\`, Linux `~/.config/conjunction/`, macOS `~/Library/Application Support/Conjunction/` |
+| Launcher settings *(coming)*: your server list and KSP folder | Windows `%APPDATA%\Conjunction\launcher.json` |
+| Launcher download cache *(coming)* | Windows `%LOCALAPPDATA%\Conjunction\cache\` |
+| Issue reports you create | `reports\` in the settings folder |
+
+Your **identity key** is what makes you *you* on every server. Anyone who has the file can play as you, so back it up
+and never send it to anyone. Conjunction never shows it, its path or your user name in the game or in `KSP.log`.
+
+### What a server you join sees
+
+When you join, you send the server:
+
+- your **player name** and your **public identity key** *(coming; until then an identity secret, which the server
+  stores only as a hash)*;
+- your Conjunction, KSP and DLC versions and a fingerprint of your installed parts;
+- an **anonymous PC ID**: a one-way hash of the device ID that Unity gives the game. The raw device ID never leaves
+  your PC, and the server hashes it again with its own random salt, so the value means nothing on another server. It is
+  used only for bans;
+- your **IP address**, as with any online game.
+
+While you play, the server receives and keeps your vessels, astronauts, nation membership and progress, your game time,
+and the scene you are in. It keeps your name, last IP address and PC ID for as long as the host keeps the universe,
+so that bans can work. The server's host can see all of this.
+
+**Encryption:** *(coming)* the game connection is encrypted and the server proves its identity, so others on the
+network cannot read it. Until that release, game traffic is not encrypted; on a network you do not trust, play over a
+VPN such as Tailscale.
+
+### What other players see
+
+Your player name, nation, ping, how far ahead or behind you are in game time, the scene you are in, and the vessels and
+astronauts your permissions let them see. Vessel names, nation names and other text you type are visible to them too.
+
+### Reporting an issue
+
+*Report an issue* builds a zip of your Conjunction log lines. Before saving, it removes player names, passwords, the
+server address, IP addresses, e-mail addresses, user folders in paths, and long tokens. Nothing is sent automatically:
+it opens a GitHub form for you, and you choose whether to attach the zip. Open it first if you want to check it.
+GitHub issues are public.
+
+### The launcher *(coming)*
+
+- Reads the list of mods from CKAN's open mod index on GitHub, and downloads each mod directly from its author's own
+  download site. Those sites see your IP address, as with any download.
+- Asks servers on your list for their status (name, player count, version) before you join.
+- Shows the public server list, if you open it ([below](#the-public-server-list)).
+
+---
+
+## For server hosts
+
+### You are responsible for your server's data
+
+Conjunction gives you the software; the data your server collects is yours, not SpaceODY's. Depending on where you and
+your players live, privacy laws may apply to you as the person running the server. In plain terms: keep only what you
+need, keep it safe, and **tell your players** what your server keeps and who can see it. You can link them to this page.
+
+### What your server stores
+
+Everything is in the server's data folder: the folder given with `--data`, otherwise `data` next to the program.
+*(Coming:* the default moves to `%APPDATA%\ConjunctionServer` on Windows and `~/.local/share/conjunction-server` on
+Linux.)
+
+| Data | Kept |
+|---|---|
+| Player names, identity keys (or hashes of 0.10 identity secrets), first and last seen times | As long as the universe exists |
+| Each player's last IP address and salted PC ID, for bans | As long as the universe exists |
+| Vessels, astronauts, nations, progress, space-race records | As long as the universe exists; removed vessels are kept in `vessels/removed/` |
+| Bans and kicks with reasons, and a history of the last 500 ban events | In `bans.json` until removed |
+| Automatic backups | The newest `BackupKeep` (default 12); upgrade snapshots keep 3 |
+| Server log | On screen or in your service log (for example the systemd journal), and in `command-output.txt` until the next start. It includes player names, and IP addresses of refused connections |
+| Issue reports you create in the web admin | In `reports/` until you delete them; scrubbed like player reports |
+
+To remove one player's data, remove their vessels (console `remove` or the web admin) and lift any ban; their name,
+key, last IP address and PC ID stay in `universe.json` until you edit that file with the server stopped, or delete the
+universe. There is no single command for this yet. Backups keep copies until they are rotated out.
+
+### Your own privacy as a host
+
+- Players connecting directly see your server's **IP address**. Port forwarding exposes your home IP; a playit.gg
+  tunnel or Tailscale does not.
+- The **web admin page** listens only on your own machine by default. *(Coming:* it masks IP addresses until you
+  click *Show*, so it is safer to show on stream.)
+- Anyone can ask your game port for its status: server name, player count, maximum players, version, and whether a
+  password is set. Player names are not included.
+- **Update check:** the server asks GitHub's public releases API for a newer version at most every 6 hours. GitHub sees
+  your IP address. Turn it off with `UpdateCheck = false`.
+- **Mod search** in the web admin *(coming)* downloads CKAN's open mod index from GitHub.
+
+### The public server list
+
+Listing is **off unless you turn it on** (`Public = true` and a `PublicAddress`). A private server never contacts the
+list.
+
+When listed, your server sends a signed entry to the list service every few minutes. **Anyone on the internet can read
+it.** It contains:
+
+- the server name, the address and port players should use, player count and maximum, game mode, Conjunction version,
+  whether a password is set, and the IDs of up to 24 required mods;
+- the server's public identity key, and a timestamp.
+
+**Your address and your home IP:**
+
+- If `PublicAddress` is a playit.gg address or a domain, that is what is shown.
+- If it is `auto`, the list shows the IP address your server connects from. For a home server, that is **your home
+  IP address**.
+- If it is `punch` (connecting without port forwarding), the list shows your home IP address and the port your router
+  opened, and the list service relays connection requests to your server.
+- The server's log warns you at start when `auto` or `punch` will publish your IP.
+
+**Who runs the list:** SpaceODY, on Cloudflare Workers (`conjunction-list.spaceody.workers.dev`). Cloudflare processes
+the IP address of every request, as it does for any website it serves. The list keeps only a salted hash of the source
+IP for rate limiting, not the IP itself. An entry disappears about 10 minutes after the last heartbeat, or at once
+when the server shuts down. SpaceODY may hide entries with offensive names or that abuse the list.
+
+---
+
+## Outside services
+
+| Service | Used by | When | What it sees |
+|---|---|---|---|
+| GitHub (CKAN-meta archive) | Launcher, web admin | Refreshing the mod index | Your IP address |
+| Each mod's download host | Launcher | Installing a mod you need | Your IP address |
+| GitHub releases API | Server | Update check, unless turned off | The server's IP address |
+| GitHub issues | Players and hosts | Only when you open the form yourself | What you choose to submit |
+| Cloudflare (public server list) | Launcher, listed servers | Browsing the list; heartbeats from listed servers | IP addresses, the entries above |
+| Cloudflare STUN | Servers and players using `punch` | Joining or hosting with punch | IP address and port |
+| playit.gg, Tailscale | Hosts and players who choose them | Always, while in use | Their own privacy policies apply |
+
+Each service has its own privacy policy.
+
+## Children
+
+Conjunction does not knowingly collect personal data from children under 13, and SpaceODY collects none from
+anyone. Server hosts run their own communities and are responsible for who plays on their servers and for following
+the rules that apply to them.
+
+## Changes and contact
+
+This notice changes with Conjunction; the date at the top says when. Questions or concerns: open an
+[issue](https://github.com/SpaceODY/Conjunction/issues). For anything sensitive, open an issue that only says
+*privacy* and you will be contacted.

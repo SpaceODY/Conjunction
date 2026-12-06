@@ -19,6 +19,7 @@ formation flight, rovers bumping into each other and crew boarding another playe
 | Players | [Player Guide](docs/player-guide.md): install, joining, your identity, nations, time and ghosts, permissions |
 | Server hosts | [Server Host Guide](docs/host-guide.md): Windows and Linux, ports, playit.gg or Tailscale, config, web admin, backups |
 | Developers | [Developer Docs](docs/dev/README.md) and [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Everyone | [Privacy](PRIVACY.md): what the game, servers and the public server list see |
 | Everyone | [Feature status](docs/status.md): what works today and what is coming |
 
 This README is the overview; the guides have the details.
@@ -37,6 +38,7 @@ This README is the overview; the guides have the details.
 - [Known limitations](#known-limitations)
 - [Reporting bugs and requesting mod support](#reporting-bugs-and-requesting-mod-support)
 - [Building from source](#building-from-source)
+- [Legal notices](#legal-notices)
 - [License and credits](#license-and-credits)
 
 ---
@@ -483,6 +485,26 @@ Source layout:
 
 Branches: open pull requests against `dev`. See [CONTRIBUTING.md](CONTRIBUTING.md) and the
 [Developer Docs](docs/dev/README.md).
+
+---
+
+## Legal notices
+
+- **Not affiliated.** Conjunction is a fan-made mod. It is not affiliated with, endorsed by or sponsored by
+  Take-Two Interactive, Private Division or Squad. *Kerbal Space Program* is a trademark of its owners and is used here
+  only to say what the mod works with.
+- **No game files.** Conjunction contains and distributes no KSP files, art or DLC. Every player needs their own legal
+  copy of KSP 1.12.5, and their own copy of any DLC a server requires.
+- **Free.** Conjunction is free and will stay free. Optional donations may be added later; they will never be
+  required and never unlock anything.
+- **Other mods.** Third-party mods keep their own licenses. Conjunction does not host or redistribute them: the
+  launcher downloads each one from its author's own release. Mod information comes from
+  [CKAN-meta](https://github.com/KSP-CKAN/CKAN-meta) (CC0).
+- **Privacy.** Servers are run by players, not by SpaceODY, and each host is responsible for the data on their server.
+  See [PRIVACY.md](PRIVACY.md) for what players, hosts and the public server list handle.
+- **No warranty.** Conjunction is provided "as is", without warranty of any kind, under the [MIT license](LICENSE).
+  Keep backups of anything you care about.
+- **Names and logos.** See [TRADEMARKS.md](TRADEMARKS.md).
 
 ---
 

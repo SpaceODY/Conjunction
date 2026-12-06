@@ -6,6 +6,8 @@ see [status.md](status.md).*
 > **Beta.** Conjunction is pre-release. Expect changes between versions, and a server's universe may need to be reset
 > when you update.
 
+**Privacy:** see [PRIVACY.md](../PRIVACY.md) for what a server and other players see about you.
+
 - [1. Install](#1-install)
 - [2. Start the game](#2-start-the-game)
 - [3. Join a server](#3-join-a-server)
