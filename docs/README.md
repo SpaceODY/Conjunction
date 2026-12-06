@@ -2,6 +2,17 @@
 
 These pages are also published as a website: [spaceody.github.io/Conjunction](https://spaceody.github.io/Conjunction/).
 
+## Service status
+
+![Public server list status](https://img.shields.io/endpoint?url=https%3A%2F%2Fconjunction-list.spaceody.workers.dev%2Fv1%2Fhealth)
+![Official demo server status](https://conjunction-list.spaceody.workers.dev/v1/official/badge.svg)
+
+- **Server list:** the public server list in the launcher. If it's down, the launcher says so, and direct connect and
+  your saved servers still work.
+- **Official demo server:** see [The official demo server](official-server.md).
+
+> **In testing:** these badges go live with the first beta.
+
 Pick the guide that fits you:
 
 | You want to... | Read |

@@ -36,6 +36,12 @@ export class RegistryCore {
     if (!r.length || (!anyAge && r[0].expires < this.now())) return null;
     return { text: r[0].text, keys: new Set(r[0].keys ? r[0].keys.split(",") : []), expires: r[0].expires };
   }
+  /** Health for the docs badge (shields.io endpoint format). Reads the database, so a broken store shows as an error. */
+  health() {
+    const n = this.rows(`SELECT COUNT(*) AS n FROM servers WHERE last_seen >= ?`, this.now() - RULES.expireS)[0].n;
+    return { schemaVersion: 1, label: "server list", message: "up · " + n + (n === 1 ? " server" : " servers"), color: "brightgreen", cacheSeconds: 300 };
+  }
+
   /** Public status of SpaceODY's official servers (docs badge, launcher card). state: online | offline | none (no list yet). */
   officialStatus() {
     const o = this.official(true), now = this.now(), cut = now - RULES.expireS;

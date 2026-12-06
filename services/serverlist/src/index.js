@@ -6,6 +6,7 @@
 //          POST /v1/punch    - a player asking a punch-through server to open its side
 //          GET /v1/official  - SpaceODY-signed list of official server keys (Shared/OfficialServers.cs)
 //          GET /v1/official/status (JSON) and /v1/official/badge.svg - is SpaceODY's official demo server up?
+//          GET /v1/health - shields.io endpoint JSON (README badge: img.shields.io/endpoint?url=.../v1/health; shields shows an error when we are down)
 //          /v1/admin/...     - operator only, Authorization: Bearer <ADMIN_TOKEN secret>
 import { DurableObject } from "cloudflare:workers";
 import { parseAnnounce, parseRemove, parsePunch, parseOfficial, statusBadge, verifyEd25519, b64ToBytes, ipTag, isNonPublicIp, ipv4, LIMITS } from "./core.js";
@@ -49,6 +50,7 @@ export class Registry extends DurableObject {
   official() { const o = this.core.official(); return o ? o.text : null; }
   setOfficial(o) { return this.core.setOfficial(o); }
   officialStatus() { return this.core.officialStatus(); }
+  health() { return this.core.health(); }
 }
 
 async function readBody(req, max) {
@@ -85,6 +87,10 @@ export default {
             "cache-control": "public, max-age=60", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" } });
         return new Response(JSON.stringify(st), { headers: { "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff",
           "cache-control": "public, max-age=30", "access-control-allow-origin": "*" } });
+      }
+      if (req.method === "GET" && url.pathname === "/v1/health") {
+        return new Response(JSON.stringify(await reg.health()), { headers: { "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff",
+          "cache-control": "public, max-age=60", "access-control-allow-origin": "*" } });
       }
       if (req.method === "GET" && url.pathname === "/v1/official") {
         const t = await reg.official();
@@ -151,6 +157,8 @@ export default {
       }
       return reply(404, "not found");
     } catch (e) {
+      if (url.pathname === "/v1/health")
+        return new Response(JSON.stringify({ schemaVersion: 1, label: "server list", message: "down", color: "red", isError: true }), { status: 200, headers: { "content-type": "application/json" } });
       return reply(503, "unavailable");
     }
   },
