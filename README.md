@@ -227,6 +227,10 @@ There are no release downloads yet (see Status). Full steps: [Getting started](d
 - **Add Server**: a name for your list, the address your host gave you (`host:port`, port 7654 if left out), and the
   password if the server has one. **Edit** and **Remove** change the list. Each row shows whether the server is up,
   its name, players online and your ping; it refreshes every 15 seconds or with **Refresh**.
+- **Click a server** (or its arrow) to open its details before you join: game mode, Conjunction version, its mods,
+  and what you can build there: parts per vessel, vessels and parts per player, the server's part budget, launch rate,
+  debris cleanup, anti-exploit and terrain detail ("No limit" or "Off" where the host set none). Older servers do
+  not send their limits: those lines read "Not reported". Hover a line for what it means.
 - **Join Server** (or double-click): the launcher asks the server for its list of required mods and checks your
   `GameData` against it:
   - green: matches the server;

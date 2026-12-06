@@ -101,6 +101,9 @@ you by it, and a server remembers it, so pick one you will keep.
 The server appears under the **Saved** tab with its player count and a signal meter for your connection. Addresses are hidden
 unless you press **Show addresses**, so the window is safe to show on stream. **Public** lists servers whose hosts chose to list them, and **Recent** shows the ones you joined lately.
 
+Click a server to open its details: game mode, version, mods and the limits on what you can build there (parts per vessel,
+vessels and parts per player, launch rate, debris cleanup and more). Click its arrow to fold it again.
+
 ![The launcher's server list with one server online](img/launcher-servers.jpg)
 
 ## Step 6. Join
