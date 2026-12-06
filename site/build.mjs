@@ -11,6 +11,7 @@ const ROOT = path.resolve(SITE, '..');
 const OUT = path.join(SITE, '_site');
 const REPO = 'https://github.com/SpaceODY/Conjunction';
 const BRANCH = process.env.BRANCH || process.env.GITHUB_REF_NAME || 'dev';
+const SITE_URL = 'https://spaceody.github.io/Conjunction/';
 const WEBIMG = path.join(ROOT, 'src/Conjunction.Server/WebAdmin/img');
 
 // Navigation. `src` is the Markdown file, relative to the repository root.
@@ -161,6 +162,12 @@ function shell({ src, title, body, toc = [], home = false }) {
 <title>${esc(pageTitle)}</title>
 <meta name="description" content="Conjunction is a free multiplayer mod for Kerbal Space Program 1.12.5: a shared persistent universe, your own clock, and real physics between players who fly together.">
 <meta name="theme-color" content="#10151d">
+<meta property="og:title" content="${esc(pageTitle)}">
+<meta property="og:description" content="A free multiplayer mod for Kerbal Space Program 1.12.5.">
+<meta property="og:image" content="${SITE_URL}docs/img/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="${up}favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="${up}favicon-180.png">
 <link rel="stylesheet" href="${up}style.css">
@@ -193,7 +200,7 @@ ${body}
       endorsed by Take-Two Interactive, Private Division or Squad. Kerbal Space Program is their trademark.
       <a href="${relTo(out, 'TRADEMARKS.html')}">Trademarks</a> · <a href="${relTo(out, 'PRIVACY.html')}">Privacy</a></p>
       <p class="credit">${home
-        ? 'Earthrise, NASA, Apollo 8 crew (AS08-14-2383), 1968.'
+        ? 'Earthrise, NASA, Apollo 8 crew (AS08-14-2383), 1968. Social preview: Atlantis docked to Mir, NASA, STS-71 and Mir-19 crews (STS071-S-072), 1995.'
         : 'The Bahamas from orbit, NASA, Expedition 71 crew (iss071e449837), 2024.'}</p>
     </footer>
   </main>${tocHtml}
