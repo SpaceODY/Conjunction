@@ -160,13 +160,16 @@ namespace Conjunction
                 // The simulator's last state carries the absolute velocity whatever the anchor was: use it. (A copy followed
                 // for under a second has no settled puppet velocity: seen 2026-12-05, a 350 m/s plane handed back at 4 m/s.)
                 ReceivedState hs;
-                if (_session.States.TryGetValue(active.id, out hs) && hs.State.Body >= 0 && hs.State.Body < FlightGlobals.Bodies.Count)
+                // Surface mode only: in orbit KSP's orbit driver kept the packed ship's velocity current, while a state's
+                // absolute orbital velocity is stale by its age (the vector turns ~6 m/s per second in low orbit; seen
+                // 2026-12-05: each reconnect pushed two docked-range ships 1-2 m/s apart).
+                if (_session.States.TryGetValue(active.id, out hs) && hs.State.Surface && hs.State.Body >= 0 && hs.State.Body < FlightGlobals.Bodies.Count)
                 {
                     var hb = FlightGlobals.Bodies[hs.State.Body]; var hv = new Vector3d(hs.State.Vx, hs.State.Vy, hs.State.Vz);
                     _handId = active.id; _handSurface = hs.State.Surface; _handVel = _handSurface ? FromBody(hb, hv) : FromFixed(hv);
                     _handUntil = Time.realtimeSinceStartup + 5f; _handSeen = 0;
                 }
-                else if (_puppets.TryGetValue(active.id, out hp) && hp.Placed)
+                else if (_puppets.TryGetValue(active.id, out hp) && hp.Placed && hp.Surface)
                 { _handId = active.id; _handVel = hp.Vel; _handSurface = hp.Surface; _handUntil = Time.realtimeSinceStartup + 5f; _handSeen = 0; }
             }
             if (following) _handId = Guid.Empty;
@@ -714,7 +717,7 @@ namespace Conjunction
                 // (seen 2026-12-05: a parked plane taken over by the simulator was thrown 13 m up and lost 5 parts).
                 // Keep the pilot's last velocity and give it to the parts once it is physical.
                 ReceivedState ts;
-                if (_session.States.TryGetValue(v.id, out ts) && ts.State.Body >= 0 && ts.State.Body < FlightGlobals.Bodies.Count)
+                if (_session.States.TryGetValue(v.id, out ts) && ts.State.Surface && ts.State.Body >= 0 && ts.State.Body < FlightGlobals.Bodies.Count) // surface only, as at hand-back
                 {
                     var tb = FlightGlobals.Bodies[ts.State.Body]; var tv = new Vector3d(ts.State.Vx, ts.State.Vy, ts.State.Vz);
                     a.FixSurface = ts.State.Surface; a.FixV = a.FixSurface ? FromBody(tb, tv) : FromFixed(tv); a.FixVel = true;
