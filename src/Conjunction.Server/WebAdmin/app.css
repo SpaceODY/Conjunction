@@ -324,3 +324,33 @@ form.privacy h3 { margin: 16px 0 4px; font-size: 15px; }
 label.check { display: flex; gap: 8px; align-items: center; margin: 12px 0 4px; }
 label.check input { width: auto; margin: 0; }
 label.check { color: var(--text); font-size: 14px; }
+
+/* ---------------------------------------------------------------- ODY wordmark (same as the launcher's OdyMark.xaml)
+   Three layers in one 308x128 frame: a blurred blue bloom, a halo with a blue band drifting through it, the white letters.
+   The bloom and halo breathe (3 s each way); the band slides across in 4.5 s, then rests 4.5 s. */
+.brand { display: block; }
+.brand-row { display: flex; align-items: center; gap: 12px; height: 40px; }
+.mod-logo { width: 40px; height: 40px; flex: none; display: block; }
+.mod-logo[hidden] { display: none; }
+.brand-line { margin-top: 12px; }
+.brand-name { display: inline; font: 600 13.5px/1.3 var(--display); }
+.brand-line .brand-ver { display: inline; margin-left: 8px; font-size: 13.5px; }
+.login-form .brand .brand-name { display: block; margin-top: 12px; }
+.ody { position: relative; display: block; width: 77px; height: 32px; flex: none; }
+.ody > span, .ody-bloom > i { position: absolute; inset: 0; display: block; }
+.ody-fill, .ody-bloom > i { -webkit-mask: url(/img/ody-fill.png) center / contain no-repeat; mask: url(/img/ody-fill.png) center / contain no-repeat; }
+.ody-fill { background: #fff; }
+.ody-bloom { filter: blur(12px); opacity: .35; animation: ody-bloom 3s cubic-bezier(.37,0,.63,1) infinite alternate; }
+.ody-bloom > i { background: #4FB3FF; }
+.ody-halo {
+  -webkit-mask: url(/img/ody-glow.png) center / contain no-repeat; mask: url(/img/ody-glow.png) center / contain no-repeat;
+  background: linear-gradient(90deg, #fff 0%, #fff 33.33%, #4FB3FF 50%, #fff 66.67%, #fff 100%) 100% 0 / 300% 100% no-repeat;
+  opacity: .55; animation: ody-halo 3s cubic-bezier(.37,0,.63,1) infinite alternate, ody-drift 9s ease-in-out infinite;
+}
+@keyframes ody-bloom { from { opacity: .2; } to { opacity: .6; } }
+@keyframes ody-halo { from { opacity: .35; } to { opacity: .9; } }
+@keyframes ody-drift { 0% { background-position: 100% 0; } 50%, 100% { background-position: 0% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ody-bloom { animation: none; opacity: .35; }
+  .ody-halo { animation: none; opacity: .55; background-position: 100% 0; }
+}

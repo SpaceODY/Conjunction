@@ -17,21 +17,21 @@
 
 <div id="login" class="login" hidden>
   <form id="login-form" class="login-form glass" autocomplete="off">
-    <div class="brand"><img class="logo" src="/img/logo-96.png" alt="" width="36" height="36"><span>Conjunction</span></div>
+    <div class="brand"><div class="brand-row"><img class="mod-logo" alt="" width="40" height="40" hidden><span class="ody" role="img" aria-label="ODY"><span class="ody-bloom"><i></i></span><span class="ody-halo"></span><span class="ody-fill"></span></span></div><span class="brand-name">Conjunction</span></div>
     <h1>Server admin</h1>
     <label for="pw">Admin password</label>
     <input id="pw" type="password" autocomplete="current-password" required autofocus>
     <p id="login-msg" class="msg" role="alert"></p>
     <button type="submit" class="primary wide">Sign in</button>
-    <p class="hint">The server printed this password on its console at first start. Change it there with <code>admin-password &lt;new&gt;</code>.</p>
+    <p class="hint">Until you set your own, the password is <code>admin</code>. Forgot yours? Set a new one on the server console with <code>admin-password &lt;new&gt;</code>.</p>
     <p class="login-ver" id="login-ver"></p>
   </form>
 </div>
 
 <div id="app" class="shell" hidden>
   <aside class="side">
-    <div class="brand"><img class="logo" src="/img/logo-96.png" alt="" width="36" height="36">
-      <div><span class="brand-name">Conjunction</span><span class="brand-ver" id="side-ver"></span></div></div>
+    <div class="brand"><div class="brand-row"><img class="mod-logo" alt="" width="40" height="40" hidden><span class="ody" role="img" aria-label="ODY"><span class="ody-bloom"><i></i></span><span class="ody-halo"></span><span class="ody-fill"></span></span></div>
+      <div class="brand-line"><span class="brand-name">Conjunction</span><span class="brand-ver" id="side-ver"></span></div></div>
     <nav class="tabs" id="tabs" aria-label="Sections">
       <button data-tab="status" class="on">Status</button>
       <button data-tab="players">Players</button>

@@ -40,7 +40,7 @@ Change a value here first, then in both.
 - The server owner can pick another or upload their own (admin page, Look).
 
 ## Logo and version
-- ODY logo (SpaceODY): `WebAdmin/img/logo-96.png` / `logo-192.png`, favicon `favicon-32.png` / `favicon-180.png`. Shown as a 36 px tile with 8 px radius, top-left, next to the word "Conjunction".
+- ODY wordmark (SpaceODY), top-left in the launcher and web admin: an optional square mod-logo slot (40 px, shown only when `mod-logo.png` exists), then ODY in white (77x32) with a living glow. Assets: `ody-fill.png` (letters) and `ody-glow.png` (halo), one 308x128 frame. Layers back to front: bloom (#4FB3FF masked by the fill, blur 12 px, opacity 0.2-0.6), halo (white to #4FB3FF to white band masked by the glow, opacity 0.35-0.9, the band slides across in 4.5 s and rests 4.5 s), white fill. Breathing 3 s each way, sine ease. With reduced motion: still, halo 0.55, bloom 0.35. "Conjunction" and the version sit below it. Favicons stay `favicon-32.png` / `favicon-180.png`.
 - The running version shows under the logo ("Server 0.10.1") and on the Status page; a newer release adds a small accent pill.
 
 ## Buttons (added by the launcher, 2026-12-06)

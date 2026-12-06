@@ -1009,6 +1009,8 @@
     $("pw-banner-go").addEventListener("click", () => select("settings"));
     for (const b of document.querySelectorAll(".reveal-lines")) b.addEventListener("click", () => revealLines(b));
     $("about").addEventListener("click", () => privacyNotice(false));
+    // Mod logo slot (as in the launcher): shown only once img/mod-logo.png exists in the build.
+    for (const im of document.querySelectorAll(".mod-logo")) { im.addEventListener("load", () => { im.hidden = false; }); im.src = "/img/mod-logo.png"; }
     $("logout").addEventListener("click", async () => { try { await api("/api/logout", {}); } catch (e) { /* signed out anyway */ } showLogin("Signed out."); });
     for (const b of $("tabs").children) b.addEventListener("click", () => select(b.dataset.tab));
     $("console-form").addEventListener("submit", (e) => { e.preventDefault(); const v = $("console-in").value.trim(); $("console-in").value = ""; if (v) runCommand(v); });
