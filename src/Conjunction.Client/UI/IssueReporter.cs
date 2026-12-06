@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Conjunction
 {
     /// <summary>
-    /// "Report an issue" (Log tab): writes a scrubbed diagnostics zip to GameData/Conjunction/PluginData/reports, opens that folder,
+    /// "Report an issue" (Log tab): writes a scrubbed diagnostics zip to reports/ in the user data folder (ClientPaths), opens that folder,
     /// and opens GitHub's bug form prefilled. Nothing is uploaded by Conjunction: the player attaches the zip themselves.
     /// </summary>
     public partial class ConjunctionAddon
@@ -29,7 +29,7 @@ namespace Conjunction
         {
             try
             {
-                string dir = Path.Combine(KSPUtil.ApplicationRootPath, "GameData/Conjunction/PluginData/reports");
+                string dir = ClientPaths.File("reports");
                 Directory.CreateDirectory(dir);
                 string zipName = "conjunction-report-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + ".zip";
                 string mods = ModList();

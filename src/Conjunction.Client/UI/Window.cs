@@ -9,7 +9,7 @@ namespace Conjunction
 {
     /// <summary>
     /// The Conjunction window (F8 or the toolbar button) and the status strip. IMGUI in KSP's skin, scaled with the game's UI scale.
-    /// One tab per subject; tabs show only when they apply. Window state is kept in PluginData/ui.cfg.
+    /// One tab per subject; tabs show only when they apply. Window state is kept in ui.cfg in the user data folder (ClientPaths).
     /// </summary>
     public partial class ConjunctionAddon
     {
@@ -32,7 +32,7 @@ namespace Conjunction
         private SessionState _lastState;
         private SpaceTracking _tracking;
 
-        private static string UiPath => Path.Combine(KSPUtil.ApplicationRootPath, "GameData/Conjunction/PluginData/ui" + (_profile.Length > 0 ? "-" + _profile : "") + ".cfg");
+        private static string UiPath => ClientPaths.File("ui" + (_profile.Length > 0 ? "-" + _profile : "") + ".cfg");
 
         private bool InMenu => HighLogic.LoadedScene == GameScenes.MAINMENU;
         private bool Open { get { return InMenu ? _openMenu : _openGame; } set { if (InMenu) _openMenu = value; else _openGame = value; SaveUi(); } }

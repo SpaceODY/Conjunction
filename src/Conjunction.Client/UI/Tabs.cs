@@ -15,7 +15,7 @@ namespace Conjunction
         {
             bool busy = _session.State == SessionState.Connecting;
             UiStyle.Section("Dev connect");
-            UiStyle.Hint("Dev connect: uses the server in PluginData/settings" + (_profile.Length > 0 ? "-" + _profile : "") + ".cfg");
+            UiStyle.Hint("Dev connect: uses the server in settings" + (_profile.Length > 0 ? "-" + _profile : "") + ".cfg in " + ClientPaths.Display);
             GUI.enabled = !busy;
             Field("Your name", ref _name, Protocol.MaxNameLength);
             GUI.enabled = true;

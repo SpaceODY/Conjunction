@@ -36,7 +36,7 @@ namespace Conjunction
         private bool _autoConnected, _autoEntered;
         private int _autoRetries; // first connect can beat the server's start: retry every 10 s, at most 30 times
 
-        private static string SettingsPath => Path.Combine(KSPUtil.ApplicationRootPath, "GameData/Conjunction/PluginData/settings" + (_profile.Length > 0 ? "-" + _profile : "") + ".cfg");
+        private static string SettingsPath => ClientPaths.File("settings" + (_profile.Length > 0 ? "-" + _profile : "") + ".cfg"); // user data folder: survives mod updates
 
         private static void ReadCommandLine()
         {
@@ -82,6 +82,7 @@ namespace Conjunction
             Instance = this;
             DontDestroyOnLoad(gameObject);
             ReadCommandLine();
+            ClientPaths.MigrateOnce(); // before settings and ui.cfg are read
             _session.Log = line => Debug.Log("[Conjunction] " + line);
             Requirements.Check();
             _universe = new UniverseSync(_session);
