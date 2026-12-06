@@ -27,6 +27,7 @@ namespace Conjunction
             public Part Ghosted;                 // root part whose vessel we switched colliders off for (a reload makes new parts)
             public int SeenCount;                // ReceivedState.Count already folded into the time filter
             public Vector3d PosNow;              // root position this step, WITHOUT the one-step lead
+            public int Refused;                  // states in a row refused as an impossible jump (2026-12-06)
             public Vector3d Vel;                 // orbital or surface velocity (per Surface), world axes
             public bool Surface, Relative, Placed;
             public double Age;                   // seconds between the state's sample time and now
@@ -90,7 +91,7 @@ namespace Conjunction
         {
             if (!_session.InUniverse || HighLogic.LoadedScene != GameScenes.FLIGHT) return false;
             var active = FlightGlobals.ActiveVessel; int me = _session.MyId, o = _session.OwnerOf(v.id);
-            if (active == null || active == v || o == 0 || o == me || _session.ControllerOf(v.id) == me) return false;
+            if (active == null || active == v || o == 0 || o == me || _session.ControllerOf(v.id) == me || _session.DelegateOf(v.id) == me || _session.CustodianOf(v.id) == me) return false;
             return LaunchBubble.Shaded(active, v, Planetarium.GetUniversalTime(), RemoteLaunching(v));
         }
 
@@ -98,6 +99,7 @@ namespace Conjunction
         // pad another player's ship stands on collided in that first step, 2026-12-06).
         private void OnOffRails(Vessel v)
         {
+            if (v != null) _unpackStep[v.id] = _step;
             try
             {
                 if (!_session.InUniverse || HighLogic.LoadedScene != GameScenes.FLIGHT) return;
@@ -109,7 +111,7 @@ namespace Conjunction
 
         private void ApplyShades(Vessel active, double ut, int me)
         {
-            LaunchBubble.Apply(active, x => { int o = _session.OwnerOf(x.id); return o != 0 && o != me; }, ut, RemoteLaunching, Guarded);
+            LaunchBubble.Apply(active, x => { int o = _session.OwnerOf(x.id); return o != 0 && o != me && _session.DelegateOf(x.id) != me; }, ut, RemoteLaunching, Guarded);
         }
 
         public void Unhook()
@@ -342,8 +344,17 @@ namespace Conjunction
         /// <summary>Seconds between two states of one piece in my custody, for n pieces: 0 (every step) up to 4, then n / CustodyStatesPerSecond, at most 1.</summary>
         public static float CustodyGap(int n) => n <= 4 ? 0f : Math.Min(1f, Math.Max(0.02f, n / CustodyStatesPerSecond));
 
+        // Physics step at which each vessel last went off rails. KSP's obt_velocity is not right for the first steps after
+        // unpacking (a ship freed by its pilot's EVA sent V ~ 1 m/s with an orbital position: the other game drew it 585 km
+        // away, 2026-12-06). No state goes out for a vessel in those steps.
+        private const double MaxStepJump = 2000;
+        private readonly Dictionary<Guid, float> _badVelLog = new Dictionary<Guid, float>();
+        private readonly Dictionary<Guid, int> _unpackStep = new Dictionary<Guid, int>();
+        private const int SettleSteps = 3;
+
         private void SendState(Vessel a, Vessel active, double ut, bool own)
         {
+            int up; if (_unpackStep.TryGetValue(a.id, out up)) { if (_step - up >= 0 && _step - up < SettleSteps) return; if (_step - up > 50) _unpackStep.Remove(a.id); }
             var body = a.mainBody;
             bool surface = IsSurface(a);
             Vector3d root = a.vesselTransform.position;
@@ -361,6 +372,15 @@ namespace Conjunction
             }
             else
             {
+                // Nothing near a planet orbits at a few m/s: such an orbital velocity is a broken frame on this machine (a
+                // ship freed by its pilot's EVA reported V ~ 1 m/s and was drawn 585 km away elsewhere, 2026-12-06). Not sent.
+                double r = (a.CoMD - body.position).magnitude;
+                if (r > 0 && myVel.sqrMagnitude < 0.0025 * body.gravParameter / r)
+                {
+                    float t; if (!_badVelLog.TryGetValue(a.id, out t) || Time.realtimeSinceStartup > t)
+                    { _badVelLog[a.id] = Time.realtimeSinceStartup + 5f; Debug.LogWarning("[Conjunction] Not sending " + a.vesselName + " " + a.id.ToString("N").Substring(0, 8) + ": orbital speed " + myVel.magnitude.ToString("F1") + " m/s cannot be right (packed=" + a.packed + ", mode=" + a.orbitDriver.updateMode + ", sit=" + a.situation + ")"); }
+                    return;
+                }
                 var p = ToFixed(a.CoMD - body.position); st.Px = p.x; st.Py = p.y; st.Pz = p.z;
                 var v = ToFixed(myVel); st.Vx = v.x; st.Vy = v.y; st.Vz = v.z;
             }
@@ -625,7 +645,7 @@ namespace Conjunction
             string owner = _session.OwnerNameOf(v.id);
             if (owner.Length == 0 || string.Equals(owner, _session.MyName, StringComparison.OrdinalIgnoreCase)) return false;
             int pilot = _session.ControllerOf(v.id); var access = _session.MyAccess(v.id);
-            bool g = pilot == 0 && access < Access.Interact;
+            bool g = pilot == 0 && access < Access.Interact && _session.CustodianOf(v.id) != _session.MyId; // never one I simulate
             if (_guardSeen.Add(v.id)) Debug.Log("[Conjunction] Protection check " + v.vesselName + " " + v.id.ToString("N").Substring(0, 8) + ": owner " + owner + ", pilot " + pilot + ", my access " + access + " -> " + (g ? "protected" : "solid"));
             return g;
         }
@@ -1245,6 +1265,16 @@ namespace Conjunction
             }
 
             if (!Finite(root) || !Finite(vel)) return; // a broken state: keep the last good placement
+            // A ship in my bubble does not move kilometres in one step: such a state was sent from a broken frame (a vessel
+            // just unpacked, 2026-12-06: drawn 585 km away). Keep the last placement; a few in a row = a real move, take it.
+            double jumpBy = Math.Abs((root - (Vector3d)active.vesselTransform.position).magnitude - p.Distance);
+            if (p.Placed && !self && !isNew && jumpBy > MaxStepJump && p.Refused < 10)
+            {
+                p.Refused++;
+                if (Time.realtimeSinceStartup > p.NextDiag) { p.NextDiag = Time.realtimeSinceStartup + 1f; Debug.LogWarning("[Conjunction] Refused a state that would move " + v.vesselName + " " + v.id.ToString("N").Substring(0, 8) + " by " + jumpBy.ToString("F0") + " m in one step (" + p.Refused + " in a row)"); }
+                return;
+            }
+            p.Refused = 0;
             // Keep KSP's own bookkeeping in step with where we put the vessel.
             v.Landed = (st.Flags & VesselState.FlagLanded) != 0;
             v.Splashed = (st.Flags & VesselState.FlagSplashed) != 0;

@@ -105,9 +105,21 @@ namespace Conjunction
         private static bool SwitchPrefix(Vessel __0, ref bool __result)
         {
             var v = __0;
-            try { if (!IsGhost(v)) return true; Refuse(v, "switch to"); __result = false; return false; }
+            try
+            {
+                if (!IsGhost(v)) return true;
+                Refuse(v, "switch to"); __result = false;
+                // The flight scene started on a ship that turned into a ghost between the Fly click and the end of loading:
+                // with the switch refused FLIGHT has no active vessel and stock code throws every frame. Go back to the
+                // Space Center at once (UniverseSync.Update); the ship never becomes physical here (2026-12-06).
+                if (HighLogic.LoadedScene == GameScenes.FLIGHT && FlightGlobals.ActiveVessel == null) { LeaveFlight = true; Debug.Log("[Conjunction] Flight started on a ghost: back to the Space Center"); }
+                return false;
+            }
             catch (Exception) { return true; }
         }
+
+        /// <summary>Set when the flight scene started on a ghost (SwitchPrefix): UniverseSync leaves FLIGHT for the Space Center.</summary>
+        public static bool LeaveFlight;
 
         private static bool FlyPrefix(Vessel __0)
         {

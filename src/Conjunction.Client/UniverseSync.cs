@@ -241,6 +241,11 @@ namespace Conjunction
 
         public void Update()
         {
+            if (Ghosts.LeaveFlight)
+            {
+                Ghosts.LeaveFlight = false;
+                if (HighLogic.LoadedScene == GameScenes.FLIGHT && FlightGlobals.ActiveVessel == null) HighLogic.LoadScene(GameScenes.SPACECENTER);
+            }
             if (!Active) return;
 
             if (HighLogic.LoadedScene != GameScenes.MAINMENU) _seenGameScene = true;
