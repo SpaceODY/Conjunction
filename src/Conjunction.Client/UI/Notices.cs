@@ -24,7 +24,7 @@ namespace Conjunction
 
         private static void OnFeed(string line, FeedKind kind)
         {
-            if (kind == FeedKind.Event || string.IsNullOrEmpty(line)) return;
+            if (kind == FeedKind.Event || kind == FeedKind.NationRefused || string.IsNullOrEmpty(line)) return; // refusals: NationChoice popup
             _queue.Enqueue(new Pending { Line = line, Kind = kind, At = Time.realtimeSinceStartup });
             while (_queue.Count > 30) _queue.Dequeue();
         }

@@ -893,7 +893,7 @@ namespace Conjunction.Shared
                 {
                     string line = r.GetString(200);
                     var kind = r.AvailableBytes >= 1 ? (FeedKind)r.GetByte() : FeedKind.Event;
-                    if ((byte)kind > (byte)FeedKind.Server) kind = FeedKind.Event;
+                    if ((byte)kind > (byte)FeedKind.NationRefused) kind = FeedKind.Event;
                     line = Plain(line); Feed.Add(line);
                     if (Feed.Count > MaxFeedLines) Feed.RemoveAt(0);
                     Log("Feed: " + line);

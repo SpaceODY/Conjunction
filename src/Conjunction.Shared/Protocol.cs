@@ -368,6 +368,21 @@ namespace Conjunction.Shared
         public string Name = "", Color = "#ffffff", Flag = "", Founder = "";
         /// <summary>The 8 colours offered when founding a nation.</summary>
         public static readonly string[] Palette = { "#e6194b", "#3cb44b", "#ffe119", "#4363d8", "#f58231", "#911eb4", "#46f0f0", "#f032e6" };
+        /// <summary>
+        /// A founder's colour as stored: "#rrggbb" lower case, from "#rgb", "#rrggbb" or "rrggbb" (spaces trimmed), lifted toward
+        /// white just enough to be readable on KSP's dark UI (UiLayout.TextColor, luminance &gt;= 0.5). Null for anything else.
+        /// The server stores this; the client's picker shows the same value so what you pick is what everyone sees.
+        /// </summary>
+        public static string NormalizeColor(string c)
+        {
+            c = (c ?? "").Trim();
+            if (c.StartsWith("#")) c = c.Substring(1);
+            if (c.Length == 3) c = new string(new[] { c[0], c[0], c[1], c[1], c[2], c[2] });
+            if (c.Length != 6) return null;
+            for (int i = 0; i < 6; i++) if (!Uri.IsHexDigit(c[i])) return null;
+            return UiLayout.TextColor("#" + c.ToLowerInvariant());
+        }
+
         public static bool IsValidColor(string c)
         {
             if (c == null || c.Length != 7 || c[0] != '#') return false;
@@ -476,7 +491,9 @@ namespace Conjunction.Shared
     /// <summary>What a Feed line is, so the client can put it where it belongs (ui.md "Notices"): Event = joins/leaves (log only),
     /// Notice = something for me (refund, found vessel, admission note), Achievement = a space-race first, Nation = a nation founded / joined,
     /// Alert = kick, ban, join warning, Server = the admin's own notice. Lines without the byte (older server) read as Event.</summary>
-    public enum FeedKind : byte { Event = 0, Notice = 1, Achievement = 2, Nation = 3, Alert = 4, Server = 5 }
+    /// <summary>NationRefused (6): the server refused my NationJoin (bad/taken/blocked name, bad colour); the client keeps the
+    /// nation popup open and shows the reason. Older clients read kinds they do not know as Event (log only).</summary>
+    public enum FeedKind : byte { Event = 0, Notice = 1, Achievement = 2, Nation = 3, Alert = 4, Server = 5, NationRefused = 6 }
 
     /// <summary>Who may do what with a vessel. The same code decides on the server (enforcement) and the client (UI, Harmony).</summary>
     public static class Perm

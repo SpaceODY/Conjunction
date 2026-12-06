@@ -8,14 +8,23 @@ namespace Conjunction
     /// <summary>
     /// The nation choice as a stock popup (ui.md "Administration building"): pops up by itself once per connection when a player with
     /// no nation reaches the Space Center, and from the Administration panel's "Choose your nation..." button. Join an existing nation
-    /// or found one (name + colour); each asks for confirmation because the choice is permanent.
+    /// or found one (name + colour picker: hue / saturation / brightness sliders, live swatch, hex field, preset row); each asks for
+    /// confirmation because the choice is permanent. The server checks a new name against the word filter and the host's blocklist
+    /// and normalises the colour (NationInfo.NormalizeColor); a refusal comes back as FeedKind.NationRefused and this popup stays open.
     /// </summary>
     public static class NationChoice
     {
         public static ClientSession Session;
         private static PopupDialog _dlg, _confirm;
         private static string _name = "";
-        private static int _color, _nationsShown = -1;
+        private static int _nationsShown = -1;
+        private static float _h = 0.98f, _s = 0.75f, _v = 0.9f;   // picker state (HSV); starts on the first preset's red
+        private static string _hex = "";
+        private static bool _hexTyping;
+        private static UnityEngine.UI.Graphic _swatch;
+        private static TMPro.TMP_InputField _hexField;
+        private static readonly Dictionary<string, Sprite> _presetSprites = new Dictionary<string, Sprite>();
+        private static bool _hooked;
         private static bool _autoShown;
         private static float _sceneAt = -1;
         private static GameScenes _scene = GameScenes.LOADING;
@@ -28,9 +37,11 @@ namespace Conjunction
         /// <summary>Every frame from ConjunctionAddon.Update.</summary>
         public static void Update()
         {
+            if (Session != null && !_hooked) { _hooked = true; Session.FeedAdded += OnFeed; }
             if (!On) { _autoShown = false; if (_dlg != null) Close(); if (_confirm != null) _confirm.Dismiss(); return; }
             if (_dlg != null && Session.MyNation.Length > 0) Close();
             if (_dlg != null && _nationsShown != Session.Nations.Count) { Close(); Open(); }   // someone founded one meanwhile
+            if (_dlg != null) UpdatePicker();
             if (HighLogic.LoadedScene != _scene) { _scene = HighLogic.LoadedScene; _sceneAt = Time.realtimeSinceStartup; }
             if (!_autoShown && Session.InUniverse && Session.MyNation.Length == 0 && _scene == GameScenes.SPACECENTER && Time.realtimeSinceStartup - _sceneAt > 2f)
             {
@@ -62,11 +73,23 @@ namespace Conjunction
             }
             items.Add(new DialogGUILabel("<b>Found a new nation</b>", W, 22));
             items.Add(new DialogGUIHorizontalLayout(false, false, 4, new RectOffset(), TextAnchor.MiddleLeft,
-                new DialogGUILabel("Name", 50, 28),
-                new DialogGUITextInput(_name, false, Protocol.MaxNameLength, s => { _name = s ?? ""; return _name; }, 220, 28),
-                new DialogGUIButton(() => "Colour: " + Swatch(), () => { _color = (_color + 1) % NationInfo.Palette.Length; }, () => true, W - 280, 28, false)));
-            items.Add(new DialogGUIButton(() => "Found " + (Name.Length > 0 ? "<color=" + UiLayout.TextColor(Col) + ">" + ClientSession.Plain(Name) + "</color>" : "nation"),
-                () => { string n = Name, c = Col; Confirm("Found " + n, "Found the nation " + n + "? You join it, and you cannot change nation later.", "Found", () => Session.SendNationJoin(n, c, "")); },
+                new DialogGUILabel("Name", 70, 28),
+                new DialogGUITextInput(_name, false, Protocol.MaxNameLength, s => { _name = s ?? ""; return _name; }, W - 80, 28)));
+            // colour: swatch on the left, sliders on the right, then hex + presets
+            var swatch = new DialogGUIImage(new Vector2(78, 78), Vector2.zero, ColorOf(Col), Texture2D.whiteTexture);
+            items.Add(new DialogGUIHorizontalLayout(false, false, 8, new RectOffset(), TextAnchor.MiddleLeft,
+                swatch,
+                new DialogGUIVerticalLayout(false, false, 2, new RectOffset(), TextAnchor.UpperLeft,
+                    SliderRow("Hue", () => _h, f => { _h = f; _hexTyping = false; }),
+                    SliderRow("Saturation", () => _s, f => { _s = f; _hexTyping = false; }),
+                    SliderRow("Brightness", () => _v, f => { _v = f; _hexTyping = false; }))));
+            var hex = new DialogGUITextInput(Col, false, 7, OnHex, 90, 28);
+            var row = new List<DialogGUIBase> { new DialogGUILabel("Hex", 36, 28), hex, new DialogGUISpace(6) };
+            foreach (var pc in Presets) { string c = pc; row.Add(new DialogGUIButton(PresetSprite(c), () => SetHex(c), 26, 26, false)); }
+            items.Add(new DialogGUIHorizontalLayout(false, false, 3, new RectOffset(), TextAnchor.MiddleLeft, row.ToArray()));
+            items.Add(new DialogGUILabel("<color=#9aa4ad><size=11>Dark colours are lightened a little so the name stays readable on the dark screens.</size></color>", W, 18));
+            items.Add(new DialogGUIButton(() => "Found " + (Name.Length > 0 ? "<color=" + Col + ">" + ClientSession.Plain(Name) + "</color>" : "nation"),
+                () => { string n = Name, c = Col; Confirm("Found " + n, "Found the nation " + n + "? You join it, and you cannot change nation later.", "Found", () => Session.SendNationJoin(n, c, ""), false); },
                 () => Hashing.IsValidName(Name) && !Session.Nations.ContainsKey(Name), W, 30, false));
             items.Add(new DialogGUISpace(6));
             items.Add(new DialogGUIButton("Later (choose in the Administration building)", () => { }, W, 26, true));
@@ -74,23 +97,81 @@ namespace Conjunction
             _dlg = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, false);
             if (_dlg == null) return;
             InputLockManager.SetControlLock(ControlTypes.KEYBOARDINPUT | ControlTypes.KSC_FACILITIES | ControlTypes.TIMEWARP | ControlTypes.PAUSE | ControlTypes.QUICKSAVE | ControlTypes.QUICKLOAD | ControlTypes.MISC, LockId);
-            _dlg.onDestroy.AddListener(() => { _dlg = null; InputLockManager.RemoveControlLock(LockId); });
+            _dlg.onDestroy.AddListener(() => { _dlg = null; _swatch = null; _hexField = null; InputLockManager.RemoveControlLock(LockId); });
+            _swatch = swatch.uiItem != null ? swatch.uiItem.GetComponent<UnityEngine.UI.Graphic>() : null;
+            _hexField = hex.uiItem != null ? hex.uiItem.GetComponentInChildren<TMPro.TMP_InputField>() : null;
             Debug.Log("[Conjunction] Nation choice opened (" + list.Count + " nations)");
         }
 
         public static void Close() { if (_dlg != null) { var d = _dlg; _dlg = null; d.Dismiss(); } }
 
         private static string Name { get { return (_name ?? "").Trim(); } }
-        private static string Col { get { var p = NationInfo.Palette; return p[_color % p.Length]; } }
-        // names for NationInfo.Palette, in order (the ■ glyph is too faint in the stock font to show a colour)
-        private static readonly string[] ColorNames = { "Red", "Green", "Yellow", "Blue", "Orange", "Purple", "Cyan", "Magenta" };
-        private static string Swatch() { return "<color=" + UiLayout.TextColor(Col) + ">" + (_color % NationInfo.Palette.Length < ColorNames.Length ? ColorNames[_color % NationInfo.Palette.Length] : "■") + "</color>"; }
+        /// <summary>The picked colour as the server will store it (normalised: readable on the dark UI).</summary>
+        private static string Col { get { return NationInfo.NormalizeColor(Raw) ?? "#ffffff"; } }
+        private static string Raw { get { return "#" + ColorUtility.ToHtmlStringRGB(Color.HSVToRGB(_h, _s, _v)).ToLowerInvariant(); } }
+        // presets: the old 8-colour palette plus white and grey, as small colour buttons
+        private static readonly string[] Presets = { "#e6194b", "#f58231", "#ffe119", "#3cb44b", "#46f0f0", "#4363d8", "#911eb4", "#f032e6", "#ffffff", "#a9a9a9" };
 
-        private static void Confirm(string title, string text, string yes, Action act)
+        private static Color ColorOf(string hex) { Color c; return ColorUtility.TryParseHtmlString(hex, out c) ? c : Color.white; }
+
+        private static DialogGUIHorizontalLayout SliderRow(string label, Func<float> get, Action<float> set)
+        {
+            return new DialogGUIHorizontalLayout(false, false, 4, new RectOffset(), TextAnchor.MiddleLeft,
+                new DialogGUILabel(label, 80, 22),
+                new DialogGUISlider(get, 0f, 1f, false, 250, 22, f => set(f)));
+        }
+
+        private static Sprite PresetSprite(string hex)
+        {
+            Sprite sp;
+            if (_presetSprites.TryGetValue(hex, out sp) && sp != null) return sp;
+            var t = new Texture2D(4, 4, TextureFormat.ARGB32, false);
+            var px = new Color32[16]; Color32 c = ColorOf(hex); for (int i = 0; i < 16; i++) px[i] = c;
+            t.SetPixels32(px); t.Apply(false, true);
+            return _presetSprites[hex] = Sprite.Create(t, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f));
+        }
+
+        private static void SetHex(string hex)
+        {
+            Color c = ColorOf(hex); Color.RGBToHSV(c, out _h, out _s, out _v);
+            _hexTyping = false;
+        }
+
+        // Hex field: applied as soon as it parses (#rgb, #rrggbb, rrggbb); the sliders follow.
+        private static string OnHex(string s)
+        {
+            _hex = s ?? "";
+            string raw = (_hex.Trim().StartsWith("#") ? "" : "#") + _hex.Trim();
+            Color c;
+            if (NationInfo.NormalizeColor(raw) != null && ColorUtility.TryParseHtmlString(raw, out c)) { Color.RGBToHSV(c, out _h, out _s, out _v); _hexTyping = true; }
+            return _hex;
+        }
+
+        // Live swatch, and the hex field follows the sliders unless the player is typing in it.
+        private static void UpdatePicker()
+        {
+            string col = Col;
+            if (_swatch != null) _swatch.color = ColorOf(col);
+            if (_hexField != null && !_hexField.isFocused && !_hexTyping && _hexField.text != col) _hexField.text = col;
+        }
+
+        // The server's answer to a Found that it refused: show why and keep the nation popup open so the name can be edited.
+        private static void OnFeed(string line, FeedKind kind)
+        {
+            if (kind != FeedKind.NationRefused) return;
+            if (_confirm != null) _confirm.Dismiss();
+            if (_dlg == null) Open();
+            var dlg = new MultiOptionDialog("ConjNationRefused", line, "Choose your nation", HighLogic.UISkin, 340,
+                new DialogGUIButton("OK", () => { }, true));
+            PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, true);
+            Debug.Log("[Conjunction] Nation refused: " + line);
+        }
+
+        private static void Confirm(string title, string text, string yes, Action act, bool closeAfter = true)
         {
             if (_confirm != null) _confirm.Dismiss();
             var dlg = new MultiOptionDialog("ConjNationConfirm", text, title, HighLogic.UISkin, 360,
-                new DialogGUIButton(yes, () => { act(); Close(); }, true),
+                new DialogGUIButton(yes, () => { act(); if (closeAfter) Close(); }, true),
                 new DialogGUIButton("Cancel", () => { }, true));
             _confirm = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, true);
             if (_confirm != null) _confirm.onDestroy.AddListener(() => _confirm = null);

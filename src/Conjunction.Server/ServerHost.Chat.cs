@@ -36,6 +36,13 @@ namespace Conjunction.Server
         /// <summary>Player names with a word from the host's blocklist are refused at join (null = fine).</summary>
         private string BlockedName(string name) { return HostWords.Matches(name) ? "This server does not allow that player name: pick another in the Conjunction launcher." : null; }
 
+        /// <summary>A new nation name with a word from the built-in filter or the host's blocklist is refused (null = fine).
+        /// Founding only: joining an existing nation never checks its name.</summary>
+        public string BlockedNationName(string name)
+        {
+            return WordFilter.Default.Matches(name) || HostWords.Matches(name) ? "That nation name isn't allowed. Pick another name." : null;
+        }
+
         private void HandleChat(Conn c, LiteNetLib.Utils.NetDataReader r)
         {
             var ch = (ChatChannel)r.GetByte();

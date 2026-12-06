@@ -630,7 +630,7 @@ namespace Conjunction.Server
                 {
                     string name = r.GetString(64).Trim(), color = r.GetString(16), flag = r.GetString(200);
                     string why = JoinNation(c.Name, name, color, flag, false);
-                    if (why != null) SendFeedTo(c, why);
+                    if (why != null) SendFeedTo(c, why, FeedKind.NationRefused);
                     break;
                 }
 
@@ -1025,8 +1025,14 @@ namespace Conjunction.Server
             if (!Universe.Nations.TryGetValue(nation, out n))
             {
                 if (admin && color == null) return "No nation called " + nation;
-                if (!NationInfo.IsValidColor(color)) color = NationInfo.Palette[Universe.Nations.Count % NationInfo.Palette.Length];
-                n = new Nation { Color = color.ToLowerInvariant(), Flag = flag ?? "", Founder = player, FoundedUtc = DateTime.UtcNow };
+                // Only a new name is checked, at the moment it is founded: existing nations are never re-checked or changed
+                // when the filter or the host's blocklist grows later (ui.md "Found-nation screen").
+                string blocked = BlockedNationName(nation);
+                if (blocked != null) { Log(player + " tried to found a nation with a blocked name"); return blocked; }
+                string col = string.IsNullOrEmpty(color) ? NationInfo.Palette[Universe.Nations.Count % NationInfo.Palette.Length] : NationInfo.NormalizeColor(color);
+                if (col == null) return "That colour is not valid. Pick one in the colour picker.";
+                color = NationInfo.NormalizeColor(col);
+                n = new Nation { Color = color, Flag = flag ?? "", Founder = player, FoundedUtc = DateTime.UtcNow };
                 Universe.Nations[nation] = n;
                 SendFeed(player + " founded the nation " + nation, FeedKind.Nation);
             }
