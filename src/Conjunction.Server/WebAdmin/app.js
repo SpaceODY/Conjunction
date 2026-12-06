@@ -421,7 +421,7 @@
       const m = await api("/api/mods");
       if (!modState.dirty) { modState.draft = m.mods.map((x) => Object.assign({}, x)); modState.dlc = m.dlc.filter((d) => d.required).map((d) => d.id); }
       modState.server = m;
-      el.replaceChildren(modListCard(m), dlcCard(m), modSearchCard(m));
+      el.replaceChildren(modListCard(m), dlcCard(m), modSearchCard(m), modSourceCard());
       watchCatalog(m.catalog);
     },
   };
@@ -429,7 +429,7 @@
   // ------------------------------------------------------------------ mods (published as modpack.ckan for the launcher)
   const modState = { draft: [], dlc: [], dirty: false, server: null, query: "", results: null, watching: false };
   const REQUIRED = ["conjunction", "harmony2", "modulemanager"];
-  const LEVEL_WORD = { ok: "Tested", required: "Required", untested: "Not tested yet", newer: "Newer than tested", block: "Blocked", visual: "Visual only" };
+  const LEVEL_WORD = { ok: "Tested", required: "Required", untested: "Not tested yet", newer: "Newer than tested", block: "Blocked", visual: "Usually personal" };
   const LEVEL_PILL = { ok: "ok", required: "", untested: "info", newer: "warn", block: "bad", visual: "" };
   function levelPill(x) { return h("span", { class: "pill " + (LEVEL_PILL[x.level] || ""), text: LEVEL_WORD[x.level] || x.level, title: x.text }); }
   function versionPicker(x, onChange, fixed) {
@@ -455,9 +455,9 @@
     // Counts, not a long list of names. Only problems and unpublished additions get their own rows; the rest sits behind "All mods".
     const d = modState.draft;
     const was = new Set(m.mods.map((x) => x.id.toLowerCase()));
-    const problem = (x) => x.level === "block" || x.level === "newer" || x.level === "visual" || !x.inCkan;
+    const problem = (x) => x.level === "block" || x.level === "newer" || !x.inCkan;
     const tested = d.filter((x) => x.level === "ok" && !REQUIRED.includes(x.id.toLowerCase())).length;
-    const untested = d.filter((x) => x.level === "untested" && x.inCkan).length;
+    const untested = d.filter((x) => (x.level === "untested" || x.level === "visual") && x.inCkan).length;
     const issues = d.filter(problem).length;
     const attention = d.map((x, i) => [x, i]).filter(([x]) => problem(x) || !was.has(x.id.toLowerCase()));
     const head = h("div", { class: "row between" },
@@ -480,7 +480,19 @@
     return h("div", { class: "card" }, head, tally, notes,
       attention.length ? table(["Mod", "Version", "Status", ""], attention.map(([x, i]) => modRow(x, i))) : null,
       all,
-      h("p", { class: "hint", text: "Players' launchers download each mod from its author's own host through CKAN's public list and check every file. Visual-only mods (EVE, Scatterer and the like) are never required: each player adds those." }));
+      h("p", { class: "hint", text: "Look-only mods such as EVE or Scatterer are usually left to each player, who adds them in the launcher." }));
+  }
+  function modSourceCard() {
+    return h("div", { class: "card mod-source" },
+      h("h2", { text: "Where players' mods come from" }),
+      h("p", { text: "This server never sends mod files. It publishes only the list of mods, by name and version." }),
+      h("p", { text: "Each player's launcher downloads those mods from their authors' own sites (via CKAN's public mod list) and checks each file against CKAN's published checksum before installing it. A player can also install a mod themselves from files they choose." }),
+      ckanCredit());
+  }
+  function ckanCredit() {
+    return h("p", { class: "credit small" }, "Mod search and mod sync are powered by ",
+      h("a", { href: "https://github.com/KSP-CKAN/CKAN", target: "_blank", rel: "noopener noreferrer", text: "CKAN" }),
+      "'s open mod index, kept by the CKAN team and mod authors.");
   }
   function modSearchCard(m) {
     const input = h("input", { type: "search", placeholder: "Search CKAN by name, like Kerbal Engineer or Near Future", value: modState.query, "aria-label": "Search mods" });
@@ -524,7 +536,7 @@
     out.replaceChildren(table(["Mod", "Version", "Status", ""], r.items.map((x) => {
       const pick = { version: "" };
       const listed = modState.draft.some((d) => d.id.toLowerCase() === x.id.toLowerCase());
-      const can = x.level !== "block" && x.level !== "visual" && !listed;
+      const can = x.level !== "block" && !listed;
       return h("tr", null,
         h("td", null, h("b", { text: x.name }), h("span", { class: "muted small mono", text: "  " + x.id }), h("div", { class: "muted small", text: x.summary }),
           x.depends && x.depends.length ? h("div", { class: "muted small", text: "Needs " + x.depends.join(", ") + " (the launcher installs these too)" }) : null),
@@ -568,7 +580,8 @@
       control.addEventListener("input", () => { gameState.values[f.key] = control.value; gameDirty(); row.classList.add("changed"); });
     } else {
       const lo = f.max > f.min ? (f.percent ? f.min * 100 : f.min) : null, hi = f.max > f.min ? (f.percent ? f.max * 100 : f.max) : null;
-      control = h("input", { type: "number", step: "any", min: lo, max: hi, value: shown(f, cur), placeholder: cur == null ? "preset" : "", disabled: f.locked, "aria-label": f.title, class: "num" });
+      const stp = f.log ? "any" : f.step > 0 && f.step < (f.max - f.min) ? (f.percent ? f.step * 100 : f.step) : "any";
+      control = h("input", { type: "number", step: stp, min: lo, max: hi, value: shown(f, cur), placeholder: cur == null ? "preset" : "", disabled: f.locked, "aria-label": f.title, class: "num" });
       control.addEventListener("input", () => { if (control.value === "") delete gameState.values[f.key]; else gameState.values[f.key] = stored(f, control.value); gameDirty(); row.classList.add("changed"); });
     }
     const range = f.kind !== "bool" && f.max > f.min ? (f.percent ? f.min * 100 + "–" + f.max * 100 + "%" : f.min + "–" + f.max) : "";
@@ -598,8 +611,10 @@
       if (n && !(await ask("Switch to " + preset.value + "?", "Your " + n + " changed settings go back to the " + preset.value + " preset's values.", null, "Switch"))) { preset.value = gameState.preset; return; }
       gameState.preset = preset.value; gameState.values = {}; gameDirty(); drawGame(el);
     });
+    const START_RANGE = { funds: [0, 500000, 1000], science: [0, 5000, 10], reputation: [-1000, 1000, 10] }; // the game's own sliders
     const startIn = (k, label) => {
-      const i = h("input", { type: "number", step: "any", min: "0", value: gameState.start[k], class: "num", "aria-label": label });
+      const [lo, hi, st] = START_RANGE[k];
+      const i = h("input", { type: "number", step: st, min: lo, max: hi, value: gameState.start[k], class: "num", "aria-label": label, title: lo + " to " + hi });
       i.addEventListener("input", () => { gameState.start[k] = Number(i.value); gameDirty(); });
       return h("div", { class: "game-row" }, h("div", { class: "game-label" }, h("b", { text: label }), h("span", { class: "muted small", text: "What each nation starts with." })), h("div", { class: "game-control" }, i), h("div"));
     };
@@ -627,6 +642,9 @@
   }
   async function saveGame() {
     const g = gameState.server;
+    const st = gameState.start;
+    if (!(st.funds >= 0 && st.funds <= 500000 && st.science >= 0 && st.science <= 5000 && st.reputation >= -1000 && st.reputation <= 1000))
+      return toast("Starting values: funds 0 to 500,000, science 0 to 5,000, reputation -1,000 to 1,000", true);
     try {
       await api("/api/game", { preset: gameState.preset, values: gameState.values });
       const s = { StartFunds: gameState.start.funds, StartScience: gameState.start.science, StartReputation: gameState.start.reputation };
@@ -635,7 +653,7 @@
     gameState.dirty = false; toast("Game rules saved"); refresh();
   }
 
-  function markDirty() { modState.dirty = true; const el = $("tab-mods"); el.replaceChildren(modListCard(modState.server), dlcCard(modState.server), modSearchCard(modState.server)); }
+  function markDirty() { modState.dirty = true; const el = $("tab-mods"); el.replaceChildren(modListCard(modState.server), dlcCard(modState.server), modSearchCard(modState.server), modSourceCard()); }
   function dlcCard(m) {
     const rows = m.dlc.map((d) => {
       const box = h("input", { type: "checkbox", checked: modState.dlc.includes(d.id) });

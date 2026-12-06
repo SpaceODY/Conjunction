@@ -10,7 +10,7 @@ namespace Conjunction.Server
     /// <summary>
     /// M9/M10 web admin Mods tab: the owner picks the mods the server requires and publishes them as modpack.ckan, the
     /// CKAN metapackage the launcher reads through "CJM?" (ModPack / ModPackQuery). Ids and versions only; URLs and install
-    /// rules come from CKAN-meta on each player's PC. Known-incompatible mods are refused with no override; visual-only
+    /// rules come from CKAN-meta on each player's PC. Known-incompatible mods are refused with no override; mods on the visual list
     /// mods are never listed (each player chooses those); unverified or newer-than-verified mods only warn.
     /// Once a list is published it replaces the first-joiner reference install for the part and KSP version checks.
     /// </summary>
@@ -47,7 +47,7 @@ namespace Conjunction.Server
         {
             var b = ModCompat.FindBlocked(id);
             if (b != null) return ("block", "Does not work with Conjunction: " + b.Why + ".");
-            if (ModCompat.VisualOnly.Contains(id)) return ("visual", "Visual or interface only: each player chooses it, it is never required.");
+            if (ModCompat.VisualOnly.Contains(id)) return ("visual", "Usually a look-only mod each player adds for themselves. Require it only if this server needs it.");
             if (RequiredMods.Contains(id, StringComparer.OrdinalIgnoreCase)) return ("required", "Always required by Conjunction.");
             string ver;
             if (!ModCompat.Verified.TryGetValue(id, out ver)) return ("untested", "Not tested with Conjunction yet. Most mods work; if this one misbehaves, report it.");
@@ -59,7 +59,7 @@ namespace Conjunction.Server
         public (string level, string text) ModStatusWithDeps(string id, string version)
         {
             var st = ModStatus(id, version);
-            if (st.level == "block" || st.level == "visual") return st;
+            if (st.level == "block") return st;
             var e = Catalog.Get(id);
             if (e != null)
                 foreach (var d in e.Depends)
@@ -116,7 +116,6 @@ namespace Conjunction.Server
                 if (string.Equals(id, "Conjunction", StringComparison.OrdinalIgnoreCase) || !seen.Add(id)) continue;
                 var st = ModStatusWithDeps(id, v);
                 if (st.level == "block") return id + ": " + st.text;
-                if (st.level == "visual") return id + " is visual or interface only: players add it themselves, so it cannot be required";
                 if (c.Ready)
                 {
                     var e = c.Get(id);

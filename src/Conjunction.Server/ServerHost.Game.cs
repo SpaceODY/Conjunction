@@ -28,23 +28,24 @@ namespace Conjunction.Server
 
         private const int Career = GameSettings.ModeCareer, CareerScience = GameSettings.ModeCareer | GameSettings.ModeScience;
 
-        /// <summary>The stock settings, in the order the page shows them. Section "basic" | "advanced" | "commnet".</summary>
+        /// <summary>The stock settings, in the order the page shows them. Section "basic" | "advanced" | "commnet". Basic ranges and
+        /// steps: DifficultyOptionsMenu IL (read 2026-12-06, not yet confirmed in game); the others: the fields' UI attributes.</summary>
         public static readonly List<SettingsSchema.Node> StockSettings = new List<SettingsSchema.Node>
         {
             new SettingsSchema.Node { Type = "Career", Title = "Rewards and penalties", Section = "basic", Order = 0, Mode = CareerScience, Fields = {
-                F("FundsGainMultiplier", "float", "Funds rewards", "How much contracts and milestones pay.", 0.1, 10, 0, 10, true, Career),
-                F("ScienceGainMultiplier", "float", "Science rewards", "How much science experiments and recoveries give.", 0.1, 10, 0, 10, true, CareerScience),
-                F("RepGainMultiplier", "float", "Reputation rewards", "How much reputation successes give.", 0.1, 10, 0, 10, true, Career),
-                F("FundsLossMultiplier", "float", "Funds penalties", "How much failed contracts cost.", 0.1, 10, 0, 10, true, Career),
-                F("RepLossMultiplier", "float", "Reputation penalties", "How much reputation failures and lost crew cost.", 0.1, 10, 0, 10, true, Career),
-                F("RepLossDeclined", "float", "Decline penalty", "Reputation lost for declining a contract.", 0, 10, 0, 0, true, Career),
+                F("FundsGainMultiplier", "float", "Funds rewards", "How much contracts and milestones pay.", 0.1, 10, 0.1, 0, true, Career),
+                F("ScienceGainMultiplier", "float", "Science rewards", "How much science experiments and recoveries give.", 0.1, 10, 0.1, 0, true, CareerScience),
+                F("RepGainMultiplier", "float", "Reputation rewards", "How much reputation successes give.", 0.1, 10, 0.1, 0, true, Career),
+                F("FundsLossMultiplier", "float", "Funds penalties", "How much failed contracts cost.", 0.1, 10, 0.1, 0, true, Career),
+                F("RepLossMultiplier", "float", "Reputation penalties", "How much reputation failures and lost crew cost.", 0.1, 10, 0.1, 0, true, Career),
+                F("RepLossDeclined", "float", "Decline penalty", "Reputation lost for declining a contract.", 0, 10, 1, 0, false, Career),
             } },
             new SettingsSchema.Node { Type = "Difficulty", Title = "Game rules", Section = "basic", Order = 1, Fields = {
                 F("MissingCrewsRespawn", "bool", "Missing crews come back", "Lost astronauts return to the roster after a while."),
-                F("RespawnTimer", "float", "Time until they come back (s)", "Seconds of game time before a lost astronaut returns.", 0, 9203545, 60),
+                F("RespawnTimer", "float", "Time until they come back (s)", "Seconds of game time before a lost astronaut returns (3600 = 1 hour).", 3600, 360000, 3600),
                 F("IndestructibleFacilities", "bool", "Indestructible facilities", "Buildings at the space center cannot be damaged."),
-                F("ReentryHeatScale", "float", "Re-entry heating", "How hot re-entry gets.", 0, 1.2, 0, 0, true),
-                F("ResourceAbundance", "float", "Resource abundance", "How rich ore and other resources are.", 0.1, 2, 0, 0, true),
+                F("ReentryHeatScale", "float", "Re-entry heating", "How hot re-entry gets.", 0, 1.2, 0.1, 0, true),
+                F("ResourceAbundance", "float", "Resource abundance", "How rich ore and other resources are.", 0.1, 1.2, 0.1, 0, true),
                 F("EnableCommNet", "bool", "CommNet", "Probes need a connection to be controlled and to send science."),
                 F("AllowStockVessels", "bool", "Stock vessels", "The craft that come with the game can be built."),
                 F("AllowOtherLaunchSites", "bool", "Other launch sites", "Launch sites besides the pad and runway (Making History)."),
@@ -125,14 +126,41 @@ namespace Conjunction.Server
             return list;
         }
 
-        /// <summary>The reported default for this field under the universe's preset and mode, or null.</summary>
+        /// <summary>KSP's own stock values per preset x mode, built in (webadmin/game-defaults.json, read from the game):
+        /// "node.field" -> "Preset/mode" -> value. Lets the page show real numbers before anyone has joined.</summary>
+        public static readonly Dictionary<string, Dictionary<string, string>> BuiltInDefaults = LoadBuiltInDefaults();
+
+        private static Dictionary<string, Dictionary<string, string>> LoadBuiltInDefaults()
+        {
+            var d = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+            try
+            {
+                using (var s = typeof(ServerHost).Assembly.GetManifestResourceStream("webadmin/game-defaults.json"))
+                using (var r = new StreamReader(s))
+                {
+                    var vals = MiniJson.Obj(MiniJson.Parse(r.ReadToEnd()), "values");
+                    if (vals != null)
+                        foreach (var kv in vals)
+                        {
+                            var per = kv.Value as Dictionary<string, object>; if (per == null) continue;
+                            var m = d[kv.Key] = new Dictionary<string, string>(StringComparer.Ordinal);
+                            foreach (var pv in per) if (pv.Value != null) m[pv.Key] = pv.Value is bool b ? (b ? "true" : "false") : Convert.ToString(pv.Value, CultureInfo.InvariantCulture);
+                        }
+                }
+            }
+            catch (Exception) { /* no table: the page waits for a player's report */ }
+            return d;
+        }
+
+        /// <summary>This field's default under the universe's preset and mode: a player's report first (it knows mods), then
+        /// the built-in stock table; null when neither knows.</summary>
         public string DefaultOf(string node, string field)
         {
-            var rep = ReportedSchema;
-            var f = rep?.Nodes.FirstOrDefault(n => n.Type == node)?.Fields.FirstOrDefault(x => x.Name == field);
-            string v = null;
-            if (f != null) f.Defaults.TryGetValue(Game.Preset + "/" + (Config.GameMode ?? "career"), out v);
-            return v;
+            string at = Game.Preset + "/" + (Config.GameMode ?? "career"), v = null;
+            var f = ReportedSchema?.Nodes.FirstOrDefault(n => n.Type == node)?.Fields.FirstOrDefault(x => x.Name == field);
+            if (f != null && f.Defaults.TryGetValue(at, out v)) return v;
+            Dictionary<string, string> per;
+            return BuiltInDefaults.TryGetValue(GameSettings.Key(node, field), out per) && per.TryGetValue(at, out v) ? v : null;
         }
 
         public object AdminGame()

@@ -297,7 +297,7 @@ pick them on the web admin page's **Mods** tab (search CKAN's public list, choos
 then *Publish list*), or install them in your own KSP with CKAN, use CKAN's *Export modpack*, and save the file as `<data>/modpack.ckan`
 (a CKAN metapackage: each mod's CKAN identifier and exact version). The server only publishes that list; it never
 hosts mod files. Players' launchers install the listed mods from CKAN's public metadata (see *How mod sync works*). It refuses to start if the file is broken or names a blocked mod.
-The Mods tab refuses blocked mods and mods that need one, never requires visual-only mods (each player picks those), and
+The Mods tab refuses blocked mods and mods that need one, labels look-only mods that players usually add themselves (you can still require one), and
 warns about mods not yet verified with Conjunction. Once a list is published, it (not the first player's install) decides
 the part check: the launcher makes every player's GameData match it.
 

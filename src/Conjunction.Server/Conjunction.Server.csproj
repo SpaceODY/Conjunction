@@ -15,6 +15,7 @@
     <EmbeddedResource Include="WebAdmin/app.js" LogicalName="webadmin/app.js" />
     <EmbeddedResource Include="WebAdmin/app.css" LogicalName="webadmin/app.css" />
     <EmbeddedResource Include="WebAdmin/wallpapers.json" LogicalName="webadmin/wallpapers.json" />
+    <EmbeddedResource Include="WebAdmin/game-defaults.json" LogicalName="webadmin/game-defaults.json" />
     <!-- wallpapers: NASA photos (public domain, credited on the page); logo and icon: SpaceODY -->
     <EmbeddedResource Include="WebAdmin/img/*" LogicalName="webadmin/img/%(Filename)%(Extension)" />
   </ItemGroup>

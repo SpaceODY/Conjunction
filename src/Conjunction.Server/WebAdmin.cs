@@ -694,6 +694,9 @@ namespace Conjunction.Server
             if (c.GameMode != "career" && c.GameMode != "science" && c.GameMode != "sandbox") return "GameMode: career, science or sandbox";
             if (c.BackupMinutes < 0 || c.BackupKeep < 1 || c.MaxBadMessages < 0 || c.KickMinutes < 0) return "Numbers must not be negative (BackupKeep at least 1)";
             if ((c.Password ?? "").Length > 100) return "Password: 100 characters at most";
+            if (c.StartFunds < 0 || c.StartFunds > 500000) return "StartFunds: 0 to 500,000 (the game's own limits)";
+            if (c.StartScience < 0 || c.StartScience > 5000) return "StartScience: 0 to 5,000";
+            if (c.StartReputation < -1000 || c.StartReputation > 1000) return "StartReputation: -1,000 to 1,000";
             if (double.IsNaN(c.StartFunds) || c.StartFunds < 0 || float.IsNaN(c.StartScience) || c.StartScience < 0 || float.IsNaN(c.StartReputation)) return "Start values must be numbers, funds and science not negative";
             IPAddress a; if (!IPAddress.TryParse((c.AdminBind ?? "").Trim(), out a)) return "AdminBind: an IP address, e.g. 127.0.0.1";
             if (c.AdminPort < 1 || c.AdminPort > 65535 || c.AdminPort == c.Port) return "AdminPort: 1-65535 and not the game port";
