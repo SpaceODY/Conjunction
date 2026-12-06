@@ -98,7 +98,8 @@ namespace Conjunction.Launcher.Sync
         {
             var pop = Popular.Select((p, i) => new { p.Id, i }).ToDictionary(x => x.Id, x => x.i, StringComparer.OrdinalIgnoreCase);
             foreach (var it in best.Values) if (pop.ContainsKey(it.Id)) it.Popular = true;
-            return best.Values.Where(it => ModCompat.FindBlocked(it.Id) == null && !it.Id.Equals("Conjunction", StringComparison.OrdinalIgnoreCase))
+            // blocked mods, and mods every player in a bubble must share (KJR: ModCompat.EveryPlayer), are never a personal choice
+            return best.Values.Where(it => ModCompat.FindBlocked(it.Id) == null && !ModCompat.IsEveryPlayer(it.Id) && !it.Id.Equals("Conjunction", StringComparison.OrdinalIgnoreCase))
                 .OrderBy(it => pop.TryGetValue(it.Id, out var i) ? i : int.MaxValue).ThenBy(it => it.Name, StringComparer.OrdinalIgnoreCase).ToList();
         }
 

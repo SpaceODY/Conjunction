@@ -50,7 +50,21 @@ namespace Conjunction.Shared
             { "Conjunction", Protocol.ModVersion },
             { "Harmony2", "2.2.1" },
             { "ModuleManager", "4.2.3" },
+            { "KerbalJointReinforcementContinued", "3.9.0.0" },
         };
+
+        /// <summary>
+        /// Mods that change how every ship in a bubble behaves, wherever it is simulated (one machine simulates everyone's
+        /// ships near it). If a server uses one, every player needs it; if it does not, no player may bring it as their own
+        /// mod. Id -> why. Settings: Conjunction holds KJR's at its shipped values while connected (client KjrPin).
+        /// </summary>
+        public static readonly Dictionary<string, string> EveryPlayer = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "KerbalJointReinforcementContinued", "changes how parts are joined (joint physics)" },
+            { "KerbalJointReinforcementNext", "changes how parts are joined (joint physics)" },
+            { "KerbalJointReinforcement", "changes how parts are joined (joint physics)" },
+        };
+        public static bool IsEveryPlayer(string id) { return id != null && EveryPlayer.ContainsKey(id); }
 
         /// <summary>
         /// Squad's paid expansions. Never downloaded, shared or copied by Conjunction except from the player's own KSP install
@@ -177,6 +191,12 @@ namespace Conjunction.Shared
                 if (m.Source == "dlc") continue; // part of KSP, not a mod
                 if (FindBlocked(m.Id) != null || (m.Folder.Length > 0 && FindBlocked(m.Folder) != null)) continue;
                 bool required = pack.Find(m.Id) != null;
+                if (!required && IsEveryPlayer(m.Id))
+                {   // physics for the whole bubble: a player may not bring it to a server that does not use it
+                    add(Level.Block, m.Id, m.Name + " " + EveryPlayer[m.Id] + " for everyone near you, and this server does not use it. Remove it to join (or ask the host to add it for every player).");
+                    f[f.Count - 1].Status = "extra";
+                    continue;
+                }
                 if (!required && m.Personal)
                 {   // the player's own mod: the server checks on join whether it changes gameplay
                     add(Level.Ok, m.Id, m.Name + (m.Version.Length > 0 ? " " + m.Version : "") + ": your own mod. The server checks it when you join.");
@@ -344,6 +364,10 @@ namespace Conjunction.Shared
         private static Mod FromFolder(string dir, string name)
         {
             string id; if (!FolderIds.TryGetValue(name, out id)) id = name;
+            // KJR Continued and KJR Next install to the same folder; Next's plugin carries its own name.
+            if (string.Equals(name, "KerbalJointReinforcement", StringComparison.OrdinalIgnoreCase))
+                try { id = Directory.EnumerateFiles(dir, "KerbalJointReinforcementNext.dll", SearchOption.AllDirectories).Any() ? "KerbalJointReinforcementNext" : "KerbalJointReinforcementContinued"; }
+                catch (Exception) { id = "KerbalJointReinforcementContinued"; }
             var m = new Mod { Id = id, Folder = name, Source = "folder" };
             try
             {

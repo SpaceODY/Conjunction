@@ -44,6 +44,7 @@ namespace Conjunction
         private float _autoAt = -1f;
         private bool _autoConnected, _autoEntered;
         private int _autoRetries; // first connect can beat the server's start: retry every 10 s, at most 30 times
+        private int _kjrErrors;
 
         private static string SettingsPath => ClientPaths.File("settings" + (_profile.Length > 0 ? "-" + _profile : "") + ".cfg"); // user data folder: survives mod updates
 
@@ -102,7 +103,7 @@ namespace Conjunction
             Ghosts.Session = _session; Ghosts.Install();
             NationView.Session = _session;
             RaceBoard.Session = _session;
-            Permissions.Session = _session; SpawnLimits.Session = _session; TerrainPin.Session = _session;
+            Permissions.Session = _session; SpawnLimits.Session = _session; TerrainPin.Session = _session; KjrPin.Session = _session;
             try { TerrainPin.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Terrain detail hook failed: " + e); }
             try { SpawnLimits.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Launch limit hook failed (the server still checks): " + e); }
             try { Permissions.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Permission hooks failed (the rest works): " + e); }
@@ -156,6 +157,7 @@ namespace Conjunction
                 _universe.Progress.Update();
                 SpawnLimits.Update();
                 TerrainPin.Update();
+                try { KjrPin.Update(); } catch (Exception e) { if ((_kjrErrors++ % 600) == 0) Debug.LogWarning("[Conjunction] KJR pin: " + e.Message); }
                 _universe.Crew.Update();
                 _universe.Servos.Update();
             }

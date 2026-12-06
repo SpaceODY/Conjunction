@@ -273,6 +273,11 @@ mods themselves.
 >
 > This section will get full steps when it ships.
 
+Physics mods are needed by every player: the Mods tab labels them *Needed by every player*. Kerbal Joint Reinforcement
+(`KerbalJointReinforcementContinued`, 3.9.0.0) is the first: list it and every player's launcher installs it; a player
+who has it cannot join a server that does not list it. Its settings need no attention: Conjunction holds them at the mod's
+shipped values on every player's PC while connected.
+
 Visual-only mods such as Scatterer and EVE are each player's own choice once mod support for them lands
 ([status.md](status.md#mod-support)).
 

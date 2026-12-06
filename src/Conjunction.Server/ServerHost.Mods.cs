@@ -43,6 +43,8 @@ namespace Conjunction.Server
             if (b != null) return ("block", "Does not work with Conjunction: " + b.Why + ".");
             if (ModCompat.VisualOnly.Contains(id)) return ("visual", "Usually a look-only mod each player adds for themselves. Require it only if this server needs it.");
             if (RequiredMods.Contains(id, StringComparer.OrdinalIgnoreCase)) return ("required", "Always required by Conjunction.");
+            if (ModCompat.IsEveryPlayer(id))
+                return ("every", "Needed by every player: it " + ModCompat.EveryPlayer[id] + " for all ships near a player. The launcher installs it for everyone; players cannot bring it to a server that does not list it. Conjunction keeps its settings at the mod's defaults while connected.");
             // No "tested" / "verified" labels: every other mod is simply a mod, under one disclaimer (ModCompat.ModdedDisclaimer).
             return ("mod", "");
         }

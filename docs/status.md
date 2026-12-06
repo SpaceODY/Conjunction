@@ -61,5 +61,6 @@ working. See *What to expect* in the [README](../README.md#what-to-expect).
 |---|---|
 | Stock KSP 1.12.5, Making History, Breaking Ground | Available |
 | Harmony, ModuleManager | Required |
+| Kerbal Joint Reinforcement Continued (3.9.0.0) | Available: needed by every player when a server lists it; settings held at the mod's defaults |
 | Scatterer, EVE, MechJeb, Kerbal Engineer Redux, FreeIVA, Atmosphere Autopilot | Planned (tested first) |
 | Others | Request them in [Issues](https://github.com/SpaceODY/Conjunction/issues/new/choose) |

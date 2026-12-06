@@ -356,6 +356,11 @@ play (Steam, GOG or the KSP Store, version 1.12), only reads that folder, and co
 `GameData/SquadExpansion/MakingHistory` and `Serenity` folders into your Conjunction KSP. It never overwrites or
 removes an expansion that is already there.
 
+**Physics mods are the server's.** Kerbal Joint Reinforcement (KJR Continued, 3.9.0.0) changes how parts are joined, and
+near other players one PC simulates everyone's ships, so a server that uses it installs it for every player, and a player
+who has it cannot join a server that does not. While you are connected, Conjunction keeps KJR's settings at the values the
+mod ships with (its toggles in the game's settings have no effect), so a rocket is as stiff on a friend's PC as on yours.
+
 **Personal mods (visual and sound mods you choose).** Scatterer, EVE, Distant Object, Deferred, TUFX, Waterfall,
 Rocket Sound Enhancement and the like are yours, not the server's. **Personal mods** in the launcher suggests popular
 visual mods and searches all of CKAN; what you add stays installed on every server, and switching servers never removes
@@ -390,7 +395,7 @@ pick them on the web admin page's **Mods** tab (search CKAN's public list, choos
 then *Publish list*), or install them in your own KSP with CKAN, use CKAN's *Export modpack*, and save the file as `<data>/modpack.ckan`
 (a CKAN metapackage: each mod's CKAN identifier and exact version). The server only publishes that list; it never
 hosts mod files. Players' launchers install the listed mods from CKAN's public metadata (see *How mod sync works*). It refuses to start if the file is broken or names a blocked mod.
-The Mods tab refuses blocked mods and mods that need one, labels look-only mods that players usually add themselves (you can still require one), and
+The Mods tab refuses blocked mods and mods that need one, labels look-only mods that players usually add themselves (you can still require one), labels physics mods *Needed by every player* (Kerbal Joint Reinforcement: one PC simulates every ship near a player, so all must run it the same way), and
 warns about mods not yet verified with Conjunction. Once a list is published, it (not the first player's install) decides
 the part check: the launcher makes every player's GameData match it.
 
