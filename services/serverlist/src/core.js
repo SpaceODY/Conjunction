@@ -186,7 +186,7 @@ export function reservedName(name) {
 /** Shields-style SVG badge for the official server status (no external service, no script). */
 export function statusBadge(st) {
   const on = st.servers.filter(x => x.online), players = on.reduce((a, x) => a + x.players, 0), max = on.reduce((a, x) => a + x.max, 0);
-  const [msg, color] = st.state === "online" ? [`online · ${players}/${max} players`, "#2e9e4f"] : st.state === "offline" ? ["offline", "#9f3a38"] : ["coming soon", "#3b6fb6"];
+  const [msg, color] = st.state === "online" ? [`online · ${players}/${max} players`, "#2e9e4f"] : st.state === "offline" ? ["offline", "#9f3a38"] : ["not available", "#6b6b6b"];
   const label = "official demo server", w = s => Math.round(s.length * 6.6 + 12), lw = w(label), mw = w(msg);
   const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${lw + mw}" height="20" role="img" aria-label="${esc(label)}: ${esc(msg)}"><title>${esc(label)}: ${esc(msg)}</title>` +

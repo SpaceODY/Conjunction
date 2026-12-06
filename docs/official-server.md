@@ -22,7 +22,7 @@ join. Look for it in the launcher's public server list.
 ## Is it up right now?
 
 The badge at the top of this page is live. It shows **online** (with the number of players), **offline**, or
-**coming soon** if the server hasn't launched yet. The launcher shows the same status on its official demo server card.
+**not available** when there is no official server at the moment. The launcher shows the same status on its official demo server card.
 If it says offline, nothing is wrong with your Conjunction: the server is down for now, so try again later or pick
 another server from the public list.
 

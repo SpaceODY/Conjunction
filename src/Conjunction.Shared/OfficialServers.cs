@@ -19,6 +19,25 @@ namespace Conjunction.Shared
         public const string Magic = "CJOFFICIAL1";
         public const int MaxBytes = 16 * 1024, MaxServers = 32, MaxLabel = 48;
 
+        /// <summary>
+        /// Where launchers read the list, first to last. The file in the repo on main is the switch: listing no servers there
+        /// (a signed list with no server lines) retires the demo, and launchers then show no demo card at all. The list service
+        /// keeps a copy (used while the repo is private, or when GitHub is unreachable). Use the newest valid copy (Newest).
+        /// </summary>
+        public static readonly string[] Sources =
+        {
+            "https://raw.githubusercontent.com/SpaceODY/Conjunction/main/official/official-servers.txt",
+            PublicList.DefaultUrl + "/v1/official",
+        };
+
+        /// <summary>The valid list with the latest issued time (so an old copy on one source can't bring a retired server back).</summary>
+        public static List Newest(params List[] lists)
+        {
+            List best = null;
+            foreach (var l in lists) if (l != null && (best == null || l.Issued > best.Issued)) best = l;
+            return best;
+        }
+
         /// <summary>SpaceODY signing keys (Ed25519 public, base64). Primary + an offline spare, so losing one key never needs a client update.</summary>
         public static readonly string[] SignerKeys =
         {
@@ -58,6 +77,7 @@ namespace Conjunction.Shared
         {
             error = null; signers = signers ?? SignerKeys;
             if (string.IsNullOrEmpty(text) || text.Length > MaxBytes) { error = "missing or too large"; return null; }
+            // 4 lines = a signed list with no servers (demo retired): valid, and official to nobody.
             var lines = text.Replace("\r\n", "\n").TrimEnd('\n').Split('\n');
             if (lines.Length < 4 || lines.Length > MaxServers + 4 || lines[0] != Magic) { error = "not an official-server list"; return null; }
             string body = string.Join("\n", lines, 0, lines.Length - 1);
