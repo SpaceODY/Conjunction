@@ -153,17 +153,17 @@ function shell({ src, title, body, toc = [], home = false }) {
       <div class="nav-head">On this page</div>
       ${toc.map(t => `<a href="#${t.id}">${esc(t.text)}</a>`).join('\n      ')}
     </aside>` : '';
-  const pageTitle = home ? 'Conjunction: multiplayer for Kerbal Space Program' : `${title} · Conjunction`;
+  const pageTitle = home ? 'Conjunction: multiplayer mod and launcher for Kerbal Space Program' : `${title} · Conjunction`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(pageTitle)}</title>
-<meta name="description" content="Conjunction is a free multiplayer mod for Kerbal Space Program 1.12.5: a shared persistent universe, your own clock, and real physics between players who fly together.">
+<meta name="description" content="Conjunction is a free multiplayer mod and launcher for Kerbal Space Program 1 (1.12.5): play together on a server, meet up in orbit, dock and build together.">
 <meta name="theme-color" content="#10151d">
 <meta property="og:title" content="${esc(pageTitle)}">
-<meta property="og:description" content="A free multiplayer mod for Kerbal Space Program 1.12.5.">
+<meta property="og:description" content="A free multiplayer mod and launcher for Kerbal Space Program 1.">
 <meta property="og:image" content="${SITE_URL}docs/img/social-preview.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -214,9 +214,9 @@ function homeBody() {
   return `
     <section class="hero">
       <div class="hero-inner">
-        <p class="eyebrow">A free mod for Kerbal Space Program 1 (1.12.5) · Beta</p>
+        <p class="eyebrow">A free mod and launcher for Kerbal Space Program 1 (1.12.5) · Beta</p>
         <h1>Multiplayer for Kerbal Space Program</h1>
-        <p class="lede">Conjunction is a free multiplayer mod for KSP 1. You and your friends play together in one shared
+        <p class="lede">Conjunction is a free multiplayer mod and launcher for KSP 1. You and your friends play together in one shared
         game on a server: launch side by side, meet up in orbit, dock your ships, and build stations and bases together.
         Each player can still time-warp on their own.</p>
         <div class="cta">

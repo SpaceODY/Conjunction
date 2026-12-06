@@ -1,6 +1,6 @@
 # Conjunction
 
-**Conjunction is a free multiplayer mod for Kerbal Space Program 1 (version 1.12.5).** You and your friends play
+**Conjunction is a free multiplayer mod and launcher for Kerbal Space Program 1 (version 1.12.5).** You and your friends play
 together in one shared game on a server: launch side by side, meet up in orbit, dock your ships, and build stations and
 bases together. Each player can still time-warp on their own.
 
