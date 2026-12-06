@@ -133,7 +133,7 @@ your own clock and ghosts, flying near other players, permissions on vessels, an
 
 | You see | What to do |
 |---|---|
-| *Please start KSP from the Conjunction launcher* on the main menu | KSP was started from Steam or its own exe. Close it and use **Join server** in the launcher |
+| *Please start KSP from the Conjunction Launcher* on the main menu | KSP was started from Steam or its own exe. Close it, open **Conjunction** from the Start menu and use **Join server** |
 | The launcher will not accept your KSP folder | Choose `KSP_x64.exe` inside the copy, and check the copy is KSP **1.12.5** (the version is in `readme.txt` in the KSP folder) |
 | The server shows *Offline* | The server is not running, or the address or port is wrong. Check both with your host. **Refresh** asks again |
 | *Password* next to the server | It needs a password. Choose **Edit** and type it |

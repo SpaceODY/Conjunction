@@ -178,8 +178,9 @@ Then:
      and an entry under *Settings > Apps*.
 3. The server list opens. *Change folder* (or *About and privacy > Change KSP folder*) runs the folder check again.
 
-Start Conjunction from the launcher, never KSP directly. KSP started any other way (the exe, Steam, a shortcut) shows
-*"Please start KSP from the Conjunction launcher"* and a Quit button. There is no single-player path in this install.
+Start Conjunction from the launcher (Start menu > *Conjunction*), never KSP directly: pick a server there and it
+opens KSP for you. KSP started any other way (the exe, Steam, a shortcut) shows *"Please start KSP from the Conjunction
+Launcher"* and a Quit button. There is no single-player path in this install.
 
 **Uninstalling.** *Settings > Apps > Conjunction launcher > Uninstall* removes the launcher, its Start menu entry and its
 Apps entry, nothing else. Your server list and settings (`%APPDATA%\Conjunction`) and your KSP folders stay until you

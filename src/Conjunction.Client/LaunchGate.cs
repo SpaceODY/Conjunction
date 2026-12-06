@@ -122,7 +122,7 @@ namespace Conjunction
                 try { AccessTools.Method(typeof(MainMenu), "lockEverything").Invoke(_menu, null); } catch (Exception) { }
             _gate = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new MultiOptionDialog("ConjunctionLaunchGate",
-                    "Please start KSP from the Conjunction launcher.\n\nThis KSP install is set up for Conjunction multiplayer, which you enter through ConjunctionLauncher.exe in the KSP folder: it picks your server and checks your mods.\n\n(" + Reason + ")",
+                    "Please start KSP from the Conjunction Launcher.\n\nOpen Conjunction from the Start menu, pick a server there, and it opens KSP for you (it also checks your mods).\n\n(" + Reason + ")",
                     "Conjunction", HighLogic.UISkin, 440f,
                     new DialogGUIButton("Quit KSP", Application.Quit, true)),
                 false, HighLogic.UISkin, true);
