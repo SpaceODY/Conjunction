@@ -8,6 +8,9 @@
   let timer = null;
   const LEVELS = ["None", "Track", "Interact", "Fly", "Manage"];
   const KINDS = ["everyone", "nation", "player"];
+  const SCOPES = ["Only me", "My nation", "Anyone"]; // rule kinds 3 (recover) and 4 (terminate): who may, besides the owner
+  const RULE_RECOVER = 3, RULE_TERMINATE = 4, SCOPE_DEFAULT = { 3: 1, 4: 0 };
+  const scopeOf = (x, kind) => { const r = x.rules.find((r) => r.kind === kind); return r ? r.level : SCOPE_DEFAULT[kind]; };
   const HELP = {
     ServerName: "Shown to players when they join.",
     Port: "UDP game port (playit.gg tunnels this one).",
@@ -273,11 +276,35 @@
           table(["Milestone", "Nation", "Player", "When"], firsts, "No firsts yet.")));
     },
 
+    async chat(el) {
+      const c = await api("/api/chat");
+      const muteBtn = (name) => h("button", { class: "small", onclick: () => mute(name) }, "Mute");
+      const lines = c.lines.slice().reverse().map((l) => h("tr", null,
+        h("td", { class: "mono", text: fmtDate(l.utc) }),
+        h("td", { text: l.channel === "nation" ? "nation " + (l.nation || "") : "everyone" }),
+        h("td", null, h("b", { text: l.from })), h("td", null, l.text, l.filtered ? h("span", { class: "pill", text: "filtered" }) : null),
+        h("td", { class: "actions" }, c.mutes.some((m) => m.name === l.from) ? h("span", { class: "muted", text: "muted" }) : muteBtn(l.from))));
+      const mutes = c.mutes.map((m) => h("tr", null, h("td", null, h("b", { text: m.name })),
+        h("td", { text: m.secondsLeft < 0 ? "until unmuted" : fmtDur(m.secondsLeft) }), h("td", { text: m.reason || "-" }), h("td", { text: m.by }),
+        h("td", { class: "actions" }, h("button", { class: "small", onclick: () => act("/api/chat/unmute", { name: m.name }, "Unmuted " + m.name) }, "Unmute"))));
+      const words = h("textarea", { rows: "4", placeholder: "one word or phrase per line" }); words.value = (c.blocklist || []).join(String.fromCharCode(10));
+      const saveWords = () => act("/api/settings", { values: { ChatBlocklist: words.value.split(/\r?\n/).map((w) => w.trim()).filter((w) => w) } }, "Blocked words saved");
+      el.replaceChildren(
+        h("div", { class: "card" }, h("div", { class: "row between" }, h("h2", { text: "Chat" }), h("button", { class: "small", onclick: () => mute("") }, "Mute a player…")),
+          h("p", { class: "hint", text: c.sent + " lines sent, " + c.refused + " refused since the server started. The last " + c.kept + " lines are kept in memory only, never on disk." }),
+          table(["When", "To", "From", "Text", ""], lines, "Nobody has written yet.")),
+        h("div", { class: "card" }, h("h2", { text: "Muted players (" + c.mutes.length + ")" }), table(["Player", "Time left", "Reason", "By", ""], mutes, "Nobody is muted.")),
+        h("div", { class: "card" }, h("h2", { text: "Blocked words" }),
+          h("p", { class: "hint", text: "Lines with any of these are refused, on top of the built-in filter." }), words,
+          h("div", { class: "row" }, h("button", { class: "small primary", onclick: saveWords }, "Save"))));
+    },
+
     async vessels(el) {
       const [v, rm] = await Promise.all([api("/api/vessels"), api("/api/vessels/removed")]);
       const rows = [];
       for (const x of v.vessels) {
-        const ruleText = x.rules.map((r) => (r.kind === 0 ? "everyone" : KINDS[r.kind] + " " + r.name) + ": " + LEVELS[r.level]).join(" · ");
+        const ruleText = x.rules.filter((r) => r.kind < RULE_RECOVER).map((r) => (r.kind === 0 ? "everyone" : KINDS[r.kind] + " " + r.name) + ": " + LEVELS[r.level])
+          .concat(["Recover: " + SCOPES[scopeOf(x, RULE_RECOVER)], "Terminate: " + SCOPES[scopeOf(x, RULE_TERMINATE)]]).join(" · ");
         const editRow = h("tr", { hidden: true }, h("td", { colspan: "6" }, ruleEditor(x)));
         rows.push(h("tr", null,
           h("td", { class: "mono", text: x.number }),
@@ -709,13 +736,23 @@
       tr._get = () => ({ kind: Number(kind.value), name: kind.value === "0" ? "" : name.value.trim(), level: Number(lvl.value) });
       list.append(tr);
     };
-    x.rules.forEach(addRow);
+    x.rules.filter((r) => r.kind < RULE_RECOVER).forEach(addRow);
+    const scopeSel = (kind) => { const s = h("select", null, SCOPES.map((k, i) => h("option", { value: String(i), text: k }))); s.value = String(scopeOf(x, kind)); return s; };
+    const rec = scopeSel(RULE_RECOVER), term = scopeSel(RULE_TERMINATE);
+    const rules = () => [...list.children].map((t) => t._get()).concat([{ kind: RULE_RECOVER, name: "", level: Number(rec.value) }, { kind: RULE_TERMINATE, name: "", level: Number(term.value) }]);
     box.append(h("table", { class: "rules" }, list),
+      h("div", { class: "row" }, h("label", null, "Who may recover it ", rec), " ", h("label", null, "Who may terminate it ", term)),
       h("div", { class: "row" },
         h("button", { class: "small", onclick: () => addRow({ kind: 1, name: "", level: 1 }) }, "Add grant"),
-        h("button", { class: "small primary", onclick: () => act("/api/vessels/rules", { id: x.id, rules: [...list.children].map((t) => t._get()) }, "Permissions saved for " + x.name) }, "Save"),
+        h("button", { class: "small primary", onclick: () => act("/api/vessels/rules", { id: x.id, rules: rules() }, "Permissions saved for " + x.name) }, "Save"),
         h("button", { class: "small", onclick: () => act("/api/vessels/reset-rules", { id: x.id }, "Defaults restored for " + x.name) }, "Reset to defaults")));
     return box;
+  }
+
+  async function mute(name) {
+    const v = await ask(name ? "Mute " + name : "Mute a player", "They can still play but cannot write in chat until the time runs out or you unmute them.",
+      [{ label: "Player", value: name }, { label: "Minutes (0 = until unmuted)", type: "number", value: "30" }, { label: "Reason (shown to them)" }], "Mute", true);
+    if (v) act("/api/chat/mute", { name: v[0], minutes: Number(v[1]), reason: v[2] }, "Muted " + v[0]);
   }
 
   async function kick(name, minutes) {

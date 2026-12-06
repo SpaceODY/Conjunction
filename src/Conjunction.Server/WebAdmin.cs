@@ -411,6 +411,9 @@ namespace Conjunction.Server
                 case "GET /api/vessels": return Main(() => _host.AdminVessels());
                 case "GET /api/vessels/removed": return Main(() => _host.AdminRemovedVessels());
                 case "GET /api/backups": return Main(() => _host.AdminBackups());
+                case "GET /api/chat": return Main(() => _host.AdminChat());
+                case "POST /api/chat/mute": return Done(() => _host.ChatMutePlayer(Str(b, "name"), Math.Max(0, Int(b, "minutes", 0)), Str(b, "reason"), "web admin"));
+                case "POST /api/chat/unmute": return Done(() => _host.ChatUnmutePlayer(Str(b, "name"), "web admin"));
                 case "GET /api/settings": return Main(() => SettingsView());
                 case "GET /api/log":
                 {
