@@ -210,6 +210,8 @@ namespace Conjunction.Shared
         public Action<string> Log = delegate { };
 
         public SessionState State { get; private set; }
+        /// <summary>The protocol agreed with the server in the key exchange (design.md 5d version compatibility).</summary>
+        public ushort Negotiated { get; private set; } = Protocol.Version;
         public RefuseReason RefuseReason { get; private set; }
         public string StatusText { get; private set; } = "Not connected";
         public int MyId { get; private set; }
@@ -399,6 +401,7 @@ namespace Conjunction.Shared
             string err; var keys = Handshake.ClientFinish(_kx, data, out err);
             if (keys == null)
             {
+                if (_kx.RetryWith != 0) { Log(err); _kx.Version = _kx.RetryWith; _kx.RetryWith = 0; _kxTries = 0; _kxNextUs = 0; return; }
                 if (Handshake.HasMagic(data, Handshake.KxvMagic)) { RefuseReason = RefuseReason.ProtocolMismatch; Fail(SessionState.Refused, "Refused: " + err); }
                 else Log("Ignored a bad key-exchange answer: " + err); // could be forged: keep waiting for the real one
                 return;
@@ -412,9 +415,11 @@ namespace Conjunction.Shared
                     + "use Forget server key and connect again.");
                 return;
             }
+            Negotiated = _kx.Version;
             _kx = null;
             _layer.ClientSession = SecureLayer.Session.ForClient(keys);
             var h = _hello;
+            if (h.ProtocolVersion == Protocol.Version) h.ProtocolVersion = Negotiated; // (tests send a wrong one on purpose)
             h.PlayerKey = _id.PublicKey;
             h.LoginSig = _id.Sign(Handshake.LoginMessage(keys.Transcript, h.PlayerName));
             if (TestBadSignature) h.LoginSig[0] ^= 1;

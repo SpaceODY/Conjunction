@@ -20,6 +20,7 @@ namespace Conjunction.Server
         private sealed class Conn
         {
             public int Id; public string Name; public string Scene = ""; public NetPeer Peer; public HelloInfo Hello; public string Warning;
+            public ushort Protocol => Hello.ProtocolVersion; // agreed in the key exchange; the message set to use for this player
             public string Key = ""; internal Admission Admit; // 16: the player's public key (base64) and how they were let in
             public Dictionary<int, double> Near = new Dictionary<int, double>(); public long NearUs; public int BubbleSent = -1; // bubbles
             public long BadStates; // security: states refused for NaN / impossible numbers
@@ -1254,7 +1255,7 @@ namespace Conjunction.Server
         {
             warning = null;
             reason = RefuseReason.ProtocolMismatch;
-            if (h.ProtocolVersion != Protocol.Version)
+            if (!Protocol.Speaks(h.ProtocolVersion))
                 return "This server uses Conjunction protocol " + Protocol.Version + " (mod " + Protocol.ModVersion + "), you have protocol " + h.ProtocolVersion + ". Install the same Conjunction version as the server.";
 
             if (!Protocol.StockKspVersion(h.KspVersion)) { reason = RefuseReason.KspVersionMismatch; return Protocol.StockKspOnly + " (you have KSP " + h.KspVersion + ")."; }
@@ -1443,7 +1444,7 @@ namespace Conjunction.Server
                 else
                     ServerPing.WriteReply(_pingWriter, new ServerPing.Status
                     {
-                        Token = token.Value, Protocol = Protocol.Version, ModVersion = Protocol.ModVersion, Name = Config.ServerName,
+                        Token = token.Value, Protocol = Protocol.Version, MinProtocol = Protocol.MinVersion, ModVersion = Protocol.ModVersion, Name = Config.ServerName,
                         Players = _conns.Count, MaxPlayers = Config.MaxPlayers, Password = !string.IsNullOrEmpty(Config.Password)
                     });
                 _net.SendUnconnectedMessage(_pingWriter, ep);

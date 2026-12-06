@@ -16,7 +16,7 @@ namespace Conjunction.Shared
 
         public sealed class Status
         {
-            public ushort Protocol; public string ModVersion = "", Name = ""; public int Players, MaxPlayers; public bool Password; public long Token;
+            public ushort Protocol; public string ModVersion = "", Name = ""; public int Players, MaxPlayers; public bool Password; public long Token; public ushort MinProtocol;
         }
 
         public static byte[] Request(long token)
@@ -44,7 +44,7 @@ namespace Conjunction.Shared
                 w.Reset();
                 w.Put(Answer); w.Put(s.Token); w.Put(s.Protocol);
                 w.Put(Clip(s.ModVersion, 12)); w.Put(Clip(s.Name, n));
-                w.Put((byte)Math.Min(255, Math.Max(0, s.Players))); w.Put((byte)Math.Min(255, Math.Max(0, s.MaxPlayers))); w.Put(s.Password);
+                w.Put((byte)Math.Min(255, Math.Max(0, s.Players))); w.Put((byte)Math.Min(255, Math.Max(0, s.MaxPlayers))); w.Put(s.Password); w.Put(s.MinProtocol);
                 if (w.Length <= RequestSize) return;
             }
             throw new InvalidOperationException("ping reply larger than request");
@@ -62,6 +62,7 @@ namespace Conjunction.Shared
                 var s = new Status { Token = r.GetLong(), Protocol = r.GetUShort() };
                 s.ModVersion = r.GetString(12); s.Name = r.GetString(32);
                 s.Players = r.GetByte(); s.MaxPlayers = r.GetByte(); s.Password = r.GetBool();
+                s.MinProtocol = r.AvailableBytes >= 2 ? r.GetUShort() : s.Protocol; // older servers: one version
                 return s;
             }
             catch (Exception) { return null; }

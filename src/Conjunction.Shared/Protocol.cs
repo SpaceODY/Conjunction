@@ -12,6 +12,17 @@ namespace Conjunction.Shared
     {
         public const ushort Version = 18; // 16: key-pair identity, encrypted sessions (Security.cs); 17: facilities, bubbles; 18: chat
         public const string ModVersion = "0.12.0";
+        /// <summary>Oldest protocol this build still speaks (design.md 5d version compatibility, docs/compatibility.md). Equal to
+        /// Version until an older message set is kept alive for a release; raise it when an old set is dropped.</summary>
+        public const ushort MinVersion = 18;
+        public static bool Speaks(int v) { return v >= MinVersion && v <= Version; }
+        /// <summary>The highest protocol both sides speak, or 0 when the ranges do not overlap.</summary>
+        public static ushort Common(int theirMin, int theirMax)
+        {
+            if (theirMin <= 0 || theirMin > theirMax) theirMin = theirMax; // an old peer that only says its version
+            int hi = Math.Min(theirMax, Version), lo = Math.Max(theirMin, MinVersion);
+            return hi >= lo ? (ushort)hi : (ushort)0;
+        }
         public const string StockKspOnly = "Conjunction requires stock KSP 1.12.5; KSP Retooled isn't supported";
         /// <summary>Only stock KSP 1.12.5 (the client also requires Unity 2019.4). Retooled reports "1.13" or similar.</summary>
         public static bool StockKspVersion(string v) => v == "1.12.5" || (v != null && v.StartsWith("1.12.5.", System.StringComparison.Ordinal));
@@ -331,7 +342,7 @@ namespace Conjunction.Shared
             var h = new HelloInfo();
             h.ProtocolVersion = r.GetUShort();
             // Anything after the version may change between protocol versions, so stop here on mismatch.
-            if (h.ProtocolVersion != Protocol.Version) return h;
+            if (!Protocol.Speaks(h.ProtocolVersion)) return h;
             h.ModVersion = r.GetString(32); h.KspVersion = r.GetString(32); h.Dlc = r.GetString(256);
             h.PartCount = r.GetInt(); h.PartsHash = r.GetString(80);
             h.PlayerName = r.GetString(64);

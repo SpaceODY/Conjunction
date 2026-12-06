@@ -155,9 +155,13 @@ namespace Conjunction.Shared
         public sealed class ClientState
         {
             public byte[] EphPriv, EphPub, Rand;
+            /// <summary>The protocol asked for: ours, or the server's when it is older and we still speak it.</summary>
+            public ushort Version = Protocol.Version;
+            /// <summary>Set by ClientFinish when the server refused Version but both speak RetryWith: send KX1 again with it.</summary>
+            public ushort RetryWith;
             public byte[] Kx1()
             {
-                var w = new NetDataWriter(); w.Put(Kx1Magic); w.Put(Protocol.Version); w.Put(EphPub); w.Put(Rand);
+                var w = new NetDataWriter(); w.Put(Kx1Magic); w.Put(Version); w.Put(EphPub); w.Put(Rand);
                 var d = new byte[Kx1Size]; Buffer.BlockCopy(w.Data, 0, d, 0, w.Length); return d;
             }
         }
@@ -189,9 +193,10 @@ namespace Conjunction.Shared
             if (kx1 == null || kx1.Length != Kx1Size || !HasMagic(kx1, Kx1Magic)) return null;
             var r = new NetDataReader(kx1, 4, kx1.Length - 4);
             ushort ver = r.GetUShort();
-            if (ver != Protocol.Version)
+            if (!Protocol.Speaks(ver))
             {
-                var v = new NetDataWriter(); v.Put(KxvMagic); v.Put(Protocol.Version); v.Put(Protocol.ModVersion);
+                // our range (max, mod, then min: older clients read only the first two)
+                var v = new NetDataWriter(); v.Put(KxvMagic); v.Put(Protocol.Version); v.Put(Protocol.ModVersion); v.Put(Protocol.MinVersion);
                 return v.CopyData();
             }
             var cEph = new byte[32]; r.GetBytes(cEph, 32); var cRand = new byte[32]; r.GetBytes(cRand, 32);
@@ -211,14 +216,18 @@ namespace Conjunction.Shared
             if (kx2 != null && HasMagic(kx2, KxvMagic) && kx2.Length >= 6)
             {
                 var vr = new NetDataReader(kx2, 4, kx2.Length - 4);
-                ushort sv = vr.GetUShort(); string mod = "?"; try { mod = vr.GetString(32); } catch (Exception) { }
+                ushort sv = vr.GetUShort(); string mod = "?"; ushort smin = 0;
+                try { mod = vr.GetString(32); if (vr.AvailableBytes >= 2) smin = vr.GetUShort(); } catch (Exception) { }
+                // Both speak an older protocol: ask again with it (once, and only downwards).
+                ushort common = Protocol.Common(smin, sv);
+                if (common != 0 && common < s.Version) { s.RetryWith = common; error = "Server speaks protocol " + common + "; asking again with it."; return null; }
                 error = "This server uses Conjunction protocol " + sv + " (mod " + Clean(mod) + "), you have protocol " + Protocol.Version + " (mod " + Protocol.ModVersion + "). Install the same Conjunction version as the server.";
                 return null;
             }
             if (kx2 == null || kx2.Length != 4 + 2 + 32 + 32 + 32 + 64 || !HasMagic(kx2, Kx2Magic)) { error = "Malformed answer from the server."; return null; }
             var r = new NetDataReader(kx2, 4, kx2.Length - 4);
             ushort ver = r.GetUShort();
-            if (ver != Protocol.Version) { error = "Server answered with protocol " + ver + "."; return null; }
+            if (ver != s.Version) { error = "Server answered with protocol " + ver + "."; return null; }
             byte[] sEph = new byte[32], sRand = new byte[32], sId = new byte[32], sig = new byte[64];
             r.GetBytes(sEph, 32); r.GetBytes(sRand, 32); r.GetBytes(sId, 32); r.GetBytes(sig, 64);
             var th = Transcript(ver, s.EphPub, s.Rand, sEph, sRand, sId);
