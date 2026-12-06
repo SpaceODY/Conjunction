@@ -38,9 +38,18 @@ You do not need to install any mods yourself. The launcher does that.
 3. If Windows says *Windows protected your PC*, choose **More info**, then **Run anyway**. The launcher is new and not
    yet code-signed, so Windows does not recognise it.
 
-The first time it opens, the launcher shows a short privacy notice: what a server you join can see about you, and
-where mods are downloaded from. Read it and press **I understand**. The full text is in the
+The first time it opens, the launcher shows a short privacy notice: what a server you join can see about you, where
+mods are downloaded from, and where your files are kept. Nothing is saved before you choose. The full text is in the
 [privacy notice](../PRIVACY.md).
+
+- **Accept:** your settings, server list and identity key are kept in your Windows user folder, so they survive
+  reinstalling KSP. Most players pick this.
+- **Decline:** the launcher offers to keep everything inside your Conjunction KSP folder instead
+  (`GameData\Conjunction\PluginData`), and nothing anywhere else on your PC. If you then delete that KSP folder, your
+  identity key goes with it, so back it up first. If you do not want that either, press **Exit**: Conjunction cannot
+  play online without a name and an identity key.
+
+You can move your data either way later under **About and privacy**, which also has **Open data folder**.
 
 ![The launcher's first-run privacy notice](img/launcher-privacy.jpg)
 
@@ -110,7 +119,8 @@ Pick the server and press **Join server**. The launcher compares your KSP with t
 
 ## Step 7. Enter the universe
 
-KSP starts. It takes a while the first time.
+KSP starts. It takes a while the first time. The launcher hides while KSP runs and comes back when you close the game
+(you can turn this off under **About and privacy**).
 
 1. On the main menu, **Start Game** now reads **Enter Universe**. Press it. You join the server you picked in the
    launcher and land in its Space Center. There are no local saves in Conjunction: the universe lives on the server.

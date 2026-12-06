@@ -54,6 +54,13 @@ Items that are not built yet are marked *(planned)*.
 | Launcher download cache | Windows `%LOCALAPPDATA%\Conjunction\cache\` |
 | Issue reports you create | `reports\` in the settings folder |
 
+These are the default places, used when you press **Accept** on the launcher's first-run notice. Nothing is written
+before you choose. If you press **Decline** and choose **Keep my data in the KSP folder**, all of it (launcher
+settings, download cache, identity key, known server keys and Conjunction's settings) is kept in
+`GameData\Conjunction\PluginData\` inside the KSP folder you use for Conjunction, and nowhere else on your PC. Deleting
+that KSP folder then deletes your identity key too. **About and privacy** in the launcher moves the data either way
+(it never overwrites files that are already there) and opens the data folder.
+
 Your **identity key** is what makes you *you* on every server. Anyone who has the file can play as you, so back it up
 and never send it to anyone. Conjunction never shows it, its path or your user name in the game or in `KSP.log`.
 
