@@ -119,6 +119,12 @@ namespace Conjunction
             string rec = known ? "Recover: " + ScopeFor(Perm.ScopeOf(rules, Perm.RecoverRule), m.Owner, mine) : "";
             string ter = known ? "Terminate: " + ScopeFor(Perm.ScopeOf(rules, Perm.TerminateRule), m.Owner, mine) : "";
             string acc = !known ? "" : (mine ? "Who may use it..." : "Owner: " + m.Owner + " (you: " + LevelName(S.MyAccess(v.id)) + ")");
+            if (!known)
+            {
+                // hidden events still leave the "Vessel access" group header in the stock menu: take them out until known again
+                foreach (var p in v.parts) if (p != null && p.Events.Contains(EvRecover)) p.Events.RemoveAll(e => e != null && (e.name == EvRecover || e.name == EvTerminate || e.name == EvAccess));
+                return;
+            }
             foreach (var p in _hosts)
             {
                 Ensure(p);

@@ -107,7 +107,8 @@ namespace Conjunction
                 _chatName = new GUIStyle(_chatText) { wordWrap = false, fontStyle = FontStyle.Bold, stretchWidth = false };
                 _chatName.normal.textColor = _chatName.hover.textColor = new Color(0.56f, 0.83f, 1f);
             }
-            if (!_chatPlaced) { _chatRect.x = 10; _chatRect.y = sh - ChatH - 60; _chatPlaced = true; }
+            // first open: clear of the KSC facility buttons / flight staging stack (left edge, ~60 px) and the flight gauges (bottom-left ~130 px)
+            if (!_chatPlaced) { _chatRect.x = 70; _chatRect.y = Mathf.Max(60, sh - ChatH - 140); _chatPlaced = true; }
             _chatRect = GUILayout.Window(_chatId, _chatRect, DrawChat, "Chat", GUILayout.Width(ChatW), GUILayout.Height(ChatH));
             _chatRect.x = Mathf.Clamp(_chatRect.x, 0, Mathf.Max(0, sw - _chatRect.width));
             _chatRect.y = Mathf.Clamp(_chatRect.y, 0, Mathf.Max(0, sh - 40));
