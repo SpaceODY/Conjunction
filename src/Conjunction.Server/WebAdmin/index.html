@@ -4,61 +4,84 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
 <title>Conjunction server admin</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
+<link rel="apple-touch-icon" href="/img/favicon-180.png">
 <link rel="stylesheet" href="/app.css">
 <script src="/app.js" defer></script>
 </head>
 <body>
+<div class="backdrop" aria-hidden="true"><img id="wall" alt=""></div>
+<a id="wall-credit" class="wall-credit" target="_blank" rel="noopener noreferrer" hidden></a>
+
 <div id="login" class="login" hidden>
-  <form id="login-form" class="card login-card" autocomplete="off">
-    <div class="brand"><span class="mark"></span>Conjunction<span class="sub">server admin</span></div>
+  <form id="login-form" class="login-form glass" autocomplete="off">
+    <div class="brand"><img class="logo" src="/img/logo-96.png" alt="" width="36" height="36"><span>Conjunction</span></div>
+    <h1>Server admin</h1>
     <label for="pw">Admin password</label>
     <input id="pw" type="password" autocomplete="current-password" required autofocus>
-    <button type="submit" class="primary">Sign in</button>
-    <p id="login-msg" class="msg"></p>
-    <p class="hint">The password was printed on the server console at first start, or set with <code>admin-password &lt;new&gt;</code>.</p>
+    <p id="login-msg" class="msg" role="alert"></p>
+    <button type="submit" class="primary wide">Sign in</button>
+    <p class="hint">The server printed this password on its console at first start. Change it there with <code>admin-password &lt;new&gt;</code>.</p>
+    <p class="login-ver" id="login-ver"></p>
   </form>
 </div>
 
-<div id="app" class="app" hidden>
-  <header class="top">
-    <div class="brand"><span class="mark"></span><span id="srv-name">Conjunction</span><span class="sub" id="srv-ver"></span></div>
-    <div class="top-right"><span id="live" class="live">live</span><button id="logout" class="ghost">Sign out</button></div>
-  </header>
-  <nav class="tabs" id="tabs">
-    <button data-tab="status" class="on">Status</button>
-    <button data-tab="players">Players</button>
-    <button data-tab="nations">Nations</button>
-    <button data-tab="vessels">Vessels &amp; permissions</button>
-    <button data-tab="backups">Backups</button>
-    <button data-tab="settings">Settings</button>
-    <button data-tab="console">Console</button>
-    <button data-tab="logs">Logs</button>
-    <button data-tab="mods">Mods</button>
-  </nav>
-  <div id="toast" class="toast" hidden></div>
-  <main>
+<div id="app" class="shell" hidden>
+  <aside class="side">
+    <div class="brand"><img class="logo" src="/img/logo-96.png" alt="" width="36" height="36">
+      <div><span class="brand-name">Conjunction</span><span class="brand-ver" id="side-ver"></span></div></div>
+    <nav class="tabs" id="tabs" aria-label="Sections">
+      <button data-tab="status" class="on">Status</button>
+      <button data-tab="players">Players</button>
+      <button data-tab="nations">Nations</button>
+      <button data-tab="vessels">Vessels</button>
+      <button data-tab="backups">Backups</button>
+      <button data-tab="updates">Updates <span id="update-dot" class="nav-badge" hidden>new</span></button>
+      <button data-tab="settings">Settings</button>
+      <button data-tab="look">Wallpaper</button>
+      <button data-tab="console">Console</button>
+      <button data-tab="logs">Logs</button>
+      <button data-tab="mods">Mods</button>
+    </nav>
+    <div class="side-foot">
+      <button id="report" class="ghost small">Report an issue</button>
+      <a class="ghost-link" href="https://github.com/SpaceODY/Conjunction/issues" target="_blank" rel="noopener noreferrer">Issues on GitHub</a>
+      <button id="logout" class="ghost small">Sign out</button>
+    </div>
+  </aside>
+  <main class="main">
+    <div id="offline" class="offline" role="alert" hidden>The server is not answering. The page tries again every few seconds.</div>
+    <header class="page-head">
+      <h1 id="page-title">Status</h1>
+    </header>
+    <div id="toast" class="toast" role="status" hidden></div>
     <section id="tab-status" class="tab"></section>
     <section id="tab-players" class="tab" hidden></section>
     <section id="tab-nations" class="tab" hidden></section>
     <section id="tab-vessels" class="tab" hidden></section>
     <section id="tab-backups" class="tab" hidden></section>
+    <section id="tab-updates" class="tab" hidden></section>
     <section id="tab-settings" class="tab" hidden></section>
+    <section id="tab-look" class="tab" hidden></section>
     <section id="tab-console" class="tab" hidden>
       <div class="card">
-        <h2>Console</h2>
         <p class="hint">The same commands as the server console. Type <code>help</code> for the list.</p>
-        <pre id="console-out" class="term"></pre>
-        <form id="console-form" class="row">
-          <span class="prompt">&gt;</span><input id="console-in" autocomplete="off" spellcheck="false" placeholder="players">
+        <pre id="console-out" class="term" aria-live="polite"></pre>
+        <form id="console-form" class="cmdline">
+          <span class="prompt" aria-hidden="true">&gt;</span>
+          <input id="console-in" autocomplete="off" spellcheck="false" placeholder="players" aria-label="Command">
           <button type="submit" class="primary">Run</button>
         </form>
       </div>
     </section>
     <section id="tab-logs" class="tab" hidden>
       <div class="card">
-        <div class="row between"><h2>Server log</h2>
-          <div class="row"><input id="log-filter" placeholder="filter"><label class="check"><input type="checkbox" id="log-follow" checked> follow</label></div></div>
+        <div class="row between">
+          <input id="log-filter" type="search" placeholder="Filter lines" aria-label="Filter log lines">
+          <label class="check"><input type="checkbox" id="log-follow" checked> Follow new lines</label>
+        </div>
         <pre id="log-out" class="term tall"></pre>
       </div>
     </section>

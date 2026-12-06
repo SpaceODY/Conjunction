@@ -14,6 +14,9 @@
     <EmbeddedResource Include="WebAdmin/index.html" LogicalName="webadmin/index.html" />
     <EmbeddedResource Include="WebAdmin/app.js" LogicalName="webadmin/app.js" />
     <EmbeddedResource Include="WebAdmin/app.css" LogicalName="webadmin/app.css" />
+    <EmbeddedResource Include="WebAdmin/wallpapers.json" LogicalName="webadmin/wallpapers.json" />
+    <!-- wallpapers: NASA photos (public domain, credited on the page); logo and icon: SpaceODY -->
+    <EmbeddedResource Include="WebAdmin/img/*" LogicalName="webadmin/img/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Conjunction.Shared/Conjunction.Shared.csproj" />

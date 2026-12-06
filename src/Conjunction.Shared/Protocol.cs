@@ -276,11 +276,14 @@ namespace Conjunction.Shared
         public string PlayerName = "";
         public string Secret = "";       // random token kept by the client; proves ownership of the name
         public string Password = "";     // security: Hashing.PasswordHash(server password), "" when none typed
+        /// <summary>Machine bans: Hashing.MachineHash of the game's device id, never the raw id. Optional and trailing, so
+        /// older clients (no field) and older servers (ignore it) still connect. Client-reported: a deterrent, not proof.</summary>
+        public string Machine = "";
 
         public void Write(NetDataWriter w)
         {
             w.Put(ProtocolVersion); w.Put(ModVersion); w.Put(KspVersion); w.Put(Dlc);
-            w.Put(PartCount); w.Put(PartsHash); w.Put(PlayerName); w.Put(Secret); w.Put(Password);
+            w.Put(PartCount); w.Put(PartsHash); w.Put(PlayerName); w.Put(Secret); w.Put(Password); w.Put(Machine);
         }
 
         public static HelloInfo Read(NetDataReader r)
@@ -292,6 +295,7 @@ namespace Conjunction.Shared
             h.ModVersion = r.GetString(32); h.KspVersion = r.GetString(32); h.Dlc = r.GetString(256);
             h.PartCount = r.GetInt(); h.PartsHash = r.GetString(80);
             h.PlayerName = r.GetString(64); h.Secret = r.GetString(128); h.Password = r.GetString(80);
+            if (r.AvailableBytes > 0) h.Machine = r.GetString(80);
             return h;
         }
     }
@@ -487,6 +491,14 @@ namespace Conjunction.Shared
 
     public static class Hashing
     {
+        /// <summary>What a client sends for machine bans: a hash of the device id with a Conjunction prefix, so the raw
+        /// hardware id never leaves the PC. The server hashes it again with its own salt before storing it. "" if unknown.</summary>
+        public static string MachineHash(string deviceId)
+        {
+            if (string.IsNullOrEmpty(deviceId) || deviceId == "n/a") return "";
+            return Sha256Hex("conjunction-machine-v1:" + deviceId);
+        }
+
         public static string Sha256Hex(string text)
         {
             using (var sha = SHA256.Create())

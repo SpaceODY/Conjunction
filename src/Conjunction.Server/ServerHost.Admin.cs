@@ -13,46 +13,8 @@ namespace Conjunction.Server
     /// </summary>
     public sealed partial class ServerHost
     {
-        private BanList _bans;
-        private string BansPath => Path.Combine(_dir, "bans.json");
         public string DataDir => _dir;
         public readonly DateTime StartedUtc = DateTime.UtcNow;
-
-        private BanList Bans
-        {
-            get
-            {
-                if (_bans == null)
-                {
-                    try { _bans = Store.Load<BanList>(BansPath); }
-                    catch (Exception e) { Log("ERROR reading bans.json (" + e.Message + "): starting with no bans"); _bans = new BanList(); }
-                }
-                return _bans;
-            }
-        }
-
-        private void SaveBans()
-        {
-            try { Store.Save(BansPath, Bans); } catch (Exception e) { Log("ERROR saving bans.json: " + e.Message); }
-        }
-
-        /// <summary>Why this player may not join right now, or null.</summary>
-        private string BarredBecause(string name, string secretHash)
-        {
-            var now = DateTime.UtcNow;
-            if (Bans.Bans.RemoveAll(b => b.UntilUtc <= now) > 0) SaveBans();
-            foreach (var b in Bans.Bans)
-            {
-                bool match = string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase)
-                    || (b.SecretHash.Length > 0 && b.SecretHash == secretHash);
-                if (!match) continue;
-                string why = b.Reason.Length > 0 ? " Reason: " + b.Reason : "";
-                if (b.UntilUtc == DateTime.MaxValue) return "You are banned from this server." + why;
-                int min = (int)Math.Ceiling((b.UntilUtc - now).TotalMinutes);
-                return "You were kicked by the server admin. You can rejoin in " + min + " min." + why;
-            }
-            return null;
-        }
 
         private Conn OnlineByName(string name)
         {
@@ -61,57 +23,17 @@ namespace Conjunction.Server
         }
 
         /// <summary>Disconnect a player and keep them out for KickMinutes (their game would reconnect at once otherwise).</summary>
-        public string Kick(string name, string reason, int minutes = -1)
+        public string Kick(string name, string reason, int minutes = -1, string by = "console")
         {
             var c = OnlineByName(name);
             if (c == null) return "No player called " + name + " is online";
             if (minutes < 0) minutes = Config.KickMinutes;
             reason = Clean(reason);
-            if (minutes > 0) Bar(c.Name, reason, DateTime.UtcNow.AddMinutes(minutes));
+            if (minutes > 0) Bar(c.Name, reason, DateTime.UtcNow.AddMinutes(minutes), by);
             SendFeedTo(c, "Kicked by the server admin" + (reason.Length > 0 ? ": " + reason : ""));
             c.Peer.Disconnect();
             Log("Kicked " + c.Name + (minutes > 0 ? " for " + minutes + " min" : "") + (reason.Length > 0 ? " (" + reason + ")" : ""));
             return null;
-        }
-
-        /// <summary>Ban by name (known or not). Also bars the player's secret, so renaming does not get around it.</summary>
-        public string Ban(string name, string reason)
-        {
-            name = (name ?? "").Trim();
-            if (!Hashing.IsValidName(name)) return "Not a valid player name";
-            reason = Clean(reason);
-            Bar(name, reason, DateTime.MaxValue);
-            var c = OnlineByName(name);
-            if (c != null) { SendFeedTo(c, "Banned by the server admin" + (reason.Length > 0 ? ": " + reason : "")); c.Peer.Disconnect(); }
-            Log("Banned " + name + (reason.Length > 0 ? " (" + reason + ")" : ""));
-            return null;
-        }
-
-        public string Unban(string name)
-        {
-            int n = Bans.Bans.RemoveAll(b => string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
-            if (n == 0) return "No ban or kick for " + name;
-            SaveBans();
-            Log("Unbanned " + name);
-            return null;
-        }
-
-        public IEnumerable<string> BanLines()
-        {
-            var now = DateTime.UtcNow;
-            foreach (var b in Bans.Bans)
-                if (b.UntilUtc > now)
-                    yield return b.Name + (b.UntilUtc == DateTime.MaxValue ? " banned" : " kicked, " + Math.Ceiling((b.UntilUtc - now).TotalMinutes) + " min left")
-                        + (b.Reason.Length > 0 ? " (" + b.Reason + ")" : "");
-        }
-
-        private void Bar(string name, string reason, DateTime until)
-        {
-            KnownPlayer k;
-            string secret = Universe.Players.TryGetValue(name, out k) ? k.SecretHash ?? "" : "";
-            Bans.Bans.RemoveAll(b => string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
-            Bans.Bans.Add(new BanRecord { Name = name, SecretHash = secret, Reason = reason, Utc = DateTime.UtcNow, UntilUtc = until });
-            SaveBans();
         }
 
         private static string Clean(string s)
@@ -155,7 +77,7 @@ namespace Conjunction.Server
                 {
                     id = c.Id, name = c.Name, scene = c.Scene, ping = c.Peer.Ping, inUniverse = c.InUniverse, nation = NationOf(c.Name),
                     flying = c.Controlling != Guid.Empty ? NameOf(c.Controlling) : "", universeTime = kp != null ? kp.UniverseTime : 0,
-                    simRank = _simOrder.IndexOf(c.Id), perf = c.Perf, address = c.Peer.Address.ToString()
+                    simRank = _simOrder.IndexOf(c.Id), perf = c.Perf, address = IpRule.Normal(c.Peer.Address), addressKind = AddressKind(IpRule.Normal(c.Peer.Address)), hasMachine = c.Hello.Machine.Length > 0
                 });
             }
             var known = new List<object>();
@@ -163,14 +85,10 @@ namespace Conjunction.Server
                 known.Add(new
                 {
                     name = kv.Key, nation = kv.Value.Nation ?? "", firstSeen = kv.Value.FirstSeenUtc, lastSeen = kv.Value.LastSeenUtc,
-                    universeTime = kv.Value.UniverseTime, online = OnlineByName(kv.Key) != null, vessels = OwnedBy(kv.Key)
+                    universeTime = kv.Value.UniverseTime, online = OnlineByName(kv.Key) != null, vessels = OwnedBy(kv.Key),
+                    lastAddress = kv.Value.LastAddress, addressKind = AddressKind(kv.Value.LastAddress), hasMachine = kv.Value.Machine.Length > 0
                 });
-            var now = DateTime.UtcNow;
-            var bans = new List<object>();
-            foreach (var b in Bans.Bans)
-                if (b.UntilUtc > now)
-                    bans.Add(new { name = b.Name, reason = b.Reason, since = b.Utc, until = b.UntilUtc == DateTime.MaxValue ? (DateTime?)null : b.UntilUtc });
-            return new { online, known, bans, kickMinutes = Config.KickMinutes };
+            return new { online, known, bans = AdminBans(), kickMinutes = Config.KickMinutes };
         }
 
         public object AdminNations()

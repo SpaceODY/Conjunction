@@ -1,0 +1,8 @@
+[
+  { "id": "earthrise", "title": "Earthrise", "caption": "Earth rising over the Moon's horizon, seen from Apollo 8.", "credit": "NASA, Apollo 8 crew (AS08-14-2383), 1968", "nasaId": "as08-14-2383", "release": "" },
+  { "id": "blue-marble", "title": "The Blue Marble", "caption": "The whole Earth, from Apollo 17 on its way to the Moon.", "credit": "NASA, Apollo 17 crew (AS17-148-22727), 1972", "nasaId": "as17-148-22727", "release": "" },
+  { "id": "indian-ocean-sunset", "title": "Orbital sunset", "caption": "Sunset over the Indian Ocean, seen edge-on from the International Space Station.", "credit": "NASA, Expedition 23 crew (ISS023-E-057948), 2010", "nasaId": "iss023e057948", "release": "" },
+  { "id": "atlantic-2020", "title": "Off the Bahamas", "caption": "Shallow banks in the Atlantic off the Bahamas, from the International Space Station.", "credit": "NASA, Expedition 64 crew (iss064e002482), 2020", "nasaId": "iss064e002482", "release": "" },
+  { "id": "orion-moon", "title": "Orion at the Moon", "caption": "The Moon beyond Orion's solar array on day 20 of Artemis I.", "credit": "NASA, Artemis I (art001e002132), 2022", "nasaId": "art001e002132", "release": "" },
+  { "id": "bahamas-2024", "title": "The Bahamas from orbit", "caption": "The clear blue waters around the Bahamas, 258 miles below the International Space Station.", "credit": "NASA, Expedition 71 crew (iss071e449837), 2024", "nasaId": "iss071e449837", "release": "0.10.1" }
+]

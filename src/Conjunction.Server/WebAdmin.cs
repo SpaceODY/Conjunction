@@ -21,7 +21,7 @@ namespace Conjunction.Server
     /// failed logins back off per address; strict CSP. Requests are parsed on worker threads, but every action runs on the
     /// server's main thread (RunPending, called from the server loop), like everything else that touches game state.
     /// </summary>
-    public sealed class WebAdmin
+    public sealed partial class WebAdmin
     {
         public static WebAdmin Current { get; private set; }
 
@@ -37,7 +37,7 @@ namespace Conjunction.Server
         private readonly object _verify = new object(); // one PBKDF2 check at a time
         private string _bindHost = "";
 
-        public const int MaxHeaderBytes = 16 * 1024, MaxBodyBytes = 256 * 1024, MaxSessions = 20;
+        public const int MaxHeaderBytes = 16 * 1024, MaxBodyBytes = 256 * 1024, MaxUploadBytes = 7 * 1024 * 1024, MaxSessions = 20;
         public static TimeSpan IdleTimeout = TimeSpan.FromHours(2), MaxSessionAge = TimeSpan.FromHours(24);
         public const string CookieName = "conj_admin";
         private static readonly JsonSerializerOptions Json = new JsonSerializerOptions { NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals };
@@ -233,7 +233,8 @@ namespace Conjunction.Server
             Request req = null;
             try
             {
-                req = Read(stream);
+                // Only a signed-in wallpaper upload may send a large body; everything else stays at 256 KB.
+                req = Read(stream, r => r.Method == "POST" && r.Path == "/api/wallpaper/upload" && Find(CookieValue(r.Header("Cookie"), CookieName)) != null ? MaxUploadBytes : MaxBodyBytes);
                 req.Remote = ((IPEndPoint)client.Client.RemoteEndPoint).Address.ToString();
                 res = Handle(req);
             }
@@ -241,12 +242,22 @@ namespace Conjunction.Server
             catch (IOException) { return; }
             catch (Exception e) { res = Response.Error(500, e.Message); }
             Write(stream, res);
+            // Close gracefully: send FIN, then drain what the browser still sends, so Windows does not reset the
+            // connection and cut off the end of a large response (seen with several wallpaper downloads at once).
+            try
+            {
+                client.Client.Shutdown(SocketShutdown.Send);
+                client.Client.ReceiveTimeout = 2000;
+                var sink = new byte[4096];
+                while (client.Client.Receive(sink) > 0) { }
+            }
+            catch (Exception) { }
         }
 
         private sealed class BadRequest : Exception { public int Status; public BadRequest(int s, string m) : base(m) { Status = s; } }
 
         /// <summary>Read one request: headers up to 16 KB, a Content-Length body up to 256 KB. No chunked bodies.</summary>
-        public static Request Read(Stream s)
+        public static Request Read(Stream s, Func<Request, int> bodyLimit = null)
         {
             var head = new MemoryStream();
             int matched = 0;
@@ -283,7 +294,7 @@ namespace Conjunction.Server
             {
                 int len;
                 if (!int.TryParse(cl, out len) || len < 0) throw new BadRequest(400, "bad Content-Length");
-                if (len > MaxBodyBytes) throw new BadRequest(413, "body too large");
+                if (len > (bodyLimit == null ? MaxBodyBytes : bodyLimit(req))) throw new BadRequest(413, "body too large");
                 req.Body = new byte[len];
                 int got = 0;
                 while (got < len) { int n = s.Read(req.Body, got, len - got); if (n <= 0) throw new IOException("closed"); got += n; }
@@ -315,7 +326,9 @@ namespace Conjunction.Server
             try
             {
                 var h = Encoding.ASCII.GetBytes(sb.ToString());
-                s.Write(h, 0, h.Length); s.Write(r.Body, 0, r.Body.Length); s.Flush();
+                s.Write(h, 0, h.Length);
+                for (int at = 0; at < r.Body.Length; at += 32 * 1024) s.Write(r.Body, at, Math.Min(32 * 1024, r.Body.Length - at));
+                s.Flush();
             }
             catch (IOException) { }
         }
@@ -341,7 +354,7 @@ namespace Conjunction.Server
             if (!req.Path.StartsWith("/api/"))
             {
                 if (post) return Response.Error(405, "GET only");
-                return Static(req.Path);
+                return StaticMore(req.Path) ?? Static(req.Path);
             }
 
             if (post)
@@ -354,6 +367,7 @@ namespace Conjunction.Server
             }
 
             if (req.Path == "/api/login" && post) return Login(req);
+            if (req.Path == "/api/look" && !post) return Response.Json(Look()); // wallpaper for the sign-in page too
 
             string token = CookieValue(req.Header("Cookie"), CookieName);
             Session session = Find(token);
@@ -407,10 +421,19 @@ namespace Conjunction.Server
                 {
                     int minutes = Int(b, "minutes", -1);
                     if (minutes > 60 * 24 * 30) return Response.Error(400, "30 days at most; use ban");
-                    return Done(() => _host.Kick(Str(b, "name"), Str(b, "reason"), minutes));
+                    return Done(() => _host.Kick(Str(b, "name"), Str(b, "reason"), minutes, "web admin"));
                 }
-                case "POST /api/players/ban": return Done(() => _host.Ban(Str(b, "name"), Str(b, "reason")));
-                case "POST /api/players/unban": return Done(() => _host.Unban(Str(b, "name")));
+                case "POST /api/players/ban":
+                {
+                    var r = new BanRequest
+                    {
+                        Name = Str(b, "name"), Reason = Str(b, "reason"), By = "web admin", Identity = Bool(b, "identity", true), Ip = Bool(b, "ip", false),
+                        Address = Str(b, "address"), Machine = Bool(b, "machine", false), Minutes = Int(b, "minutes", 0)
+                    };
+                    if (r.Address.Length > 64) return Response.Error(400, "Address too long");
+                    return Done(() => _host.Ban(r));
+                }
+                case "POST /api/players/unban": return Done(() => _host.Unban(Str(b, "id").Length > 0 ? Str(b, "id") : Str(b, "name"), "web admin"));
                 case "POST /api/players/nation": return Done(() => _host.JoinNation(Str(b, "name"), Str(b, "nation").Trim(), null, null, true));
                 case "POST /api/nations/race-reset": return Done(() => { _host.RaceReset(); return null; });
                 case "POST /api/vessels/remove": return Done(() => _host.AdminRemoveById(Str(b, "id")));
@@ -458,7 +481,7 @@ namespace Conjunction.Server
                     });
                 }
             }
-            return Response.Error(404, "No such API");
+            return ApiMore(req, key, b) ?? Response.Error(404, "No such API");
         }
 
         /// <summary>Set by the web console's 'stop'; the server loop checks it.</summary>
@@ -482,6 +505,13 @@ namespace Conjunction.Server
         private static string Str(JsonElement e, string name)
         {
             JsonElement v; return e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out v) && v.ValueKind == JsonValueKind.String ? v.GetString() : "";
+        }
+
+        private static bool Bool(JsonElement e, string name, bool fallback)
+        {
+            JsonElement v;
+            if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(name, out v)) return fallback;
+            return v.ValueKind == JsonValueKind.True ? true : v.ValueKind == JsonValueKind.False ? false : fallback;
         }
 
         private static int Int(JsonElement e, string name, int fallback)
@@ -589,7 +619,7 @@ namespace Conjunction.Server
 
         // ---------------------------------------------------------------- settings (config.json)
 
-        private static readonly HashSet<string> Hidden = new HashSet<string> { "AdminPassword", "AdminPasswordHash" };
+        private static readonly HashSet<string> Hidden = new HashSet<string> { "AdminPassword", "AdminPasswordHash", "AdminWallpaper" };
         private static readonly HashSet<string> NeedsRestart = new HashSet<string> { "Port", "AdminEnabled", "AdminBind", "AdminPort", "AdminHosts" };
 
         private object SettingsView()

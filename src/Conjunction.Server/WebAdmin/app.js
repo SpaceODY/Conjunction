@@ -24,6 +24,8 @@
     AdminPort: "TCP port of this page. Never the game port.",
     AdminHosts: "Extra host names this page answers to, one per line (e.g. a Tailscale MagicDNS name).",
     KickMinutes: "A kicked player cannot rejoin for this many minutes.",
+    UpdateCheck: "Ask GitHub every 6 hours whether a newer Conjunction release is out. Sends nothing about this server.",
+    AllowUpgrade: "Let this page install a new release itself (it asks for the admin password each time). Off by default.",
   };
   const CHOICES = { PartsCheck: ["refuse", "warn", "off"], GameMode: ["career", "science", "sandbox"] };
 
@@ -68,8 +70,8 @@
       body: JSON.stringify(body),
     };
     let r;
-    try { r = await fetch(path, opt); } catch (e) { $("live").classList.add("off"); $("live").textContent = "server not answering"; throw e; }
-    $("live").classList.remove("off"); $("live").textContent = "live";
+    try { r = await fetch(path, opt); } catch (e) { $("offline").hidden = false; throw e; }
+    $("offline").hidden = true;
     let data = {};
     try { data = await r.json(); } catch (e) { /* empty */ }
     if (r.status === 401 && path !== "/api/login") { showLogin("Signed out: sign in again."); throw new Error("signed out"); }
@@ -105,20 +107,28 @@
   const renderers = {
     async status(el) {
       const s = await api("/api/status");
-      $("srv-name").textContent = s.name; $("srv-ver").textContent = "v" + s.mod + " · protocol " + s.protocol;
-      document.title = s.name + " · admin";
+      document.title = s.name + " admin";
+      $("page-title").textContent = s.name;
       const stat = (k, v, sub) => h("div", { class: "stat" }, h("div", { class: "k", text: k }), h("div", { class: "v", text: v }), sub ? h("div", { class: "s", text: sub }) : null);
       const c = s.counters;
+      const fact = (k, v) => h("div", null, h("dt", { text: k }), h("dd", { text: v }));
+      const hr = new Date().getHours();
+      const greet = hr < 5 ? "Good night" : hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
+      const upd = lastUpdate && lastUpdate.newer ? h("button", { class: "linkish", onclick: () => select("updates") }, "Version " + lastUpdate.newer.tag.replace(/^v/i, "") + " is out") : null;
       el.replaceChildren(
+        h("p", { class: "hero-sub" }, greet + ". Running Conjunction " + s.mod + " (protocol " + s.protocol + ").", upd ? " " : null, upd),
+        !s.passwordSet ? h("div", { class: "notice" }, h("b", { text: "Open server." }), " Anyone who knows the address can join. Set a join password under Settings before you share a public (playit.gg) address.") : null,
         h("div", { class: "grid" },
           stat("Players online", s.players + " / " + s.maxPlayers, s.inUniverse + " in the universe"),
           stat("Vessels", fmtNum(s.vessels)),
           stat("Nations", fmtNum(s.nations), s.knownPlayers + " known players"),
-          stat("Universe time", fmtUT(s.commonTime), "common clock"),
-          stat("Uptime", fmtDur(s.uptimeSeconds)),
-          stat("Game mode", s.gameMode, s.passwordSet ? "join password set" : "open server (no join password)"),
-          stat("UDP port", String(s.udpPort), "game traffic"),
-          stat("Backups", fmtNum(s.backups))),
+          stat("Universe time", fmtUT(s.commonTime), "common clock")),
+        h("dl", { class: "facts" },
+          fact("Uptime", fmtDur(s.uptimeSeconds)),
+          fact("Game mode", s.gameMode),
+          fact("Join password", s.passwordSet ? "Set" : "None"),
+          fact("UDP port", String(s.udpPort)),
+          fact("Backups", fmtNum(s.backups))),
         h("div", { class: "card" }, h("h2", { text: "Health" }),
           table(["Counter", "Value", "Meaning"], [
             ["States relayed", c.statesRelayed, "flight updates passed between players"],
@@ -130,8 +140,7 @@
             ["Astronaut refusals", c.kerbalRefusals, "astronaut reports refused (wrong owner)"],
             ["Hidden vessels found", c.finds, "vessels found up close"],
           ].map((r) => h("tr", null, h("td", { text: r[0] }), h("td", { class: "mono", text: fmtNum(r[1]) }), h("td", { class: "muted", text: r[2] })))),
-          h("p", { class: "hint", text: s.reference ? "Reference install: " + s.reference : "No reference install yet: the first player to join defines it." })),
-        !s.passwordSet ? h("div", { class: "card" }, h("span", { class: "pill warn", text: "open server" }), " Anyone who knows the address can join. Set a join Password on the Settings tab if the address is public (playit.gg).") : null);
+          h("p", { class: "hint", text: s.reference ? "Reference install: " + s.reference : "No reference install yet: the first player to join defines it." })));
     },
 
     async players(el) {
@@ -144,26 +153,34 @@
         h("td", { class: "actions" },
           h("button", { class: "small", onclick: () => moveNation(o.name) }, "Nation"), " ",
           h("button", { class: "small danger", onclick: () => kick(o.name, p.kickMinutes) }, "Kick"), " ",
-          h("button", { class: "small danger", onclick: () => ban(o.name) }, "Ban"))));
+          h("button", { class: "small danger", onclick: () => ban(o.name, o) }, "Ban"))));
       const known = p.known.sort((a, b) => (b.lastSeen || "").localeCompare(a.lastSeen || "")).map((k) => h("tr", null,
         h("td", null, k.name, " ", k.online ? h("span", { class: "pill ok", text: "online" }) : null),
         h("td", { text: k.nation || "-" }), h("td", { class: "mono", text: fmtNum(k.vessels) }),
         h("td", { class: "mono", text: fmtUT(k.universeTime) }), h("td", { text: fmtDate(k.firstSeen) }), h("td", { text: fmtDate(k.lastSeen) }),
         h("td", { class: "actions" },
           h("button", { class: "small", onclick: () => moveNation(k.name) }, "Nation"), " ",
-          h("button", { class: "small danger", onclick: () => ban(k.name) }, "Ban"))));
-      const bans = p.bans.map((b) => h("tr", null,
-        h("td", { text: b.name }), h("td", null, b.until ? h("span", { class: "pill warn", text: "kicked until " + fmtDate(b.until) }) : h("span", { class: "pill bad", text: "banned" })),
-        h("td", { text: b.reason || "-" }), h("td", { text: fmtDate(b.since) }),
-        h("td", { class: "actions" }, h("button", { class: "small", onclick: () => act("/api/players/unban", { name: b.name }, "Lifted for " + b.name) }, "Lift"))));
+          h("button", { class: "small danger", onclick: () => ban(k.name, { address: k.lastAddress, addressKind: k.addressKind, hasMachine: k.hasMachine }) }, "Ban"))));
+      const bans = p.bans.bans.map((b) => h("tr", null,
+        h("td", { text: b.name }),
+        h("td", null, h("span", { class: "pill " + (b.kick ? "warn" : "bad"), text: b.kick ? "kicked" : "banned" })),
+        h("td", { text: banKeys(b) }),
+        h("td", { text: b.reason || "-" }),
+        h("td", { text: b.until ? fmtDate(b.until) : "Until lifted" }),
+        h("td", { class: "muted", text: fmtDate(b.since) + (b.by ? ", " + b.by : "") }),
+        h("td", { class: "actions" }, h("button", { class: "small", onclick: () => act("/api/players/unban", { id: b.id }, "Lifted for " + b.name) }, "Lift"))));
+      const history = p.bans.history.map((e) => h("tr", null,
+        h("td", { text: fmtDate(e.utc) }), h("td", { text: e.action }), h("td", { text: e.name }), h("td", { class: "muted", text: e.detail || "-" }), h("td", { class: "muted", text: e.by || "-" })));
       el.replaceChildren(
         h("div", { class: "card" }, h("h2", { text: "Online (" + p.online.length + ")" }),
           table(["Player", "Nation", "Scene", "Flying", "Ping", "Sim rank", "Address", ""], online, "Nobody is online.")),
         h("div", { class: "card" }, h("div", { class: "row between" }, h("h2", { text: "Bans and kicks" }),
             h("button", { class: "small", onclick: () => ban("") }, "Ban a name…")),
-          table(["Player", "State", "Reason", "Since", ""], bans, "No bans.")),
+          table(["Player", "State", "Blocks", "Reason", "Ends", "Since", ""], bans, "No bans.")),
         h("div", { class: "card" }, h("h2", { text: "Everyone who has played (" + p.known.length + ")" }),
-          table(["Player", "Nation", "Vessels", "Their time", "First seen", "Last seen", ""], known)));
+          table(["Player", "Nation", "Vessels", "Their time", "First seen", "Last seen", ""], known)),
+        h("details", { class: "card history" }, h("summary", null, h("h2", { text: "Ban history (" + p.bans.history.length + ")" })),
+          table(["When", "What", "Player", "Detail", "By"], history, "Nothing yet.")));
     },
 
     async nations(el) {
@@ -277,6 +294,54 @@
 
     async console() { /* commands only */ },
 
+    async updates(el) {
+      const u = await loadUpdate();
+      const rel = (r, label, pre) => h("div", { class: "card release" + (pre ? " pre" : "") },
+        h("div", { class: "row between" },
+          h("div", null, h("h2", null, label + " " + r.tag.replace(/^v/i, ""), pre ? h("span", { class: "pill warn", text: "pre-release" }) : null),
+            h("p", { class: "muted", text: (r.name && r.name.replace(/^v/i, "") !== r.tag.replace(/^v/i, "") ? r.name + ". " : "") + (r.published ? "Published " + fmtDate(r.published) + "." : "") + (pre ? " A test build: expect rough edges." : "") })),
+          h("div", { class: "row" },
+            h("a", { class: "button", href: r.url, target: "_blank", rel: "noopener noreferrer" }, "Release notes"),
+            r.installable && u.canUpgrade ? h("button", { class: pre ? "" : "primary", onclick: () => install(r.tag, pre) }, "Install " + r.tag.replace(/^v/i, "")) : null)),
+        r.installable && !u.canUpgrade ? h("p", { class: "hint", text: u.singleFile ? "To install from here, turn on AllowUpgrade under Settings. Or download it from the release page and replace the server file by hand." : "This server was built from source, so it cannot replace itself. Download the release or pull and rebuild." }) : null,
+        !r.installable ? h("p", { class: "hint", text: "This release has no ready-made " + u.platform + " server file: download it from the release page." }) : null);
+      const working = u.state === "working" || u.state === "restarting";
+      el.replaceChildren(
+        h("div", { class: "card" },
+          h("div", { class: "row between" },
+            h("div", null, h("h2", { text: "This server runs Conjunction " + u.current }),
+              h("p", { class: "muted", text: !u.checkEnabled ? "Release checks are off (UpdateCheck under Settings)." : u.checkError ? "Could not reach GitHub: " + u.checkError + "." : u.checking ? "Checking GitHub..." : u.checkedUtc ? (u.newer ? "A newer release is out." : "This is the newest release.") + " Last checked " + fmtDate(u.checkedUtc) + "." : "Not checked yet." })),
+            h("div", { class: "row" },
+              h("a", { class: "button", href: u.releasesUrl, target: "_blank", rel: "noopener noreferrer" }, "All releases"),
+              h("button", { disabled: u.checking || null, onclick: async () => { await act("/api/update/check", {}); setTimeout(refresh, 2500); } }, "Check now"))),
+          working || u.state === "failed" ? h("p", { class: u.state === "failed" ? "msg" : "progress", text: u.message }) : null,
+          u.canRollback ? h("p", { class: "hint" }, "The previous server file is kept. ", h("button", { class: "linkish", onclick: rollback }, "Go back to it")) : null),
+        u.newer ? rel(u.newer, "Version", false) : null,
+        u.preview ? rel(u.preview, "Next version", true) : null);
+      if (u.state === "restarting") waitForRestart();
+    },
+
+    async look(el) {
+      const w = await api("/api/wallpapers");
+      const pick = (id) => act("/api/wallpaper", { id }, "Wallpaper changed").then(applyLook);
+      const tile = (x) => h("button", { class: "wp" + (w.selected === x.id || (!w.selected && x.id === w.standard) ? " on" : ""), onclick: () => pick(x.id === w.standard ? "" : x.id), "aria-label": x.title },
+        h("img", { src: x.thumb, alt: "", loading: "lazy", width: "320", height: "180" }),
+        h("span", { class: "wp-title", text: x.title + (x.id === w.standard ? " (this release)" : "") }),
+        h("span", { class: "wp-credit", text: x.credit }));
+      const file = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp", class: "visually-hidden", id: "wp-file" });
+      file.addEventListener("change", () => upload(file));
+      el.replaceChildren(
+        h("div", { class: "card" },
+          h("p", { class: "hint", text: "Photos from NASA (public domain). Each Conjunction release adds one and makes it the default." }),
+          h("div", { class: "wp-grid" }, w.items.slice().reverse().map(tile))),
+        h("div", { class: "card" }, h("h2", { text: "Your own image" }),
+          h("p", { class: "hint", text: "JPEG, PNG or WebP, up to 5 MB, at least 640 x 360. It is stored in the server's data folder." }),
+          h("div", { class: "row" },
+            file, h("label", { class: "button", for: "wp-file" }, "Upload an image"),
+            w.hasCustom ? h("button", { class: w.selected === "custom" ? "primary" : "", onclick: () => pick("custom") }, w.selected === "custom" ? "In use" : "Use my image") : null,
+            w.hasCustom ? h("button", { class: "danger", onclick: () => act("/api/wallpaper/remove", {}, "Image removed").then(applyLook) }, "Remove it") : null)));
+    },
+
     async mods(el) {
       const m = await api("/api/mods");
       el.replaceChildren(h("div", { class: "card" }, h("h2", { text: "Mods" }), h("p", { class: "muted", text: m.note })));
@@ -294,14 +359,14 @@
       lvl.value = String(r.level);
       const sync = () => (name.hidden = kind.value === "0");
       kind.addEventListener("change", sync); sync();
-      const tr = h("tr", null, h("td", null, kind), h("td", null, name), h("td", null, lvl), h("td", null, h("button", { class: "small ghost", onclick: () => tr.remove() }, "✕")));
+      const tr = h("tr", null, h("td", null, kind), h("td", null, name), h("td", null, lvl), h("td", null, h("button", { class: "small ghost", type: "button", onclick: () => tr.remove() }, "Remove")));
       tr._get = () => ({ kind: Number(kind.value), name: kind.value === "0" ? "" : name.value.trim(), level: Number(lvl.value) });
       list.append(tr);
     };
     x.rules.forEach(addRow);
     box.append(h("table", { class: "rules" }, list),
       h("div", { class: "row" },
-        h("button", { class: "small", onclick: () => addRow({ kind: 1, name: "", level: 1 }) }, "+ grant"),
+        h("button", { class: "small", onclick: () => addRow({ kind: 1, name: "", level: 1 }) }, "Add grant"),
         h("button", { class: "small primary", onclick: () => act("/api/vessels/rules", { id: x.id, rules: [...list.children].map((t) => t._get()) }, "Permissions saved for " + x.name) }, "Save"),
         h("button", { class: "small", onclick: () => act("/api/vessels/reset-rules", { id: x.id }, "Defaults restored for " + x.name) }, "Reset to defaults")));
     return box;
@@ -311,10 +376,63 @@
     const v = await ask("Kick " + name, "They are disconnected and cannot rejoin until the time runs out.", [{ label: "Reason (shown to them)" }, { label: "Minutes", type: "number", value: String(minutes) }], "Kick", true);
     if (v) act("/api/players/kick", { name, reason: v[0], minutes: Number(v[1]) }, "Kicked " + name);
   }
-  async function ban(name) {
-    const fields = name ? [{ label: "Reason (shown to them)" }] : [{ label: "Player name" }, { label: "Reason (shown to them)" }];
-    const v = await ask(name ? "Ban " + name : "Ban a player", "Bans the name and the player's identity on this server until you lift it.", fields, "Ban", true);
-    if (v) act("/api/players/ban", { name: name || v[0], reason: name ? v[0] : v[1] }, "Banned " + (name || v[0]));
+  function banKeys(b) {
+    const k = [];
+    if (b.identity) k.push("Identity");
+    if (b.addresses && b.addresses.length) k.push("IP " + b.addresses.join(", "));
+    if (b.machine) k.push("Machine");
+    return k.join(", ") || "-";
+  }
+  const ADDRESS_NOTE = {
+    tunnel: "This player came in through a tunnel such as playit.gg, or from this machine. Everyone who joins that way shares the address, so an IP ban would block them all.",
+    shared: "Other players have joined from this address too. An IP ban blocks them as well.",
+    local: "A local network address (LAN, VPN or tunnel). Right for a LAN; behind a relay it can hit other players.",
+    public: "You can widen it to a range, like 203.0.113.0/24, if they keep changing address.",
+    "": "Type an address or range, like 203.0.113.7 or 203.0.113.0/24.",
+  };
+  // The ban dialog: identity (default), IP or range, machine; with a duration and a reason. Player info is optional.
+  async function ban(name, info) {
+    info = info || {};
+    const nameIn = h("input", { value: name || "", placeholder: "Player name", "aria-label": "Player name" });
+    const option = (label, note, on, disabled) => {
+      const box = h("input", { type: "checkbox", checked: on && !disabled, disabled: !!disabled });
+      return { box, row: h("label", { class: "opt" + (disabled ? " off" : "") }, box, h("span", null, h("b", { text: label }), h("span", { class: "muted", text: note }))) };
+    };
+    const kind = info.addressKind || "";
+    const idOpt = option("Identity", "Their name and identity key. A new name on the same game does not get around it.", true);
+    const ipOpt = option("IP address", ADDRESS_NOTE[kind] || ADDRESS_NOTE[""], false, kind === "tunnel");
+    const ipIn = h("input", { value: info.address || "", placeholder: "203.0.113.7 or 203.0.113.0/24", "aria-label": "IP address or range", class: "mono" });
+    const mOpt = option("Machine", info.hasMachine === false ? "Their game has not sent a machine id (Conjunction 0.10.1 or newer does)."
+      : "Blocks this PC under any name or address. Their game reports it, so a determined player can fake it: a deterrent, not proof.", false, info.hasMachine === false && name);
+    const dur = h("select", { "aria-label": "How long" },
+      [["0", "Until lifted"], ["60", "1 hour"], ["1440", "1 day"], ["10080", "7 days"], ["43200", "30 days"]].map((o) => h("option", { value: o[0], text: o[1] })));
+    const reason = h("input", { placeholder: "Shown to them", "aria-label": "Reason" });
+    const msg = h("p", { class: "msg", role: "alert" });
+    const cancel = h("button", { type: "button" }, "Cancel");
+    const ok = h("button", { class: "danger", type: "submit" }, "Ban");
+    const form = h("form", { method: "dialog", class: "ban-form" },
+      h("h2", { text: name ? "Ban " + name : "Ban a player" }),
+      name ? null : h("label", null, "Player name", nameIn),
+      h("p", { class: "label", text: "Block by" }),
+      idOpt.row, ipOpt.row, h("div", { class: "opt-extra" }, ipIn), mOpt.row,
+      h("div", { class: "two" }, h("label", null, "How long", dur), h("label", null, "Reason", reason)),
+      msg, h("div", { class: "row" }, cancel, ok));
+    const d = h("dialog", null, form);
+    const sync = () => { ipIn.disabled = !ipOpt.box.checked; };
+    ipOpt.box.addEventListener("change", sync); sync();
+    document.body.append(d);
+    cancel.addEventListener("click", () => d.close());
+    d.addEventListener("close", () => d.remove());
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const who = (name || nameIn.value).trim();
+      try {
+        await api("/api/players/ban", { name: who, reason: reason.value, identity: idOpt.box.checked, ip: ipOpt.box.checked, address: ipIn.value.trim(),
+          machine: mOpt.box.checked, minutes: Number(dur.value) });
+      } catch (err) { msg.textContent = err.message; return; }
+      d.close(); toast("Banned " + who); refresh();
+    });
+    d.showModal();
   }
   async function moveNation(name) {
     const v = await ask("Move " + name, "Moves the player into an existing nation.", [{ label: "Nation" }], "Move");
@@ -331,6 +449,65 @@
   async function wipe() {
     const v = await ask("Remove all idle vessels", "Every vessel nobody is flying is removed (restorable from vessels/removed).", null, "Remove all", true);
     if (v) act("/api/vessels/wipe", {}, "Vessels removed");
+  }
+
+  // ------------------------------------------------------------------ look, updates, issue reports
+  let lastUpdate = null;
+  async function applyLook() {
+    try {
+      const l = await (await fetch("/api/look", { credentials: "same-origin" })).json();
+      $("login-ver").textContent = "Server " + l.version;
+      $("side-ver").textContent = "Server " + l.version;
+      const w = l.wallpaper; if (!w) return;
+      const img = $("wall");
+      if (img.getAttribute("src") !== w.url) { img.classList.remove("in"); img.onload = () => img.classList.add("in"); img.src = w.url; }
+      const c = $("wall-credit");
+      c.hidden = !w.credit; c.textContent = w.title + ". " + w.credit; if (w.link) c.href = w.link; else c.removeAttribute("href");
+    } catch (e) { /* wallpaper is decoration */ }
+  }
+  async function loadUpdate() {
+    const u = await api("/api/update"); lastUpdate = u;
+    $("update-dot").hidden = !u.newer;
+    return u;
+  }
+  async function install(tag, pre) {
+    const v = await ask("Install " + tag.replace(/^v/i, "") + (pre ? " (pre-release)" : ""), "The server downloads it, checks its SHA-256 hash, tests it on this data folder, backs up the universe, keeps the current file to go back to, then restarts. Players are disconnected for a moment.", [{ label: "Admin password", type: "password" }], "Install and restart", false);
+    if (v) { await act("/api/update/install", { tag, password: v[0] }, "Upgrade started"); }
+  }
+  async function rollback() {
+    const v = await ask("Go back to the previous server file", "The server swaps the files back and restarts.", [{ label: "Admin password", type: "password" }], "Go back and restart", true);
+    if (v) { await act("/api/update/rollback", { password: v[0] }, "Going back"); }
+  }
+  let waiting = false;
+  async function waitForRestart() {
+    if (waiting) return; waiting = true;
+    for (let i = 0; i < 90; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      try { const r = await fetch("/api/look", { credentials: "same-origin" }); if (r.ok) { const l = await r.json(); if (!lastUpdate || l.version !== lastUpdate.current) { location.reload(); return; } } } catch (e) { /* still restarting */ }
+    }
+    waiting = false;
+  }
+  function upload(input) {
+    const f = input.files[0]; input.value = "";
+    if (!f) return;
+    if (f.size > 5 * 1024 * 1024) return toast("Images up to 5 MB", true);
+    const rd = new FileReader();
+    rd.onload = () => act("/api/wallpaper/upload", { data: String(rd.result).split(",")[1] || "" }, "Wallpaper uploaded").then(() => { applyLook(); refresh(); });
+    rd.readAsDataURL(f);
+  }
+  async function report() {
+    const v = await ask("Report an issue", "The server saves a diagnostics file (log and settings, with player names, addresses, paths and passwords removed). Then you attach it to a new issue on GitHub.", [{ label: "What went wrong? (one line, optional)" }], "Make the report");
+    if (!v) return;
+    let r; try { r = await api("/api/report", { what: v[0] }); } catch (e) { return toast(e.message, true); }
+    const d = h("dialog", null, h("form", { method: "dialog" },
+      h("h2", { text: "Report ready" }),
+      h("p", { class: "muted", text: "1. Download the file. 2. Open the issue form, describe what happened and drag the file into it." }),
+      h("p", { class: "mono small", text: r.file }),
+      h("div", { class: "row" },
+        h("a", { class: "button", href: r.download, download: r.file }, "Download the file"),
+        h("a", { class: "button primary", href: r.issueUrl, target: "_blank", rel: "noopener noreferrer" }, "Open the issue form"),
+        h("button", { type: "submit" }, "Close"))));
+    document.body.append(d); d.addEventListener("close", () => d.remove()); d.showModal();
   }
 
   // ------------------------------------------------------------------ console
@@ -358,7 +535,7 @@
   }
   function select(name) {
     tab = name;
-    for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.tab === name);
+    for (const b of $("tabs").children) { const on = b.dataset.tab === name; b.classList.toggle("on", on); if (on) { b.setAttribute("aria-current", "page"); $("page-title").textContent = b.firstChild.textContent.trim(); } else b.removeAttribute("aria-current"); }
     for (const s of document.querySelectorAll(".tab")) s.hidden = s.id !== "tab-" + name;
     refresh();
     if (name === "console") $("console-in").focus();
@@ -367,21 +544,23 @@
     clearInterval(timer);
     timer = setInterval(() => {
       if (document.hidden || $("app").hidden) return;
-      if (tab === "logs" || tab === "status" || tab === "players") refresh();
+      if (tab === "logs" || tab === "status" || tab === "players" || (tab === "updates" && lastUpdate && lastUpdate.state !== "idle")) refresh();
     }, 3000);
   }
   function showLogin(msg) {
     csrf = ""; clearInterval(timer);
     $("app").hidden = true; $("login").hidden = false; $("login-msg").textContent = msg || ""; $("pw").value = ""; $("pw").focus();
   }
-  function showApp() { $("login").hidden = true; $("app").hidden = false; select(tab); loop(); }
+  function showApp() { $("login").hidden = true; $("app").hidden = false; select(tab); loop(); loadUpdate().catch(() => {}); }
 
   document.addEventListener("DOMContentLoaded", async () => {
+    applyLook();
     $("login-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       try { const d = await api("/api/login", { password: $("pw").value }); csrf = d.csrf; $("pw").value = ""; showApp(); }
       catch (err) { $("login-msg").textContent = err.message; }
     });
+    $("report").addEventListener("click", report);
     $("logout").addEventListener("click", async () => { try { await api("/api/logout", {}); } catch (e) { /* signed out anyway */ } showLogin("Signed out."); });
     for (const b of $("tabs").children) b.addEventListener("click", () => select(b.dataset.tab));
     $("console-form").addEventListener("submit", (e) => { e.preventDefault(); const v = $("console-in").value.trim(); $("console-in").value = ""; if (v) runCommand(v); });

@@ -1162,7 +1162,7 @@ namespace Conjunction.Server
         }
 
         /// <summary>Returns null when the player may join, otherwise the reason and a message a human can act on.</summary>
-        private string Validate(HelloInfo h, out RefuseReason reason, out string warning)
+        private string Validate(HelloInfo h, out RefuseReason reason, out string warning, System.Net.IPAddress address = null)
         {
             warning = null;
             reason = RefuseReason.ProtocolMismatch;
@@ -1179,7 +1179,7 @@ namespace Conjunction.Server
             if (string.IsNullOrEmpty(h.Secret) || h.Secret.Length < 16) { reason = RefuseReason.BadRequest; return "Malformed join request."; }
 
             reason = RefuseReason.Banned;
-            string barred = BarredBecause(h.PlayerName, Hashing.Sha256Hex(h.Secret));
+            string barred = BarredBecause(h.PlayerName, Hashing.Sha256Hex(h.Secret), address, SaltMachine(h.Machine));
             if (barred != null) return barred;
 
             reason = RefuseReason.ServerFull;
@@ -1245,7 +1245,7 @@ namespace Conjunction.Server
         void INetEventListener.OnConnectionRequest(ConnectionRequest request)
         {
             HelloInfo hello; RefuseReason reason; string warning = null; string refusal;
-            try { hello = HelloInfo.Read(request.Data); refusal = Validate(hello, out reason, out warning); }
+            try { hello = HelloInfo.Read(request.Data); refusal = Validate(hello, out reason, out warning, request.RemoteEndPoint.Address); }
             catch (Exception) { hello = null; reason = RefuseReason.BadRequest; refusal = "Malformed join request (is this a Conjunction client?)."; }
 
             if (refusal != null)
@@ -1286,6 +1286,7 @@ namespace Conjunction.Server
                 Universe.Players[c.Name] = known;
             }
             known.LastSeenUtc = DateTime.UtcNow;
+            NoteJoin(known, peer.Address, h.Machine);
             SaveUniverse();
 
             // Tell the others first, then register, then welcome the newcomer with the full list.

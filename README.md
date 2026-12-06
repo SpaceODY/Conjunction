@@ -232,7 +232,7 @@ Use `reset-reference` after changing the server's mod set.
 | `repairs` | Count of universe checks and repairs |
 | `reset-reference` | Forget the reference install |
 | `kick <player> [reason]` | Disconnect a player; they cannot rejoin for `KickMinutes` |
-| `ban <player> [reason]` / `unban <player>` | Ban a player (their name and their identity, so a new name does not help) / lift a ban or kick |
+| `ban <player> [reason]` / `unban <player or ban id>` | Ban a player (their name and their identity, so a new name does not help) / lift a ban or kick. IP and machine bans are on the web admin page |
 | `bans` | List bans and kicks |
 | `admin-password <new>` | Set the web admin password (8 characters or more) |
 | `stop` | Save and shut down |
@@ -255,6 +255,28 @@ The server serves a management page from the same process. Open **http://127.0.0
     its Tailscale `100.x.y.z` address) and restart. To use a host name instead of the address, add it to `AdminHosts`.
   - Never bind it to a public address, and never point a playit.gg tunnel at it. The page is plain HTTP: run it only on
     loopback, a VPN such as Tailscale, or behind an SSH tunnel.
+- **Looks:** the ODY logo and the running version sit in the corner, over a NASA photo (public domain, credited in
+  the corner). Each release adds one photo and makes it the default. Pick another on the Wallpaper tab, or upload your
+  own JPEG, PNG or WebP (up to 5 MB, at least 640 x 360; it is checked to be a real image and stored in the data folder).
+- **Bans:** choose what a ban blocks, in any mix:
+  - *Identity* (the default): the name and the player's identity key, so a new name on the same game does not help.
+  - *IP address or range* (`203.0.113.7`, `203.0.113.0/24`, IPv6 too). Players who come in through a tunnel such as
+    playit.gg all arrive from the tunnel's address on your machine, so the page refuses IP bans on it and warns when an
+    address is local or shared by several players. Conjunction cannot see a player's real address through playit.gg.
+  - *Machine:* the player's game sends a hash of its device id, and the server hashes it again with its own random salt
+    before storing it, so the value means nothing on another server and no hardware id is kept. The game reports it, so
+    a determined player can fake it: it is a deterrent, not proof.
+  - Each ban has a reason (shown to the player), runs until lifted or for 1 hour to 30 days, and every ban, kick and lift
+    is kept in the ban history with who did it.
+- **Updates:** the page checks GitHub for a newer release (and, labelled separately, a newer pre-release) every 6 hours;
+  turn this off with `UpdateCheck`. With `AllowUpgrade` set to `true`, a release-built server can upgrade itself from
+  the Updates tab after you type the admin password: it downloads `ConjunctionServer-<version>-<platform>[.exe]` from the
+  release, checks it against the release's `SHA256SUMS`, runs it once on your data folder as a self-test, backs up the
+  universe, keeps the current file as `<name>.prev` (one click goes back to it), then restarts. Under systemd it exits
+  with code 75 for systemd to start it again, so use `Restart=always` (or `on-failure`) in the unit.
+- **Report an issue:** the sidebar button saves a diagnostics zip (version, OS, a settings summary and the recent log,
+  with player names, addresses, host names, paths and passwords removed) to `data/reports`, offers it for download and
+  opens GitHub's bug form filled in with the version. Drag the zip into the form.
 
 ---
 

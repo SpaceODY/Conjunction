@@ -8,17 +8,29 @@ namespace Conjunction.Server
     {
         public static int Main(string[] args)
         {
-            string dataDir = "data"; int port = -1;
+            string dataDir = "data"; int port = -1; bool selftest = false; int waitPid = 0;
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--data" && i + 1 < args.Length) dataDir = args[++i];
                 else if (args[i] == "--port" && i + 1 < args.Length) port = int.Parse(args[++i]);
+                else if (args[i] == "--selftest") selftest = true;
+                else if (args[i] == "--version") { Console.WriteLine(Shared.Protocol.ModVersion); return 0; }
+                else if (args[i] == "--wait-pid" && i + 1 < args.Length) int.TryParse(args[++i], out waitPid);
                 else if (args[i] == "--help" || args[i] == "-h")
                 {
                     Console.WriteLine("ConjunctionServer [--data <folder>] [--port <udp port>]\nSettings: <folder>/config.json. Web admin: http://127.0.0.1:7655/ (AdminBind / AdminPort in config.json).\n" + Commands.Help);
                     return 0;
                 }
             }
+
+            // Upgrade (Updater): the new build first proves it can read this data folder, then replaces the old one.
+            if (selftest)
+            {
+                try { var test = new ServerHost(dataDir); Console.WriteLine("selftest ok " + Shared.Protocol.ModVersion); return 0; }
+                catch (Exception e) { Console.WriteLine("selftest failed: " + e.Message); return 2; }
+            }
+            if (waitPid > 0)
+                try { using (var old = System.Diagnostics.Process.GetProcessById(waitPid)) old.WaitForExit(60000); } catch (ArgumentException) { /* already gone */ }
 
             var host = new ServerHost(dataDir);
             host.Log = line => { Console.WriteLine("[" + DateTime.Now.ToString("HH:mm:ss") + "] " + line); WebAdmin.AddLog(line); };
@@ -65,7 +77,7 @@ namespace Conjunction.Server
             while (running)
             {
                 host.Tick();
-                if (admin != null) { admin.RunPending(); if (admin.StopRequested) running = false; }
+                if (admin != null) { admin.RunPending(); if (admin.StopRequested || admin.RestartRequested) running = false; }
                 if (Environment.TickCount64 >= nextFilePoll)
                 {
                     nextFilePoll = Environment.TickCount64 + 500;
@@ -92,8 +104,12 @@ namespace Conjunction.Server
             if (admin != null) { admin.RunPending(); admin.Stop(); }
             host.Stop();
             Console.WriteLine("Server stopped.");
+            int code = 0;
+            if (admin != null && admin.RestartRequested)
+                try { code = Updater.Restart(); Console.WriteLine(code == 75 ? "Exit 75: the service manager starts the new build." : "Started the new build."); }
+                catch (Exception e) { Console.WriteLine("Could not start the new build (" + e.Message + "): start it by hand."); }
             stopped.Set();
-            return 0;
+            return code;
         }
     }
 }

@@ -131,7 +131,8 @@ namespace Conjunction
                 KspVersion = Versioning.GetVersionString(),
                 Dlc = string.Join(",", dlc.ToArray()),
                 PartCount = names.Count,
-                PartsHash = Hashing.PartsHash(names)
+                PartsHash = Hashing.PartsHash(names),
+                Machine = Hashing.MachineHash(SystemInfo.deviceUniqueIdentifier)
             };
         }
 

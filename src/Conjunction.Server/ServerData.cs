@@ -42,20 +42,55 @@ namespace Conjunction.Server
         public List<string> AdminHosts { get; set; } = new List<string>();
         /// <summary>A kicked player cannot rejoin for this long (their game reconnects by itself otherwise).</summary>
         public int KickMinutes { get; set; } = 5;
+        /// <summary>Ask GitHub every 6 hours whether a newer Conjunction release (or pre-release) is out. Sends nothing but the request.</summary>
+        public bool UpdateCheck { get; set; } = true;
+        /// <summary>Let the admin page install a release itself (download, SHA-256 check, self-test, backup, swap, restart). Off by default.</summary>
+        public bool AllowUpgrade { get; set; } = false;
+        /// <summary>Admin page wallpaper: "" = this release's photo, a gallery id, or "custom" (the uploaded image).</summary>
+        public string AdminWallpaper { get; set; } = "";
+        /// <summary>Random, made at first use: machine bans store HMAC(MachineSalt, client hash), so they mean nothing on another server.</summary>
+        public string MachineSalt { get; set; } = "";
     }
 
-    /// <summary>M10: a banned player. The name and the player's secret (hashed) are both refused, so a new name does not get around it.</summary>
+    /// <summary>
+    /// M10: a ban or a timed kick. Any one of its keys matching refuses the join:
+    /// - identity: the name (ByName) and the player's identity keys ("secret:&lt;sha256&gt;" today; a public key later),
+    /// - Addresses: IPs or CIDR ranges ("203.0.113.7", "203.0.113.0/24", IPv6 too),
+    /// - Machines: client-reported machine hashes, salted again with this server's MachineSalt (a deterrent, can be spoofed).
+    /// </summary>
     public sealed class BanRecord
     {
+        public string Id { get; set; } = "";
         public string Name { get; set; } = "";
+        public bool ByName { get; set; } = true;
+        /// <summary>Old files only (read and moved into Identities as "secret:...").</summary>
         public string SecretHash { get; set; } = "";
+        public List<string> Identities { get; set; } = new List<string>();
+        public List<string> Addresses { get; set; } = new List<string>();
+        public List<string> Machines { get; set; } = new List<string>();
         public string Reason { get; set; } = "";
+        public string By { get; set; } = "";
         public DateTime Utc { get; set; }
-        /// <summary>DateTime.MaxValue = permanent; otherwise a kick that runs out.</summary>
+        /// <summary>DateTime.MaxValue = until lifted; otherwise it runs out (timed ban or kick).</summary>
         public DateTime UntilUtc { get; set; } = DateTime.MaxValue;
+        public bool IsKick { get; set; }
     }
 
-    public sealed class BanList { public List<BanRecord> Bans { get; set; } = new List<BanRecord>(); }
+    /// <summary>One line of the ban history (bans, kicks, lifts and expiries), newest last.</summary>
+    public sealed class BanEvent
+    {
+        public DateTime Utc { get; set; }
+        public string Action { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Detail { get; set; } = "";
+        public string By { get; set; } = "";
+    }
+
+    public sealed class BanList
+    {
+        public List<BanRecord> Bans { get; set; } = new List<BanRecord>();
+        public List<BanEvent> History { get; set; } = new List<BanEvent>();
+    }
 
     public sealed class KnownPlayer
     {
@@ -68,6 +103,9 @@ namespace Conjunction.Server
         public string Nation { get; set; } = "";
         /// <summary>M8: this player's own stock scenarios (Protocol.PlayerScenarios), deflated ConfigNode text, opaque.</summary>
         public Dictionary<string, byte[]> Scenarios { get; set; } = new Dictionary<string, byte[]>();
+        /// <summary>For bans: the address they last joined from, and their machine hash salted with this server's MachineSalt.</summary>
+        public string LastAddress { get; set; } = "";
+        public string Machine { get; set; } = "";
     }
 
     public sealed class RaceFirstRecord
