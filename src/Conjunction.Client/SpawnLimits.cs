@@ -51,7 +51,7 @@ namespace Conjunction
                 if (why == null) return true;
                 RefusedLaunches++; LastRefusal = why;
                 Debug.Log("[Conjunction] Launch refused before spawning: " + why);
-                ScreenMessages.PostScreenMessage(why, 8f, ScreenMessageStyle.UPPER_CENTER);
+                Say.Show(why, 8f);
                 PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), "conjLimit", "Launch refused", why, "OK", false, HighLogic.UISkin);
                 return false;
             }

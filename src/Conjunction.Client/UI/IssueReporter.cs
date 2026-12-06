@@ -51,7 +51,7 @@ namespace Conjunction
                 string title = what.Length > 0 ? (what.Length > 80 ? what.Substring(0, 80) : what) : "";
                 Application.OpenURL(new Uri(dir).AbsoluteUri);
                 Application.OpenURL(IssueReport.NewIssueUrl(title, "Client (in KSP)", Protocol.ModVersion, what, IssueReport.Scrub(mods, secrets), zipName));
-                ScreenMessages.PostScreenMessage("Conjunction: report saved as " + zipName + ". Attach it on the GitHub page.", 8f, ScreenMessageStyle.UPPER_CENTER);
+                Say.Show("Report saved as " + zipName + ". Attach it on the GitHub page.", 8f);
             }
             catch (Exception e)
             {

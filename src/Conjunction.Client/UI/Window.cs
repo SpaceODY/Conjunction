@@ -27,7 +27,7 @@ namespace Conjunction
         private bool _openMenu = false, _openGame;
         private bool _placed; // window position came from ui.cfg
         private Vector3 _fitFor; // screen size and scale the window was last fitted to (a player may park it partly off screen)
-        private bool _showStrip = true, _showDiag;
+        private bool _showStrip = true, _showDiag, _alwaysPing;
         private float _scaleMul = 1f;
         private Tab _tab = Tab.Players;
         private Vector2 _scroll, _logScroll;
@@ -89,7 +89,8 @@ namespace Conjunction
 
         private Toolbar.Light Light()
         {
-            if (_universe.Warning.StartsWith("CONNECTION LOST") || _universe.Warning.StartsWith("Disconnected")) return Toolbar.Light.Bad;
+            if (_universe.LinkLost) return Toolbar.Light.Bad;
+            if (_universe.Reconnecting) return Toolbar.Light.Good; // a drop shorter than LostGrace is not shown anywhere
             switch (_session.State)
             {
                 case SessionState.Connected: return Toolbar.Light.Good;
@@ -227,8 +228,9 @@ namespace Conjunction
             if (InMenu && !Dev && _session.State != SessionState.Connected) UiStyle.Hint("Join a server from the Conjunction launcher.");
             if (w.Length > 0)
             {
-                bool bad = w.StartsWith("CONNECTION LOST") || w.StartsWith("Disconnected");
-                GUILayout.Label(UiStyle.C(bad ? UiStyle.Bad : UiStyle.Warn, w), UiStyle.Banner);
+                bool bad = _universe.LinkLost;
+                string detail = bad ? UiSafe(_universe.LostDetail) : "";
+                GUILayout.Label(UiStyle.C(bad ? UiStyle.Bad : UiStyle.Warn, w + (detail.Length > 0 ? " (" + detail + ")" : "")), UiStyle.Banner);
             }
             if (_universe.Restart.NeedsFallbackButton && GUILayout.Button("Restart Flight")) _universe.Restart.ShowConfirm();
         }
@@ -251,26 +253,42 @@ namespace Conjunction
         private Rect _strip;
         private void DrawStrip(float sw)
         {
-            if (!_showStrip || _session.State != SessionState.Connected && _universe.Warning.Length == 0) return;
-            if (InMenu) return;
+            if (!_showStrip || InMenu) return;
             var parts = new List<string>();
             var w = UiSafe(_universe.Warning);
-            bool bad = w.StartsWith("CONNECTION LOST") || w.StartsWith("Disconnected");
-            if (bad) parts.Add(UiStyle.C(UiStyle.Bad, UiStyle.B(w)));
-            else
+            if (_universe.LinkLost)
             {
-                parts.Add(UiStyle.C(UiStyle.Good, "●") + " " + (_session.Clock.BestRttUs / 1000.0).ToString("F0") + " ms");
+                // The loss is announced once as a screen message; the strip takes over only after that message has faded.
+                if (Time.realtimeSinceStartup - _universe.LostShownAt > 6f || w.StartsWith("Disconnected")) parts.Add(UiStyle.C(UiStyle.Bad, w));
+            }
+            else if (_session.State == SessionState.Connected)
+            {
+                bool flight = HighLogic.LoadedScene == GameScenes.FLIGHT;
+                string net = NetText(flight && _alwaysPing);
+                if (net.Length > 0) parts.Add(net);
                 string role = RoleText();
                 if (role.Length > 0) parts.Add(role);
                 if (w.Length > 0) parts.Add(UiStyle.C(UiStyle.Warn, w));
             }
-            if (parts.Count == 1 && !bad && HighLogic.LoadedScene != GameScenes.FLIGHT) return; // nothing to say outside flight
+            if (parts.Count == 0) return;
             string text = string.Join("   |   ", parts.ToArray());
             var size = UiStyle.Strip.CalcSize(new GUIContent(text));
             float width = Mathf.Min(size.x + 4, sw - 20);
             _strip = new Rect((sw - width) / 2f, StripTop(), width, size.y);
             GUI.Label(_strip, text, UiStyle.Strip);
         }
+
+        /// <summary>Ping text for the strip: only when the link is poor (ping over PoorPingMs or packets lost), or always if
+        /// the player asked for it in Options. Plain text, no dot.</summary>
+        private string NetText(bool always)
+        {
+            int ping = _session.PingMs, loss = _session.RecentLossPercent;
+            bool poor = ping > PoorPingMs || loss >= PoorLossPercent;
+            if (!poor && !always) return "";
+            string t = "Ping " + ping + " ms" + (loss >= PoorLossPercent ? ", " + loss + "% packets lost" : "");
+            return poor ? UiStyle.C(UiStyle.Warn, t) : t;
+        }
+        private const int PoorPingMs = 250, PoorLossPercent = 5;
 
         // Under the stock altimeter in flight (FlightTop, as the window); elsewhere under the funds / reputation / science bar
         // (KSC, Tracking Station) and the editor's top bar, which sit at the top centre too.
@@ -342,6 +360,7 @@ namespace Conjunction
                 if (bool.TryParse(n.GetValue("openInGame"), out b)) _openGame = b;
                 if (bool.TryParse(n.GetValue("strip"), out b)) _showStrip = b;
                 if (bool.TryParse(n.GetValue("diagnostics"), out b)) _showDiag = b;
+                if (bool.TryParse(n.GetValue("alwaysPing"), out b)) _alwaysPing = b;
                 int k; if (int.TryParse(n.GetValue("reportsKeepDays"), out k)) _reportsKeepDays = Mathf.Clamp(k, 0, 3650);
                 try { _tab = (Tab)Enum.Parse(typeof(Tab), n.GetValue("tab") ?? "Players"); } catch (Exception) { }
                 TrackingFilter.Load(n);
@@ -361,7 +380,7 @@ namespace Conjunction
                 var inv = System.Globalization.CultureInfo.InvariantCulture;
                 n.AddValue("x", _window.x.ToString("F0", inv)); n.AddValue("y", _window.y.ToString("F0", inv));
                 n.AddValue("scale", _scaleMul.ToString("F2", inv)); n.AddValue("openInGame", _openGame);
-                n.AddValue("strip", _showStrip); n.AddValue("diagnostics", _showDiag); n.AddValue("tab", _tab.ToString());
+                n.AddValue("strip", _showStrip); n.AddValue("alwaysPing", _alwaysPing); n.AddValue("diagnostics", _showDiag); n.AddValue("tab", _tab.ToString());
                 n.AddValue("reportsKeepDays", _reportsKeepDays);
                 TrackingFilter.Save(n);
                 n.Save(UiPath);

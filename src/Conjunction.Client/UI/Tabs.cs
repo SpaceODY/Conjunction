@@ -61,10 +61,11 @@ namespace Conjunction
             if (_session.MyNation.Length == 0 && GUILayout.Button(UiStyle.C(UiStyle.Warn, "Choose your nation ..."), GUILayout.Height(26))) NationChoice.Open();
             UiStyle.Section("Players online");
             GUILayout.BeginHorizontal();
-            GUILayout.Label(UiStyle.C(UiStyle.Dim, "Name"), UiStyle.Cell, GUILayout.Width(130));
-            GUILayout.Label(UiStyle.C(UiStyle.Dim, "Nation"), UiStyle.Cell, GUILayout.Width(110));
-            GUILayout.Label(UiStyle.C(UiStyle.Dim, "Where"), UiStyle.Cell, GUILayout.Width(80));
+            GUILayout.Label(UiStyle.C(UiStyle.Dim, "Name"), UiStyle.Cell, GUILayout.Width(120));
+            GUILayout.Label(UiStyle.C(UiStyle.Dim, "Nation"), UiStyle.Cell, GUILayout.Width(105));
+            GUILayout.Label(UiStyle.C(UiStyle.Dim, "Where"), UiStyle.Cell, GUILayout.Width(70));
             GUILayout.Label(UiStyle.C(UiStyle.Dim, "Time"), UiStyle.Cell, GUILayout.MinWidth(100), GUILayout.ExpandWidth(true));
+            GUILayout.Label(UiStyle.C(UiStyle.Dim, "Ping"), UiStyle.Cell, GUILayout.Width(50));
             GUILayout.EndHorizontal();
 
             bool inGame = HighLogic.CurrentGame != null && _universe.Active;
@@ -74,10 +75,12 @@ namespace Conjunction
                 string nation = _session.NationOfPlayer(p.Name);
                 double gap = inGame && !me && p.UT > 0 ? p.UT - Planetarium.GetUniversalTime() : 0;
                 GUILayout.BeginHorizontal();
-                GUILayout.Label((me ? UiStyle.B(p.Name) + UiStyle.C(UiStyle.Dim, " (you)") : p.Name), UiStyle.Cell, GUILayout.Width(130));
-                GUILayout.Label(nation.Length > 0 ? NationView.Tag(nation) : UiStyle.C(UiStyle.Dim, "none yet"), UiStyle.Cell, GUILayout.Width(110));
-                GUILayout.Label(SceneName(p.Scene), UiStyle.Cell, GUILayout.Width(80));
+                GUILayout.Label((me ? UiStyle.B(p.Name) + UiStyle.C(UiStyle.Dim, " (you)") : p.Name), UiStyle.Cell, GUILayout.Width(120));
+                GUILayout.Label(nation.Length > 0 ? NationView.Tag(nation) : UiStyle.C(UiStyle.Dim, "none yet"), UiStyle.Cell, GUILayout.Width(105));
+                GUILayout.Label(SceneName(p.Scene), UiStyle.Cell, GUILayout.Width(70));
                 GUILayout.Label(GapText(me, gap), UiStyle.Cell, GUILayout.MinWidth(100), GUILayout.ExpandWidth(true));
+                int ms = me ? _session.PingMs : p.PingMs;
+                GUILayout.Label(UiStyle.C(ms > PoorPingMs ? UiStyle.Warn : UiStyle.Dim, ms + " ms"), UiStyle.Cell, GUILayout.Width(50));
                 GUILayout.EndHorizontal();
             }
             GUILayout.Space(6);
@@ -144,9 +147,10 @@ namespace Conjunction
             if (GUILayout.Button("−", GUILayout.Width(30))) { _scaleMul = Mathf.Max(0.7f, _scaleMul - 0.1f); SaveUi(); }
             if (GUILayout.Button("+", GUILayout.Width(30))) { _scaleMul = Mathf.Min(1.6f, _scaleMul + 0.1f); SaveUi(); }
             GUILayout.EndHorizontal();
-            bool s = GUILayout.Toggle(_showStrip, " Status strip at the top of the screen (connection, close approach)");
+            bool s = GUILayout.Toggle(_showStrip, " Status strip at the top of the screen (poor connection, close approach)");
+            bool ap = GUILayout.Toggle(_alwaysPing, " Always show ping in flight (otherwise only when the connection is poor)");
             bool d = GUILayout.Toggle(_showDiag, " Diagnostics tab (for testing)");
-            if (s != _showStrip || d != _showDiag) { _showStrip = s; _showDiag = d; SaveUi(); }
+            if (s != _showStrip || ap != _alwaysPing || d != _showDiag) { _showStrip = s; _alwaysPing = ap; _showDiag = d; SaveUi(); }
             UiStyle.Hint("F8 or the toolbar button opens and closes this window.");
             // 16: identity (IdentityPanel shows nothing sensitive: short fingerprint, no paths; files only via Open folder).
             if (_identity != null)

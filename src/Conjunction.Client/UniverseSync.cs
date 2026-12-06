@@ -51,6 +51,17 @@ namespace Conjunction
 
         public bool Active { get; private set; }
         public string Warning { get; private set; } = "";
+        /// <summary>Shown (strip, window banner, one screen message) once the link has been down for LostGrace seconds.</summary>
+        public const string LostText = "Connection lost, reconnecting…";
+        /// <summary>Drops shorter than this are only logged: nothing on screen, toolbar dot stays green.</summary>
+        public const float LostGrace = 5f;
+        /// <summary>The link is down and the loss has been announced (past LostGrace), or the player disconnected on purpose.</summary>
+        public bool LinkLost => (_reconnecting && _announced) || Warning.StartsWith("Disconnected");
+        /// <summary>Reconnect attempts and the last reason, for the window's banner only.</summary>
+        public string LostDetail { get; private set; } = "";
+        private bool _announced;
+        /// <summary>realtimeSinceStartup when LostText went on screen (the strip waits until that message has faded).</summary>
+        public float LostShownAt { get; private set; }
 
         public readonly RestartFeature Restart;
         public readonly BubbleSync Bubble;
@@ -291,10 +302,15 @@ namespace Conjunction
             if (!_reconnecting)
             {
                 _reconnecting = true; _lostAt = now; _nextReconnect = now + 1f; _attempts = 0; _wasConnected = false;
+                _announced = false; LostDetail = "";
                 Bubble.Unhook();
-                Warning = "CONNECTION LOST - reconnecting. Keep flying: your changes are sent when the link is back.";
-                ScreenMessages.PostScreenMessage("Conjunction: " + Warning, 8f, ScreenMessageStyle.UPPER_CENTER);
                 Debug.LogWarning("[Conjunction] Connection lost (" + _session.StatusText + "); reconnecting");
+            }
+            if (!_announced && now - _lostAt >= LostGrace)
+            {
+                _announced = true; Warning = LostText; LostShownAt = now;
+                Say.Show(LostText, 6f);
+                Debug.Log("[Conjunction] Connection still lost after " + LostGrace.ToString("F0") + " s: shown on screen");
             }
             var st = _session.State;
             if (st == SessionState.Connected)
@@ -306,7 +322,7 @@ namespace Conjunction
             if (st == SessionState.Connecting || now < _nextReconnect) return;
             _attempts++;
             _nextReconnect = now + Math.Min(10f, 2f + _attempts);
-            if (_attempts > 1) Warning = "CONNECTION LOST - reconnecting (try " + _attempts + ": " + _session.StatusText + ")";
+            if (_attempts > 1) LostDetail = "try " + _attempts + ": " + _session.StatusText;
             _session.Reconnect();
         }
 
@@ -349,9 +365,10 @@ namespace Conjunction
             }
             _sentControl = Guid.Empty; _nextTimeReport = 0; _nextDigest = Time.realtimeSinceStartup + DigestInterval;
             Bubble.Hook();
-            _reconnecting = false; _wasConnected = true; Warning = ""; Reconciles++;
+            bool shown = _announced;
+            _reconnecting = false; _announced = false; LostDetail = ""; _wasConnected = true; Warning = ""; Reconciles++;
             string msg = "Reconnected after " + (Time.realtimeSinceStartup - _lostAt).ToString("F0") + " s";
-            ScreenMessages.PostScreenMessage("Conjunction: " + msg, 5f, ScreenMessageStyle.UPPER_CENTER);
+            if (shown) Say.Show("Reconnected", 4f); // a short drop was never shown, so its end is not either
             Debug.Log("[Conjunction] " + msg + ": server " + onServer.Count + " vessels; added " + added + ", updated " + updated + ", kept " + kept + ", removed " + removed
                       + ", removals sent " + pend + ", sent " + resend);
         }
@@ -681,7 +698,7 @@ namespace Conjunction
                 }
                 if (next == null) { Debug.LogWarning("[Conjunction] My vessel was removed and there is nothing nearby to switch to"); return; }
                 Debug.Log("[Conjunction] My vessel no longer exists (docked or destroyed in the shared simulation); switching to " + next.vesselName);
-                ScreenMessages.PostScreenMessage("Conjunction: your vessel is now part of " + next.vesselName, 6f, ScreenMessageStyle.UPPER_CENTER);
+                Say.Show("Your vessel is now part of " + next.vesselName, 6f);
                 // If I end up flying it (my kerbal boarded my own ship there), it stays in that machine's simulation.
                 Bubble.Inherit(_session.DelegateOf(id));
                 FlightGlobals.ForceSetActiveVessel(next);

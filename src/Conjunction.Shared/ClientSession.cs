@@ -236,6 +236,10 @@ namespace Conjunction.Shared
         public string ServerName { get; private set; } = "";
         /// <summary>LiteNetLib's own smoothed ping to the server, ms.</summary>
         public int PingMs { get { var p = _server; return p != null ? p.Ping : 0; } }
+        /// <summary>Sustained packet loss, percent of packets sent: the lower of the last two ~5 s windows (LiteNetLib counts
+        /// resends as loss, so one burst, such as the universe download after a reconnect, is not enough); -1 until measured.</summary>
+        public int RecentLossPercent { get; private set; } = -1;
+        private long _lossAtSent, _lossAtLost, _lossNextUs; private int _lossPrev = -1, _lossSkip;
 
         private string _host; private int _port; private HelloInfo _hello;
         // 16: identity and session security (Security.cs, Identity.cs)
@@ -321,7 +325,8 @@ namespace Conjunction.Shared
             ResetUniverse();
             _sentScene = null;
             _layer = new SecureLayer(false);
-            _net = new NetManager(this, _layer) { UnsyncedReceiveEvent = true, AutoRecycle = true, DisconnectTimeout = 10000, UnconnectedMessagesEnabled = true };
+            _net = new NetManager(this, _layer) { UnsyncedReceiveEvent = true, AutoRecycle = true, DisconnectTimeout = 10000, UnconnectedMessagesEnabled = true, EnableStatistics = true };
+            RecentLossPercent = -1; _lossAtSent = _lossAtLost = 0; _lossNextUs = 0; _lossPrev = -1; _lossSkip = 2;
             ApplyNetSim();
             if (!_net.Start())
             {
@@ -615,6 +620,22 @@ namespace Conjunction.Shared
             return ra != rb ? ra < rb : a < b;
         }
 
+        // Loss over the last window: LiteNetLib counts are cumulative, so compare with the previous sample (needs a few packets).
+        private void SampleLoss()
+        {
+            long now = MonoClock.NowUs; var p = _server;
+            if (p == null || now < _lossNextUs) return;
+            _lossNextUs = now + 5000000;
+            long sent = p.Statistics.PacketsSent, lost = p.Statistics.PacketLoss;
+            long ds = sent - _lossAtSent, dl = lost - _lossAtLost;
+            _lossAtSent = sent; _lossAtLost = lost;
+            if (_lossSkip > 0) { _lossSkip--; return; }   // the first windows after (re)connecting hold the handshake and snapshot
+            if (ds < 20) return;
+            int pct = (int)Math.Min(100, dl * 100 / ds);
+            RecentLossPercent = _lossPrev < 0 ? -1 : Math.Min(_lossPrev, pct);
+            _lossPrev = pct;
+        }
+
         /// <summary>Call once per frame.</summary>
         public void Update()
         {
@@ -637,6 +658,7 @@ namespace Conjunction.Shared
             }
 
             if (State != SessionState.Connected) return;
+            SampleLoss();
 
             long now = MonoClock.NowUs;
             if (now >= _nextTimeReqUs)

@@ -711,7 +711,7 @@ namespace Conjunction
                 var v = loaded[i];
                 if (v == active || !HasPart(v, _homePart) || _session.ControllerOf(v.id) != 0) continue;
                 Debug.Log("[Conjunction] The vessel I was riding no longer holds my part of it; moving to " + v.vesselName + " " + v.id.ToString("N").Substring(0, 8));
-                ScreenMessages.PostScreenMessage("Conjunction: separated, you are flying " + v.vesselName, 5f, ScreenMessageStyle.UPPER_CENTER);
+                Say.Show("Separated: you are flying " + v.vesselName, 5f);
                 // If another machine was simulating the ship I rode, it simulates this piece too: keep it there.
                 _inheritSim = activeSim != 0 ? activeSim : activePilot; if (_inheritSim == me) _inheritSim = 0; _inheritUntil = Time.realtimeSinceStartup + 5f;
                 _seekUntil = 0;
@@ -1062,7 +1062,7 @@ namespace Conjunction
             PlayerInfo info; _session.Players.TryGetValue(toPlayer, out info);
             string msg = "Time synced forward " + by.ToString("F1") + " s to " + (info != null ? info.Name : "player " + toPlayer);
             Debug.Log("[Conjunction] " + msg + " (UT " + targetUt.ToString("F2") + ")");
-            ScreenMessages.PostScreenMessage("Conjunction: " + msg, 4f, ScreenMessageStyle.UPPER_CENTER);
+            Say.Show(msg, 4f);
         }
 
         private void PlacePuppet(Vessel v, Vessel active, double utNow, bool relativePass, bool self)

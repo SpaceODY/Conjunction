@@ -73,7 +73,7 @@ namespace Conjunction
         private static void Refuse(Vessel v, string what)
         {
             double gap = GapOf(v.id);
-            ScreenMessages.PostScreenMessage("Cannot " + what + " " + v.vesselName + ": it is " + Describe(gap) + ". Sync to interact.", 5f, ScreenMessageStyle.UPPER_CENTER);
+            Say.Show("Cannot " + what + " " + v.vesselName + ": it is " + Describe(gap) + ". Sync to interact.", 5f);
             Debug.Log("[Conjunction] Refused to " + what + " ghost " + v.vesselName + " (" + Describe(gap) + ")");
         }
 

@@ -50,7 +50,7 @@ namespace Conjunction
             if (text == _lastText && Time.realtimeSinceStartup - _lastMsg < 5f) return;
             if (!everyTime) Debug.Log("[Conjunction] Permission: " + text);
             _lastText = text; _lastMsg = Time.realtimeSinceStartup;
-            ScreenMessages.PostScreenMessage(text, 5f, ScreenMessageStyle.UPPER_CENTER);
+            Conjunction.Say.Show(text, 5f);
         }
 
         /// <summary>M8: crew refusals (EvaSync, PilotActions) go through the same message and log line.</summary>

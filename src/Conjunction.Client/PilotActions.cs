@@ -210,7 +210,7 @@ namespace Conjunction
         {
             if (Time.realtimeSinceStartup < _nextNotice) return;
             _nextNotice = Time.realtimeSinceStartup + 3f;
-            ScreenMessages.PostScreenMessage("Conjunction: " + s, 3f, ScreenMessageStyle.UPPER_CENTER);
+            Say.Show(s, 3f);
         }
 
         private static Part FindPart(Vessel v, uint id)

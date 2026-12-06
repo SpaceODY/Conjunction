@@ -243,7 +243,7 @@ namespace Conjunction
             var dlg = new MultiOptionDialog("ConjSyncConfirm",
                 "Jump forward " + KSPUtil.PrintTime(r.Gap, 3, false) + " to " + r.Name + "'s time?\n\nTheir vessels stop being ghosts and you can meet them. Time only moves forward: you cannot come back.",
                 "Sync to " + r.Name, HighLogic.UISkin,
-                new DialogGUIButton("Jump forward", () => { string msg = DoSync != null ? DoSync(pid) : "Not ready"; ScreenMessages.PostScreenMessage("Conjunction: " + msg, 5f, ScreenMessageStyle.UPPER_CENTER); }, true),
+                new DialogGUIButton("Jump forward", () => { string msg = DoSync != null ? DoSync(pid) : "Not ready"; Say.Show(msg, 5f); }, true),
                 new DialogGUIButton("Cancel", () => { }, true));
             PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin);
         }
