@@ -10,7 +10,7 @@ namespace Conjunction.Server
     public static class Commands
     {
         public const string Help = "Commands: players, vessels, kick <player> [reason], ban <player> [reason], unban <player>, bans, " +
-            "nation <player> <nation>, remove <n>, backup, repairs, race-reset, wipe-vessels, kerbals, clone <n>, nudge <n>, reset-reference, " +
+            "nation <player> <nation>, remove <n>, backup, repairs, race-reset, wipe-vessels, kerbals, limits, clone <n>, nudge <n>, reset-reference, " +
             "admin-password <new>, identities, rename <player> <new name>, release <player>, mute <player> [minutes] [reason], unmute <player>, chat, notice <text>, stop";
 
         /// <summary>Run one command line. Returns false for stop / exit / quit (the caller stops the server).</summary>
@@ -26,6 +26,14 @@ namespace Conjunction.Server
                 case "stop": case "exit": case "quit": return false;
                 case "players": { int n = 0; foreach (var p in host.DescribePlayers()) { say("  " + p); n++; } say("  " + n + " online"); break; }
                 case "reset-reference": host.ResetReference(); break;
+                case "limits":
+                {
+                    // limits.md: what is in force, usage, hits since start and the last 15 events
+                    say("  " + host.Limits);
+                    foreach (var kv in host.LimitCounts) say("  " + kv.Key + ": " + kv.Value);
+                    var ev = host.LimitEvents; for (int i = Math.Max(0, ev.Count - 15); i < ev.Count; i++) say("  " + ev[i].Utc.ToString("HH:mm:ss") + " [" + ev[i].Kind + "] " + ev[i].Player + ": " + ev[i].Text);
+                    break;
+                }
                 case "vessels": { int n = 0; foreach (var v in host.DescribeVessels()) { say("  " + v); n++; } say("  " + n + " vessels"); break; }
                 case "nation":
                 {

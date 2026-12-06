@@ -73,6 +73,24 @@ namespace Conjunction.Server
         /// <summary>The port players connect to (playit.gg gives its own). 0 = the server's UDP port.</summary>
         public int PublicPort { get; set; } = 0;
         public string ListUrl { get; set; } = Shared.PublicList.DefaultUrl;
+
+        // Anti-spam limits and quick anti-exploit checks (limits.md). -1 = auto: strict when Public is on, generous when not. 0 = no limit.
+        /// <summary>Most parts a vessel may have when it is launched (docking may grow a station past it later).</summary>
+        public int MaxPartsPerVessel { get; set; } = -1;
+        /// <summary>Most vessels one player may own (debris, kerbals on EVA, flags and asteroids not counted).</summary>
+        public int MaxVesselsPerPlayer { get; set; } = -1;
+        /// <summary>Most parts in all of one player's vessels together (debris not counted).</summary>
+        public int MaxPartsPerPlayer { get; set; } = -1;
+        /// <summary>Most parts on the whole server, debris included. New debris over it is not kept.</summary>
+        public int MaxPartsTotal { get; set; } = -1;
+        /// <summary>Launches one player may make per LaunchWindowSeconds.</summary>
+        public int MaxLaunches { get; set; } = -1;
+        public int LaunchWindowSeconds { get; set; } = -1;
+        /// <summary>Debris nobody has loaded (flying near it) is removed after this many minutes.</summary>
+        public int DebrisMinutes { get; set; } = -1;
+        /// <summary>"auto" (on when Public), "on" or "off": refuse vessels with parts the server's part list lacks, research
+        /// only with the science paid, flag impossible position jumps to the admin.</summary>
+        public string AntiExploit { get; set; } = "auto";
     }
 
     /// <summary>
@@ -191,6 +209,10 @@ namespace Conjunction.Server
         public string Dlc { get; set; } = "";
         public int PartCount { get; set; }
         public string PartsHash { get; set; } = "";
+        /// <summary>Anti-exploit (limits.md): the reference install's part names (hash = PartsHash) and tech costs, from the first
+        /// player whose game matches it (MsgType.Reference). Empty = not known yet: those checks wait.</summary>
+        public List<string> PartNames { get; set; } = new List<string>();
+        public Dictionary<string, int> TechCosts { get; set; } = new Dictionary<string, int>(StringComparer.Ordinal);
         public Dictionary<string, KnownPlayer> Players { get; set; } = new Dictionary<string, KnownPlayer>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>The common universe clock, seconds. Runs in real time only while someone is in the universe (R1).</summary>

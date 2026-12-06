@@ -29,9 +29,17 @@
     KickMinutes: "A kicked player cannot rejoin for this many minutes.",
     UpdateCheck: "Ask GitHub every 6 hours whether a newer Conjunction release is out. Sends nothing about this server.",
     AllowUpgrade: "Let this page install a new release itself (it asks for the admin password each time). Off by default.",
+    MaxPartsPerVessel: "Most parts a vessel may have when it is launched or spawned. -1 = auto (300 when listed publicly, no limit otherwise), 0 = no limit.",
+    MaxVesselsPerPlayer: "Most vessels one player may own; debris, kerbals on EVA, flags and asteroids do not count. -1 = auto (25 public, 500 private).",
+    MaxPartsPerPlayer: "Most parts in all of one player's vessels together (debris not counted). -1 = auto (1500 public, no limit private).",
+    MaxPartsTotal: "Most parts on the whole server, debris included; new debris over it is not kept. -1 = auto (8000 public, no limit private).",
+    MaxLaunches: "Launches one player may make per launch window. -1 = auto (3 public, no limit private), 0 = no limit.",
+    LaunchWindowSeconds: "The launch window for MaxLaunches, in seconds. -1 = auto (120).",
+    DebrisMinutes: "Debris nobody has loaded is removed after this many minutes. -1 = auto (5 public, kept private), 0 = keep debris.",
+    AntiExploit: "auto (on when listed publicly), on or off: refuse vessels with parts the server's part list lacks, research only with the science paid, flag impossible position jumps.",
   };
   const SENSITIVE = ["AdminBind", "AdminHosts", "PublicAddress"];
-  const CHOICES = { PartsCheck: ["refuse", "warn", "off"], GameMode: ["career", "science", "sandbox"] };
+  const CHOICES = { PartsCheck: ["refuse", "warn", "off"], GameMode: ["career", "science", "sandbox"], AntiExploit: ["auto", "on", "off"] };
 
   // ------------------------------------------------------------------ helpers
   function h(tag, attrs, ...kids) {
@@ -177,6 +185,17 @@
     return h("table", null, h("thead", null, h("tr", null, cols.map((c) => h("th", { text: c })))), h("tbody", null, rows));
   }
 
+  // Limits and anti-exploit flags (limits.md): what is in force, usage per player, recent hits (newest first).
+  function limitsCard(l) {
+    if (!l) return null;
+    const counts = Object.keys(l.counts || {}).sort().map((k) => k + " " + l.counts[k]).join(", ");
+    return h("div", { class: "card" }, h("h2", { text: "Limits and flags" }),
+      h("p", { class: "hint", text: "In force: " + l.limits + ". Parts on the server: " + fmtNum(l.totalParts) + " (" + fmtNum(l.debris) + " debris, " + fmtNum(l.debrisParts) + " parts). Reference: " + fmtNum(l.referenceParts) + " parts, " + fmtNum(l.referenceTechs) + " tech nodes." }),
+      counts ? h("p", { class: "hint", text: "Hits since start: " + counts }) : null,
+      table(["Player", "Vessels", "Parts", "Launches in window"], l.players.map((p) => h("tr", null, h("td", { text: p.player }), h("td", { class: "mono", text: fmtNum(p.vessels) }), h("td", { class: "mono", text: fmtNum(p.parts) }), h("td", { class: "mono", text: fmtNum(p.launches) }))), "No player vessels."),
+      table(["When", "Player", "Kind", "What"], l.recent.map((e) => h("tr", null, h("td", { text: fmtDate(e.utc) }), h("td", { text: e.player }), h("td", { class: "mono", text: e.kind }), h("td", { class: "muted", text: e.text }))), "No limit hits or flags yet."));
+  }
+
   // ------------------------------------------------------------------ tabs
   const renderers = {
     async status(el) {
@@ -214,7 +233,8 @@
             ["Astronaut refusals", c.kerbalRefusals, "astronaut reports refused (wrong owner)"],
             ["Hidden vessels found", c.finds, "vessels found up close"],
           ].map((r) => h("tr", null, h("td", { text: r[0] }), h("td", { class: "mono", text: fmtNum(r[1]) }), h("td", { class: "muted", text: r[2] })))),
-          h("p", { class: "hint", text: s.reference ? "Reference install: " + s.reference : "No reference install yet: the first player to join defines it." })));
+          h("p", { class: "hint", text: s.reference ? "Reference install: " + s.reference : "No reference install yet: the first player to join defines it." })),
+        limitsCard(s.limits));
     },
 
     async players(el) {

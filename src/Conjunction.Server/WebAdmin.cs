@@ -692,6 +692,7 @@ namespace Conjunction.Server
                 if (!Hidden.Contains(p.Name)) p.SetValue(_host.Config, p.GetValue(copy));
             _host.SaveConfig();
             if (changed.Count > 0) _host.Log("Web admin changed settings: " + string.Join(", ", changed));
+            if (changed.Count > 0) _host.LimitsChanged();
             var restart = changed.FindAll(n => NeedsRestart.Contains(n));
             return new { ok = true, changed, restart };
         }
@@ -705,6 +706,11 @@ namespace Conjunction.Server
             if (c.MaxPlayers < 1 || c.MaxPlayers > 256) return "MaxPlayers: 1-256";
             if (c.PartsCheck != "refuse" && c.PartsCheck != "warn" && c.PartsCheck != "off") return "PartsCheck: refuse, warn or off";
             if (c.GameMode != "career" && c.GameMode != "science" && c.GameMode != "sandbox") return "GameMode: career, science or sandbox";
+            foreach (var (n, v) in new[] { ("MaxPartsPerVessel", c.MaxPartsPerVessel), ("MaxVesselsPerPlayer", c.MaxVesselsPerPlayer), ("MaxPartsPerPlayer", c.MaxPartsPerPlayer),
+                ("MaxPartsTotal", c.MaxPartsTotal), ("MaxLaunches", c.MaxLaunches), ("LaunchWindowSeconds", c.LaunchWindowSeconds), ("DebrisMinutes", c.DebrisMinutes) })
+                if (v < -1 || v > 1000000) return n + ": -1 (auto), 0 (no limit) or a positive number";
+            if (c.LaunchWindowSeconds == 0) return "LaunchWindowSeconds: -1 (auto) or 1 and more";
+            if (c.AntiExploit != "auto" && c.AntiExploit != "on" && c.AntiExploit != "off") return "AntiExploit: auto, on or off";
             if (c.BackupMinutes < 0 || c.BackupKeep < 1 || c.MaxBadMessages < 0 || c.KickMinutes < 0) return "Numbers must not be negative (BackupKeep at least 1)";
             if ((c.Password ?? "").Length > 100) return "Password: 100 characters at most";
             if (c.StartFunds < 0 || c.StartFunds > 500000) return "StartFunds: 0 to 500,000 (the game's own limits)";

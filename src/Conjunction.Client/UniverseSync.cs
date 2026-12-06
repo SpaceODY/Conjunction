@@ -610,7 +610,7 @@ namespace Conjunction
                 var ev = _session.VesselEvents.Dequeue();
                 try
                 {
-                    if (ev.Removed) ApplyRemove(ev.Vessel.Id);
+                    if (ev.Removed) ApplyRemove(ev.Vessel.Id, ev.Refused);
                     else { _gone.Remove(ev.Vessel.Id); ApplyUpdate(ev.Vessel); }
                 }
                 catch (Exception e) { Debug.LogError("[Conjunction] Could not apply remote vessel " + ev.Vessel.Id + ": " + e); }
@@ -619,7 +619,7 @@ namespace Conjunction
 
         private void Forget(Guid id) { _reported.Remove(id); _nextSend.Remove(id); _urgent.Remove(id); }
 
-        private void ApplyRemove(Guid id)
+        private void ApplyRemove(Guid id, bool refused = false)
         {
             Ghosts.Forget(id);
             Forget(id);
@@ -627,6 +627,14 @@ namespace Conjunction
             DropProto(id);
             var v = FlightGlobals.FindVessel(id);
             if (v == null) return;
+            if (v == FlightGlobals.ActiveVessel && refused)
+            {
+                // limits.md: the server did not take this new vessel (over a limit). It was just launched: recover it, which
+                // returns it to the space center with its cost and crew, exactly like the Recover button on the pad.
+                Debug.Log("[Conjunction] The server refused " + v.vesselName + " (limits): recovering it");
+                GameEvents.OnVesselRecoveryRequested.Fire(v);
+                return;
+            }
             if (v == FlightGlobals.ActiveVessel)
             {
                 // Legitimate only when my vessel lives in someone else's simulation: it docked into theirs, or was destroyed there.

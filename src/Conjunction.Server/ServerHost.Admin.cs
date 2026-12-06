@@ -61,7 +61,8 @@ namespace Conjunction.Server
                 {
                     statesRelayed = StatesRelayed, dropped = Dropped, badMessages = BadMessages, digests = Digests, repairs = Repairs,
                     permRefusals = PermRefusals, kerbalRefusals = KerbalRefusals, finds = Finds
-                }
+                },
+                limits = AdminLimits()
             };
         }
 
@@ -147,6 +148,7 @@ namespace Conjunction.Server
             _vessels.Remove(v.Blob.Id); _deletedVessels.Add(v.Blob.Id); _gone.Add(v.Blob.Id);
             _writer.Reset(); _writer.Put((byte)MsgType.VesselRemove); Wire.PutGuid(_writer, v.Blob.Id);
             RelayToUniverse(null);
+            UsageChanged(v.Owner);
             Log("Removed '" + v.Blob.Name + "' (kept in vessels/removed)");
             return null;
         }

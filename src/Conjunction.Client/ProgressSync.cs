@@ -29,6 +29,8 @@ namespace Conjunction
         private struct Pending { public int Seq, Epoch; public byte Kind; public double Delta; public int Reason; } // Epoch: link (Reconnects) it went out on
         private readonly List<Pending> _pending = new List<Pending>();      // sent but not yet in the server's totals, or unsent (Seq 0)
         private readonly List<KeyValuePair<string, int>> _unsentTech = new List<KeyValuePair<string, int>>();
+        // limits.md anti-exploit: techs I sent and their seq; one the server has processed but not in my nation's list was refused
+        private readonly Dictionary<string, KeyValuePair<int, int>> _sentTech = new Dictionary<string, KeyValuePair<int, int>>();
 
         public ProgressSync(ClientSession session) { _session = session; }
 
@@ -219,6 +221,7 @@ namespace Conjunction
             if (_applying || UniverseSync.Current == null || !UniverseSync.Current.Active || a.target != RDTech.OperationResult.Successful || a.host == null) return;
             int seq = _session.SendTech(a.host.techID, a.host.scienceCost);
             if (seq == 0) _unsentTech.Add(new KeyValuePair<string, int>(a.host.techID, a.host.scienceCost));
+            else _sentTech[a.host.techID] = new KeyValuePair<int, int>(seq, a.host.scienceCost);
             Debug.Log("[Conjunction] Researched " + a.host.techID + " (" + a.host.scienceCost + " science)");
         }
 
@@ -245,7 +248,11 @@ namespace Conjunction
                     var p = _pending[i]; p.Seq = _session.SendCurrency(p.Kind, p.Delta, p.Reason); p.Epoch = _session.Reconnects;
                     if (p.Seq == 0) break; _pending[i] = p;
                 }
-            while (_unsentTech.Count > 0 && _session.SendTech(_unsentTech[0].Key, _unsentTech[0].Value) != 0) _unsentTech.RemoveAt(0);
+            while (_unsentTech.Count > 0)
+            {
+                int ts = _session.SendTech(_unsentTech[0].Key, _unsentTech[0].Value); if (ts == 0) break;
+                _sentTech[_unsentTech[0].Key] = new KeyValuePair<int, int>(ts, _unsentTech[0].Value); _unsentTech.RemoveAt(0);
+            }
             while (_unsentFacility.Count > 0 && _session.SendFacility(_unsentFacility[0].Key, _unsentFacility[0].Value.Key, _unsentFacility[0].Value.Value) != 0) _unsentFacility.RemoveAt(0);
             if (_session.ProgressVersion == _appliedVersion) return;
             _appliedVersion = _session.ProgressVersion;
@@ -281,6 +288,18 @@ namespace Conjunction
                         unlocked++;
                     }
                     if (unlocked > 0) { ResearchAndDevelopment.RefreshTechTreeUI(); Debug.Log("[Conjunction] " + unlocked + " tech node(s) researched by my nation unlocked here"); }
+                    // limits.md: a node the server processed (ack) but did not add was refused (not paid): lock it again here
+                    List<string> relock = null;
+                    foreach (var kv in _sentTech) if (kv.Value.Key <= s.AckSeq) (relock = relock ?? new List<string>()).Add(kv.Key);
+                    if (relock != null)
+                        foreach (var t in relock)
+                        {
+                            int cost = _sentTech[t].Value; _sentTech.Remove(t);
+                            if (s.Techs.Contains(t) || ResearchAndDevelopment.GetTechnologyState(t) != RDTech.State.Available) continue;
+                            ResearchAndDevelopment.Instance.SetTechState(t, new ProtoTechNode { techID = t, state = RDTech.State.Unavailable, scienceCost = cost, partsPurchased = new List<AvailablePart>() });
+                            ResearchAndDevelopment.RefreshTechTreeUI();
+                            Debug.Log("[Conjunction] The server refused research of " + t + ": locked again");
+                        }
                 }
                 if (Reputation.Instance != null) _rep = Reputation.Instance.reputation;
                 ApplyFacilities(s);

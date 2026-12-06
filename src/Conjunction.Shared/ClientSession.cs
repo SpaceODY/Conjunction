@@ -109,6 +109,22 @@ namespace Conjunction.Shared
             _server.Send(_writer, DeliveryMethod.ReliableOrdered);
             return seq;
         }
+        /// <summary>limits.md: the server's limits and my usage as of the last Progress (null = an older server: no limits known).</summary>
+        public LimitSet Limits;
+        public LimitRules.Usage MyUsage;
+        public long UsageReceivedUs;
+        /// <summary>Removals the server sent because it refused a new vessel of mine (limits.md), for tests.</summary>
+        public int RefusedVessels;
+
+        /// <summary>limits.md anti-exploit: my game's part names and tech costs (deflated JSON, ReferenceData), once per entering.</summary>
+        public bool SendReference(byte[] deflated)
+        {
+            if (!CanSend || !InUniverse || deflated == null || deflated.Length == 0 || deflated.Length > ReferenceData.MaxBytes) return false;
+            _writer.Reset(); _writer.Put((byte)MsgType.Reference); _writer.Put(deflated.Length); _writer.Put(deflated);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+            return true;
+        }
+
         public int SendTech(string tech, int cost)
         {
             if (!CanSend || !InUniverse) return 0;
@@ -712,9 +728,11 @@ namespace Conjunction.Shared
                 case MsgType.VesselRemove:
                 {
                     var id = Wire.GetGuid(r);
+                    bool refused = r.AvailableBytes >= 1 && r.GetByte() == (byte)RemoveKind.Refused; // limits.md
+                    if (refused) RefusedVessels++;
                     if (TestIgnoreRemoves > 0 && InUniverse) { TestIgnoreRemoves--; Log("TEST: ignored removal of " + id); break; }
                     if (SnapshotPending || SnapshotReady) SnapshotVessels.Remove(id);
-                    else if (InUniverse) VesselEvents.Enqueue(new VesselEvent { Removed = true, Vessel = new VesselBlob { Id = id } });
+                    else if (InUniverse) VesselEvents.Enqueue(new VesselEvent { Removed = true, Refused = refused, Vessel = new VesselBlob { Id = id } });
                     break;
                 }
                 case MsgType.State:
@@ -803,6 +821,13 @@ namespace Conjunction.Shared
                     p.Progress.Clear(); n = r.GetInt(); for (int i = 0; i < n; i++) p.Progress.Add(r.GetString(130));
                     p.Facilities.Clear();
                     if (r.AvailableBytes >= 4) { n = r.GetInt(); for (int i = 0; i < n && i < 64; i++) { string id = r.GetString(80); p.Facilities[id] = r.GetFloat(); } }
+                    var lim = LimitSet.Read(r); // limits.md: trailing, absent from older servers
+                    if (lim != null && r.AvailableBytes >= 20)
+                    {
+                        Limits = lim;
+                        MyUsage = new LimitRules.Usage { Vessels = r.GetInt(), Parts = r.GetInt(), TotalParts = r.GetInt(), LaunchesInWindow = r.GetInt(), WaitSeconds = r.GetInt() };
+                        UsageReceivedUs = Clock.ServerNowUs();
+                    }
                     p.Received = true; ProgressVersion++;
                     break;
                 }

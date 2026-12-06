@@ -31,6 +31,8 @@ namespace Conjunction.Server
             public double ChatTokens = Chat.Burst; public long ChatUs = MonoClock.NowUs; // chat rate limit (ServerHost.Chat.cs)
             public long LostVesselUs; public Guid PendingClaim; public long PendingClaimUs; public Guid Aboard; public int BadMessages; // Aboard: the vessel their game is in (last claim, granted or not) // M7: arriving aboard by docking / boarding
             // physics speed score; since when clearly faster than the player ranked above
+            public int DockCredit; public long DockCreditUs; public double ResearchCredit; public long ResearchCreditUs; // limits.md
+            public Dictionary<Guid, VesselState> LastStates = new Dictionary<Guid, VesselState>(); // anti-exploit teleport check
         }
 
         // Simulator preference (design.md §3 "fastest PC"): ids in order, best first. A newcomer joins at the end; two
@@ -216,7 +218,9 @@ namespace Conjunction.Server
                     Directory.CreateDirectory(bin);
                     string to = Path.Combine(bin, id.ToString("N") + "-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + ".vessel");
                     // Never written yet (removed within 5 s of being made): an empty file still records the removal (M6: survives a restart).
-                    if (File.Exists(f)) File.Move(f, to, true); else File.WriteAllBytes(to, new byte[0]);
+                    // Debris cleanup (limits.md): the file goes, only the empty marker stays (the removal still survives a restart).
+                    if (_purge.Remove(id)) { if (File.Exists(f)) File.Delete(f); File.WriteAllBytes(to, new byte[0]); }
+                    else if (File.Exists(f)) File.Move(f, to, true); else File.WriteAllBytes(to, new byte[0]);
                 }
                 _deletedVessels.Clear();
                 foreach (var kv in _vessels)
@@ -281,7 +285,7 @@ namespace Conjunction.Server
         // security: totals per nation / universe and per player, and the shape of ids that become keys.
         /// <summary>Most a player may gain in 10 minutes: funds, science, reputation (stock contracts pay well under this).</summary>
         public static double[] GainLimit = { 5000000, 20000, 2000 };
-        public static int MaxProgressEntries = 5000, MaxVesselsPerPlayer = 500, MaxVessels = 5000;
+        public static int MaxProgressEntries = 5000, MaxVessels = 5000; // per-player vessel and part limits: ServerHost.Limits.cs
         private static bool Plain(string s, string extra)
         {
             foreach (char ch in s) if (!(char.IsLetterOrDigit(ch) && ch < 128) && ch != '_' && ch != '-' && ch != '.' && extra.IndexOf(ch) < 0) return false;
@@ -363,7 +367,7 @@ namespace Conjunction.Server
 
         public void ResetReference()
         {
-            Universe.KspVersion = ""; Universe.Dlc = ""; Universe.PartCount = 0; Universe.PartsHash = "";
+            Universe.KspVersion = ""; Universe.Dlc = ""; Universe.PartCount = 0; Universe.PartsHash = ""; Universe.PartNames.Clear(); Universe.TechCosts.Clear(); _partSet = null;
             SaveUniverse();
             Log("Reference install cleared; the next player to join defines it");
         }
@@ -401,6 +405,7 @@ namespace Conjunction.Server
             // R1: the common clock only runs while somebody is actually in the universe.
             if (_lastClockUs != 0 && InUniverseCount > 0) { Universe.CommonTime += (now - _lastClockUs) / 1000000.0; _universeDirty = true; }
             _lastClockUs = now;
+            try { DebrisTick(now); } catch (Exception e) { Log("ERROR in the debris cleanup: " + e.Message); }
             if (now >= _nextFlushUs) { _nextFlushUs = now + 5000000; FlushVessels(); }
             if (now >= _nextFindUs) { _nextFindUs = now + 1000000; FlushKerbals(); try { FindHidden(); } catch (Exception e) { Log("ERROR finding hidden vessels: " + e.Message); } }
             if (Config.BackupMinutes > 0 && InUniverseCount > 0)
@@ -509,6 +514,7 @@ namespace Conjunction.Server
                         }
                         c.Gains[kind] += delta;
                     }
+                    if (kind == 1 && delta < 0 && reason == ReasonTechResearch) ResearchSpent(c, delta); // anti-exploit: research must be paid
                     if (kind == 0) np.Funds += delta; else if (kind == 1) np.Science += (float)delta; else if (kind == 2) np.Reputation += (float)delta;
                     _universeDirty = true;
                     BroadcastProgress(c.Name);
@@ -529,9 +535,25 @@ namespace Conjunction.Server
                         Log(c.Name + " researched " + tech + " again: refunded " + cost);
                     }
                     else if (np.Techs.Count >= MaxProgressEntries) break;
+                    else if (!ResearchPaid(c, tech, cost, out string unpaid) || (Limits.AntiExploit && np.Science < -0.5f))
+                    {
+                        // anti-exploit (limits.md): not paid, or the nation did not have the science (two members at once): refused, the spend refunded
+                        if (unpaid == null) { int back = Universe.TechCosts.TryGetValue(tech, out int rc) ? rc : cost; np.Science += back; unpaid = "your nation did not have the science (" + back + " refunded)"; }
+                        SendFeedTo(c, "Research of " + tech + " refused: " + unpaid, FeedKind.Alert);
+                        LimitHit(c.Name, "research", tech + ": " + unpaid);
+                    }
                     else { np.Techs.Add(tech); Log(c.Name + " researched " + tech + " for " + NationKey(c.Name)); }
                     _universeDirty = true;
                     BroadcastProgress(c.Name);
+                    break;
+                }
+                case MsgType.Reference:
+                {
+                    if (!c.InUniverse) break;
+                    int n = r.GetInt();
+                    if (n <= 0 || n > ReferenceData.MaxBytes || n > r.AvailableBytes) break;
+                    var b = new byte[n]; r.GetBytes(b, n);
+                    OnReference(c, b);
                     break;
                 }
                 case MsgType.SettingsSchema:
@@ -647,7 +669,10 @@ namespace Conjunction.Server
                     if (blob.Data == null || blob.Data.Length == 0 || blob.Data.Length > Wire.MaxVesselBytes) break;
                     if (!MayWrite(c, blob.Id)) break; // someone else is flying it; their word wins
                     // Security: inflate once, bounded; a bomb or garbage is never stored nor relayed to anyone.
-                    if (!VesselTools.Inflates(blob.Data)) { _badBlobs++; if (_badBlobs <= 5) Log(c.Name + " sent a vessel blob that does not inflate within the cap; refused"); break; }
+                    VesselFacts facts;
+                    try { facts = VesselFacts.Scan(VesselTools.Decode(blob.Data)); }
+                    catch (Exception) { _badBlobs++; if (_badBlobs <= 5) Log(c.Name + " sent a vessel blob that does not inflate within the cap; refused"); break; }
+                    if (_refused.Contains(blob.Id) && !_vessels.ContainsKey(blob.Id)) { SendRefusedRemove(c, blob.Id); break; } // limits.md: refused before
                     if (_gone.Contains(blob.Id))
                     {
                         _writer.Reset(); _writer.Put((byte)MsgType.VesselRemove); Wire.PutGuid(_writer, blob.Id);
@@ -659,15 +684,18 @@ namespace Conjunction.Server
                     // Interact on it (its own nation by default; docking guests the owner granted). Track alone never writes.
                     if (_vessels.TryGetValue(blob.Id, out rec) && !FliesOrSimulates(c, blob.Id) && LevelOf(c.Name, blob.Id) < Access.Interact)
                     { _permRefusals++; break; }
-                    if (rec == null && (_vessels.Count >= MaxVessels || OwnedBy(c.Name) >= MaxVesselsPerPlayer))
-                    { _dropped++; if (_dropped % 100 == 1) Log(c.Name + " is at the vessel limit (" + OwnedBy(c.Name) + " own, " + _vessels.Count + " in all): new vessel refused"); break; }
+                    // limits.md: every new vessel, however it was made (VAB / SPH, KSC launch dialog, split, cheat), is checked here
+                    string newOwner = rec == null ? EvaOwner(blob) : null; if (rec == null && newOwner.Length == 0) newOwner = c.Name;
+                    if (rec == null ? !AdmitNewVessel(c, blob, facts, newOwner) : !AdmitWrite(c, rec, blob, facts)) break;
+                    bool announce = false;
                     if (rec == null)
                     {
-                        string owner = EvaOwner(blob); if (owner.Length == 0) owner = c.Name;
+                        string owner = newOwner;
                         rec = new VesselRecord { Owner = owner, Nation = NationOf(owner) }; rec.Rules = Perm.Defaults(rec.Nation);
                         _vessels[blob.Id] = rec;
                         SendMeta(null, blob.Id, rec);
-                        Log(c.Name + " added vessel '" + blob.Name + "' " + blob.Id.ToString("N").Substring(0, 8) + " (" + blob.Data.Length + " bytes)");
+                        Log(c.Name + " added vessel '" + blob.Name + "' " + blob.Id.ToString("N").Substring(0, 8) + " (" + blob.Data.Length + " bytes, " + facts.Parts + " parts, " + (facts.Type.Length > 0 ? facts.Type : "?") + ")");
+                        announce = !facts.IsDebris && !facts.Exempt && c.InUniverse; // limits.md: fresh counts for the launch check, once stored
                     }
                     // changedUT never goes back (a write from a player behind it cannot make it "older")
                     if (double.IsNaN(blob.ChangedUT) || double.IsInfinity(blob.ChangedUT)) blob.ChangedUT = 0;
@@ -676,7 +704,8 @@ namespace Conjunction.Server
                     // A write from a player behind the last change is refused: that vessel is a ghost to them (design.md 4.1).
                     if (rec.Blob != null && blob.ChangedUT < rec.Blob.ChangedUT - Wire.GhostToleranceS) { _staleWrites++; break; }
                     if (rec.Blob != null && rec.Blob.ChangedUT > blob.ChangedUT) blob.ChangedUT = rec.Blob.ChangedUT;
-                    rec.Blob = blob; rec.Dirty = true; rec.LastWriteUs = MonoClock.NowUs;
+                    rec.Blob = blob; rec.Dirty = true; rec.LastWriteUs = MonoClock.NowUs; RememberFacts(blob, facts);
+                    if (announce) SendProgress(c);
                     _writer.Reset(); _writer.Put((byte)MsgType.VesselUpdate); Wire.PutVessel(_writer, blob);
                     RelayVisible(c, rec);
                     // Nobody flies it: whoever just wrote it is its custodian from now on.
@@ -706,7 +735,10 @@ namespace Conjunction.Server
                         c.Peer.Send(_writer, DeliveryMethod.ReliableOrdered);
                         break;
                     }
-                    _vessels.Remove(id); _deletedVessels.Add(id); _gone.Add(id);
+                    if (simulating) DockCreditFor(c, rec); // docking: its parts may turn up in the vessel it joined (limits.md)
+                    bool counted = !FactsOf(rec).IsDebris;
+                    _vessels.Remove(id); _deletedVessels.Add(id); _gone.Add(id); _facts.Remove(id);
+                    if (counted) UsageChanged(rec.Owner);
                     Log(c.Name + " removed vessel '" + rec.Blob.Name + "' " + id.ToString("N").Substring(0, 8));
                     // The removal goes out BEFORE the control change: a client that first hears "you fly nothing" and only then
                     // "your vessel is gone" spends a moment believing it owns a free vessel, and reports it.
@@ -815,7 +847,7 @@ namespace Conjunction.Server
                     if (owner == null && srec != null && srec.Custodian == c.Id && LevelOf(c.Name, sid) >= Access.Interact) ok = true;
                     if (!ok) break;
                     // Security: a state with NaN or impossible numbers is not passed on (it would break every receiver).
-                    if (data[0] == (byte)MsgType.State) { var chk = VesselState.Read(new NetDataReader(data, 1, data.Length)); if (!chk.Sane()) { c.BadStates++; break; } }
+                    if (data[0] == (byte)MsgType.State) { var chk = VesselState.Read(new NetDataReader(data, 1, data.Length)); if (!chk.Sane()) { c.BadStates++; break; } CheckTeleport(c, chk); }
                     // Security: a hidden vessel's motion goes only to players who may see it.
                     foreach (var other in _conns.Values)
                         if (other.InUniverse && other != c && (srec == null || Visible(other, srec))) other.Peer.Send(data, DeliveryMethod.Sequenced);
@@ -902,6 +934,7 @@ namespace Conjunction.Server
             _vessels.Remove(v.Blob.Id); _deletedVessels.Add(v.Blob.Id); _gone.Add(v.Blob.Id);
             _writer.Reset(); _writer.Put((byte)MsgType.VesselRemove); Wire.PutGuid(_writer, v.Blob.Id);
             RelayToUniverse(null);
+            UsageChanged(v.Owner);
             Log("Removed '" + v.Blob.Name + "' (kept in vessels/removed)");
             return true;
         }
@@ -918,6 +951,7 @@ namespace Conjunction.Server
                 RelayToUniverse(null);
                 n++;
             }
+            foreach (var c in _conns.Values) if (c.InUniverse) SendProgress(c); // limits.md: fresh counts
             return n;
         }
 
@@ -1033,6 +1067,9 @@ namespace Conjunction.Server
             _writer.Put(n.Techs.Count); foreach (var t in n.Techs) _writer.Put(t);
             _writer.Put(n.Progress.Count); foreach (var p in n.Progress) _writer.Put(p);
             _writer.Put(n.Facilities.Count); foreach (var f in n.Facilities) { _writer.Put(f.Key); _writer.Put(f.Value); }
+            // limits.md (trailing, older clients stop before it): the limits, then my usage, for the client's launch check
+            Limits.Write(_writer); var u = UsageOf(c.Name);
+            _writer.Put(u.Vessels); _writer.Put(u.Parts); _writer.Put(u.TotalParts); _writer.Put(u.LaunchesInWindow); _writer.Put(u.WaitSeconds);
             c.Peer.Send(_writer, DeliveryMethod.ReliableOrdered);
         }
 

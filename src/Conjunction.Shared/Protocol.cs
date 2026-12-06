@@ -95,7 +95,8 @@ namespace Conjunction.Shared
         ChatState = 56,     // S->C reliable: muted (bool), seconds left (-1 = until unmuted), reason. On join and on every change.
         // ---- M10: game settings from the web admin (GameSettings.cs) ----
         GameSettings = 39,   // S->C reliable: preset, wantSchema, n x (node, field, value). In the snapshot and on every change.
-        SettingsSchema = 40  // C->S reliable: int length + deflated JSON (SettingsSchema), only when asked
+        SettingsSchema = 40, // C->S reliable: int length + deflated JSON (SettingsSchema), only when asked
+        Reference = 60       // C->S reliable: int length + deflated JSON {partsHash, parts[], techs{id:cost}} once per entering (limits.md anti-exploit); older servers ignore it
     }
 
     /// <summary>
@@ -257,6 +258,7 @@ namespace Conjunction.Shared
     {
         public bool Removed;
         public VesselBlob Vessel; // Data is null when Removed
+        public bool Refused;      // removed because the server refused it as a new vessel (limits): recover it if I fly it
     }
 
     public static class Wire
@@ -469,7 +471,7 @@ namespace Conjunction.Shared
     public enum RemoveScope : byte { OnlyMe = 0, MyNation = 1, Anyone = 2 }
 
     /// <summary>Why a vessel left the universe (VesselRemove's optional trailing byte).</summary>
-    public enum RemoveKind : byte { Gone = 0, Recover = 1, Terminate = 2 }
+    public enum RemoveKind : byte { Gone = 0, Recover = 1, Terminate = 2, Refused = 3 } // Refused: S->C only (trailing byte of VesselRemove): the server did not take this new vessel (limits.md)
 
     /// <summary>What a Feed line is, so the client can put it where it belongs (ui.md "Notices"): Event = joins/leaves (log only),
     /// Notice = something for me (refund, found vessel, admission note), Achievement = a space-race first, Nation = a nation founded / joined,

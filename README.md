@@ -420,9 +420,24 @@ VesselMover, HyperEdit, KAS, KIS. A mod leaves the list in the release that supp
 | `AdminBind` / `AdminPort` | `127.0.0.1` / `7655` | Address and TCP port of the web admin page (see below) |
 | `AdminHosts` | *(empty)* | Extra host names the admin page answers to, such as a Tailscale MagicDNS name |
 | `AdminPassword` | *(empty)* | Type a new admin password here and restart: it is stored hashed (`AdminPasswordHash`) and this field is blanked |
+| `MaxPartsPerVessel` | `-1` (auto) | Most parts a vessel may have when it is launched or appears. Auto: 300 on a public server, no limit otherwise. `0` = no limit |
+| `MaxVesselsPerPlayer` | `-1` (auto) | Most vessels one player may own (debris, kerbals on EVA, flags and asteroids not counted). Auto: 25 public, 500 private |
+| `MaxPartsPerPlayer` | `-1` (auto) | Most parts in all of one player's vessels (debris not counted). Auto: 1500 public, no limit private |
+| `MaxPartsTotal` | `-1` (auto) | Most parts on the whole server, debris included. Auto: 8000 public, no limit private |
+| `MaxLaunches` / `LaunchWindowSeconds` | `-1` / `-1` (auto) | Launches per player per window. Auto: 3 per 120 s public, no limit private |
+| `DebrisMinutes` | `-1` (auto) | Debris nobody has loaded is removed after this many minutes. Auto: 5 public, kept private. `0` = keep |
+| `AntiExploit` | `auto` | `auto` (on when public), `on` or `off`: refuse vessels with parts the server's part list lacks, research only with the science paid, report impossible position jumps to the admin |
 
 The **reference install** is the first player who ever joins. Their KSP version, DLC and part set become the standard.
 Use `reset-reference` after changing the server's mod set.
+
+### Limits against spam
+Every new vessel is checked on the server, however it appears: launched from the VAB or SPH, from the launch-site
+dialog at the space center, split off by staging or undocking. A refused vessel is taken out of the player's game
+(a launch is recovered, as with the Recover button) and they see why, for example "You have 25 of 25 vessels: recover or
+terminate one to launch". The game also checks before a launch spawns, with the same wording. Debris counts only toward
+the server's total; debris nobody is flying near is removed after `DebrisMinutes`. Docking may grow a station past the
+per-vessel limit. Limit hits are listed on the web admin's Status page and by the `limits` console command.
 
 ### Console commands
 | Command | Does |
@@ -434,6 +449,7 @@ Use `reset-reference` after changing the server's mod set.
 | `wipe-vessels` | Remove every vessel |
 | `nation <player> <nation>` | Move a player to a nation |
 | `kerbals` | List astronauts and their owners |
+| `limits` | The limits in force, hits since start and the latest events (refusals, debris cleanup, anti-exploit reports) |
 | `race-reset` | Clear the space-race board and reset every nation's progress |
 | `backup` | Make a backup now |
 | `repairs` | Count of universe checks and repairs |
@@ -511,7 +527,10 @@ The server is meant to be safe to host for strangers.
 - **Permissions are checked on the server.** A modified client still cannot change, delete or watch vessels it has no
   rights to.
 - Per-player rate limits, and caps on vessels per player, on progress entries and on message sizes. Flooding or garbage
-  gets a client disconnected.
+  gets a client disconnected. Limits on parts, vessels, launches and debris (see Limits against spam).
+- **Anti-exploit checks** (on by default for public servers): a vessel with a part the server's part list lacks is
+  refused; research needs the science to have been paid; a ship that moves further than its speed allows is reported to
+  the admin (never kicked automatically). Mods that only add effects or sounds to existing parts are fine.
 - **Career gains are capped** per player over time, so a cheating client cannot hand its nation unlimited funds or
   science.
 - Clock reports from a client are bounded by how fast its time could really have moved.

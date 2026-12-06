@@ -102,7 +102,8 @@ namespace Conjunction
             Ghosts.Session = _session; Ghosts.Install();
             NationView.Session = _session;
             RaceBoard.Session = _session;
-            Permissions.Session = _session;
+            Permissions.Session = _session; SpawnLimits.Session = _session;
+            try { SpawnLimits.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Launch limit hook failed (the server still checks): " + e); }
             try { Permissions.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Permission hooks failed (the rest works): " + e); }
             try { _universe.Crew.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Crew hook failed (the rest works): " + e); }
             try { _universe.Progress.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Progression hook failed (the rest works): " + e); }
@@ -152,6 +153,7 @@ namespace Conjunction
                 NationView.Update();
                 TrackingBar.Update();
                 _universe.Progress.Update();
+                SpawnLimits.Update();
                 _universe.Crew.Update();
                 _universe.Servos.Update();
             }
@@ -168,6 +170,9 @@ namespace Conjunction
                 if (!_guardLogged.TryGetValue(what, out t) || now - t > 10f) { _guardLogged[what] = now; Debug.LogError("[Conjunction] UI (" + what + "): " + e); }
             }
         }
+
+        /// <summary>Harness (conjui call LimitsProbe state|skip on|skip off): limits.md tests.</summary>
+        private static string LimitsProbe(string what) => SpawnLimits.Probe(what ?? "state");
 
         private void LateUpdate() { if (_universe != null) _universe.Servos.LateUpdate(); }
 
