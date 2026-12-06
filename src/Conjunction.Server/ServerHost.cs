@@ -28,6 +28,7 @@ namespace Conjunction.Server
             public double StateTokens = ServerHost.StatesBurst; public long DropWindowUs; public int WindowDrops, WindowStateDrops; public long StateDrops; // own budget for live states
             public double ByteTokens = ServerHost.BytesBurst, MsgTokens = ServerHost.MsgsBurst; public long BudgetUs, EnterUs = long.MinValue / 2, DigestUs = long.MinValue / 2; public int Dropped; // security
             public double[] Gains = new double[3]; public long GainSinceUs = MonoClock.NowUs; // security: gains this 10 min
+            public int Firsts; public long FirstsSinceUs = MonoClock.NowUs; // security: space-race firsts claimed this 10 min
             public float Perf = -1; public long FasterSinceUs; public long UtReportUs;
             public double ChatTokens = Chat.Burst; public long ChatUs = MonoClock.NowUs; // chat rate limit (ServerHost.Chat.cs)
             public long LostVesselUs; public Guid PendingClaim; public long PendingClaimUs; public Guid Aboard; public int BadMessages; // Aboard: the vessel their game is in (last claim, granted or not) // M7: arriving aboard by docking / boarding
@@ -291,6 +292,7 @@ namespace Conjunction.Server
         // security: totals per nation / universe and per player, and the shape of ids that become keys.
         /// <summary>Most a player may gain in 10 minutes: funds, science, reputation (stock contracts pay well under this).</summary>
         public static double[] GainLimit = { 5000000, 20000, 2000 };
+        public static int MaxFirstsPer10Min = 40;
         public static int MaxProgressEntries = 5000, MaxVessels = 5000; // per-player vessel and part limits: ServerHost.Limits.cs
         private static bool Plain(string s, string extra)
         {
@@ -555,6 +557,10 @@ namespace Conjunction.Server
                     var held = Universe.Firsts.Find(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase));
                     if (held == null && Universe.Firsts.Count >= MaxProgressEntries) break;
                     if (held != null && (ut >= held.UT - RaceFirstTolS || string.Equals(held.Player, c.Name, StringComparison.OrdinalIgnoreCase))) break;
+                    // security: a real game reaches a handful of firsts per flight. A client claiming them by the hundred would fill
+                    // the board (MaxProgressEntries) so nobody could record a first again, and rewrite the universe file each time.
+                    long nowF = MonoClock.NowUs; if (nowF - c.FirstsSinceUs > 600000000) { c.FirstsSinceUs = nowF; c.Firsts = 0; }
+                    if (++c.Firsts > MaxFirstsPer10Min) { if (c.Firsts == MaxFirstsPer10Min + 1) Log(c.Name + " claims more space-race firsts than a game can reach (" + MaxFirstsPer10Min + " in 10 min): further claims ignored"); break; }
                     string was = held == null ? null : (held.Nation.Length > 0 ? held.Nation : held.Player) + " (" + held.Player + ")";
                     if (held == null) Universe.Firsts.Add(held = new RaceFirstRecord { Path = path });
                     held.Nation = nation; held.Player = c.Name; held.Utc = DateTime.UtcNow; held.UT = ut;

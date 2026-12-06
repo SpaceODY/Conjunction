@@ -451,7 +451,7 @@ namespace Conjunction.Launcher.Sync
                 }
                 else
                 {
-                    Regex re = findRe != null ? new Regex(findRe) : null;
+                    Regex re = findRe != null ? SafeRegex(findRe) : null;
                     Func<string, bool> hit = p => re != null ? re.IsMatch(p) : Last(p) == find;
                     root = dirs.Where(hit).Concat(matchFiles ? files.Where(hit) : Enumerable.Empty<string>())
                         .OrderBy(p => p.Count(c => c == '/')).ThenBy(p => p, StringComparer.Ordinal).FirstOrDefault();
@@ -461,8 +461,8 @@ namespace Conjunction.Launcher.Sync
                 string asName = MiniJson.Str(st, "as");
                 if (asName != null && (asName.Contains("/") || asName.Contains("\\") || asName == ".." || asName == "." || asName.Length == 0))
                     throw new InvalidDataException(m + ": bad \"as\" name.");
-                var filter = List(st, "filter"); var filterRe = List(st, "filter_regexp").Select(x => new Regex(x)).ToList();
-                var only = List(st, "include_only"); var onlyRe = List(st, "include_only_regexp").Select(x => new Regex(x)).ToList();
+                var filter = List(st, "filter"); var filterRe = List(st, "filter_regexp").Select(SafeRegex).ToList();
+                var only = List(st, "include_only"); var onlyRe = List(st, "include_only_regexp").Select(SafeRegex).ToList();
 
                 string name = asName ?? Last(root);
                 foreach (var f in files)
@@ -503,11 +503,15 @@ namespace Conjunction.Launcher.Sync
             throw new InvalidDataException(m + " installs to \"" + installTo + "\", outside GameData. The launcher only installs into GameData; install this one by hand.");
         }
 
+        // security: install directives come from the CKAN index; a pattern that backtracks without end must not hang the launcher.
+        private static Regex SafeRegex(string pattern) => new Regex(pattern, RegexOptions.None, TimeSpan.FromSeconds(2));
+
         private static void CheckTarget(string target, CkanModule m)
         {
             var parts = target.Split('/');
             if (parts.Length < 2 || !parts[0].Equals("GameData", StringComparison.Ordinal)) throw new InvalidDataException(m + ": would write outside GameData (" + target + ").");
-            if (parts.Any(s => s.Length == 0 || s == "." || s == ".." || s.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
+            // security: Windows drops trailing dots and spaces from a name, so "Squad." or "Conjunction " would land in the real folder.
+            if (parts.Any(s => s.Length == 0 || s == "." || s == ".." || s.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || s.EndsWith(".") || s.EndsWith(" ")))
                 throw new InvalidDataException(m + ": unsafe path " + target + ".");
             if (parts.Length >= 2 && parts[0].Equals("GameData", StringComparison.OrdinalIgnoreCase)
                 && (parts[1].Equals("Squad", StringComparison.OrdinalIgnoreCase) || parts[1].Equals("SquadExpansion", StringComparison.OrdinalIgnoreCase)))

@@ -258,15 +258,21 @@ namespace Conjunction.Server
 
         private sealed class BadRequest : Exception { public int Status; public BadRequest(int s, string m) : base(m) { Status = s; } }
 
+        public static int HeaderDeadlineMs = 15000;
+
         /// <summary>Read one request: headers up to 16 KB, a Content-Length body up to 256 KB. No chunked bodies.</summary>
         public static Request Read(Stream s, Func<Request, int> bodyLimit = null)
         {
+            // security: the socket timeout only bounds each read, so a client sending one byte every few seconds could hold
+            // a connection slot for hours. The whole request has a deadline: headers in 15 s, then the body at 16 KB/s or better.
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             var head = new MemoryStream();
             int matched = 0;
             while (true)
             {
                 int b = s.ReadByte();
                 if (b < 0) throw new IOException("closed");
+                if (clock.ElapsedMilliseconds > HeaderDeadlineMs) throw new IOException("slow request");
                 head.WriteByte((byte)b);
                 if (head.Length > MaxHeaderBytes) throw new BadRequest(431, "headers too large");
                 matched = (b == '\r' && (matched == 0 || matched == 2)) || (b == '\n' && (matched == 1 || matched == 3)) ? matched + 1 : (b == '\r' ? 1 : 0);
@@ -299,7 +305,12 @@ namespace Conjunction.Server
                 if (len > (bodyLimit == null ? MaxBodyBytes : bodyLimit(req))) throw new BadRequest(413, "body too large");
                 req.Body = new byte[len];
                 int got = 0;
-                while (got < len) { int n = s.Read(req.Body, got, len - got); if (n <= 0) throw new IOException("closed"); got += n; }
+                long bodyDeadline = clock.ElapsedMilliseconds + HeaderDeadlineMs + len / 16L;
+                while (got < len)
+                {
+                    int n = s.Read(req.Body, got, len - got); if (n <= 0) throw new IOException("closed"); got += n;
+                    if (clock.ElapsedMilliseconds > bodyDeadline) throw new IOException("slow request");
+                }
             }
             return req;
         }

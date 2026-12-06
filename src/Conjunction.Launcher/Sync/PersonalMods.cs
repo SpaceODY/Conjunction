@@ -251,7 +251,7 @@ namespace Conjunction.Launcher.Sync
                     if (slash <= 0) { skipped.Add(p); continue; }                       // a loose file at GameData's top
                     string name = p.Substring(0, slash), inner = p.Substring(slash + 1);
                     var segs = p.Split('/');
-                    if (segs.Any(s => s.Length == 0 || s == "." || s == ".." || s.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
+                    if (segs.Any(s => s.Length == 0 || s == "." || s == ".." || s.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || s.EndsWith(".") || s.EndsWith(" ")))
                         return "It contains an unsafe path (" + p + "); refused.";
                     if (Reserved.Contains(name, StringComparer.OrdinalIgnoreCase)) { if (!skipped.Contains(name + "/")) skipped.Add(name + "/"); continue; }
                     if (!byName.TryGetValue(name, out var fo)) byName[name] = fo = new ImportFolder { Name = name };

@@ -44,6 +44,32 @@ namespace Conjunction.Server
             Log("Made a new server identity (" + ServerKeyPath + "). Back it up with the universe: if it changes, every player is warned.");
         }
 
+        // New accounts (a name and key this server has never seen): a total, and a rate per source address. Players behind a
+        // tunnel (playit.gg) all arrive from this machine's own address, so loopback only counts toward the total.
+        public static int MaxAccounts = 5000, NewAccountsPerAddressPerHour = 10;
+        private readonly Dictionary<IPAddress, (long sinceUs, int n)> _newAccounts = new Dictionary<IPAddress, (long, int)>();
+
+        private string NewAccountRefused(IPAddress ip, long now)
+        {
+            if (Universe.Players.Count >= MaxAccounts)
+                return "This server has reached its limit of " + MaxAccounts + " player accounts. Ask the host to remove unused ones (Forget player).";
+            (long sinceUs, int n) e;
+            if (ip != null && ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+            if (ip != null && !IPAddress.IsLoopback(ip) && _newAccounts.TryGetValue(ip, out e) && now - e.sinceUs <= 3600000000L && e.n >= NewAccountsPerAddressPerHour)
+                return "Too many new players joined from your address in the last hour. Try again later.";
+            return null;
+        }
+
+        private void NoteNewAccount(IPAddress ip, long now)
+        {
+            if (ip != null && ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+            if (ip == null || IPAddress.IsLoopback(ip)) return;
+            if (_newAccounts.Count > 4096) _newAccounts.Clear();
+            (long sinceUs, int n) e;
+            if (!_newAccounts.TryGetValue(ip, out e) || now - e.sinceUs > 3600000000L) e = (now, 0);
+            e.n++; _newAccounts[ip] = e;
+        }
+
         private void PruneSessions(long now)
         {
             if (now < _nextPruneUs) return;
@@ -153,7 +179,15 @@ namespace Conjunction.Server
                         : "'" + h.PlayerName + "' was made by another copy of Conjunction 0.10 (the old secret does not match). Ask the host to release the name, or pick another.";
                 }
             }
-            else { a.Name = h.PlayerName; a.BindKey = true; }
+            else
+            {
+                // security: a new account. Bounded in total and per source address, so strangers on a server without a
+                // password cannot grow the universe file without end by joining under new names and keys.
+                reason = RefuseReason.ServerFull;
+                string full = NewAccountRefused(from?.Address, MonoClock.NowUs);
+                if (full != null) return full;
+                a.Name = h.PlayerName; a.BindKey = true;
+            }
 
             reason = RefuseReason.NameInUse;
             foreach (var c in _conns.Values)
@@ -171,6 +205,7 @@ namespace Conjunction.Server
             {
                 known = new KnownPlayer { PublicKey = a.Key, FirstSeenUtc = DateTime.UtcNow };
                 Universe.Players[a.Name] = known;
+                NoteNewAccount(c.Peer?.Address, MonoClock.NowUs);
                 Log("New player " + a.Name + " (key " + ShortKey(a.Key) + ")");
             }
             else if (a.BindKey && string.IsNullOrEmpty(known.PublicKey))

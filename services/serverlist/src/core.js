@@ -141,8 +141,25 @@ export function parsePunch(text) {
 }
 
 /** SHA-256(salt + ip), hex, first 32 chars: rate limits without storing anyone's address. */
+/** What a per-address limit counts by: an IPv4 address as it is, an IPv6 address by its /64. A home or a rented
+ *  machine has a whole /64 (2^64 addresses), so counting each address alone would be no limit at all. */
+export function rateKey(ip) {
+  const t = String(ip || "").trim().toLowerCase();
+  if (t.indexOf(":") < 0) return t;
+  const m = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(t);
+  if (m) return m[1];
+  const halves = t.split("%")[0].split("::");
+  if (halves.length > 2) return t;
+  const head = halves[0] ? halves[0].split(":") : [], tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  if (tail.length && tail[tail.length - 1].indexOf(".") >= 0) tail.splice(tail.length - 1, 1, "0", "0");   // embedded IPv4 = two groups
+  const fill = halves.length === 2 ? Math.max(0, 8 - head.length - tail.length) : 0;
+  const groups = head.concat(new Array(fill).fill("0"), tail);
+  if (groups.length !== 8 || groups.some(g => !/^[0-9a-f]{1,4}$/.test(g))) return t;
+  return groups.slice(0, 4).map(g => parseInt(g, 16).toString(16)).join(":") + "::/64";
+}
+
 export async function ipTag(ip, salt) {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode((salt || "") + "|" + (ip || "")));
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode((salt || "") + "|" + rateKey(ip)));
   return [...new Uint8Array(d)].slice(0, 16).map(b => b.toString(16).padStart(2, "0")).join("");
 }
 

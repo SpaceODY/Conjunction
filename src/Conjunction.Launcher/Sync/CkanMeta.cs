@@ -260,6 +260,8 @@ namespace Conjunction.Launcher.Sync
     /// <summary>Minimal ustar/pax reader: calls back with each regular file's path and a lazy reader for its bytes.</summary>
     public static class Tar
     {
+        public const int MaxEntryBytes = 8 << 20;   // security: only small text entries are ever read into memory; larger ones are skipped unread
+
         public static void Read(Stream s, Action<string, Func<byte[]>> onFile)
         {
             var h = new byte[512]; string longName = null;
@@ -277,7 +279,7 @@ namespace Conjunction.Launcher.Sync
                 byte[] body = null; bool read = false;
                 Func<byte[]> data = () =>
                 {
-                    if (!read) { body = new byte[size]; if (!Fill(s, body, (int)size)) throw new EndOfStreamException(); read = true; }
+                    if (!read) { if (size > MaxEntryBytes) throw new InvalidDataException("tar: entry too large"); body = new byte[size]; if (!Fill(s, body, (int)size)) throw new EndOfStreamException(); read = true; }
                     return body;
                 };
                 if (type == 'x' || type == 'L')

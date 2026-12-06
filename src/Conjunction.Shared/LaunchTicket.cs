@@ -100,7 +100,9 @@ namespace Conjunction.Shared
         {
             host = ""; port = Protocol.DefaultPort;
             string t = (text ?? "").Trim();
-            if (t.Length == 0 || t.IndexOf(' ') >= 0) return false;
+            if (t.Length == 0) return false;
+            // security: the address ends up on KSP's command line, so nothing that could end or split an argument
+            foreach (char ch in t) if (ch <= ' ' || ch == '"' || ch == '\'' || ch == '\\' || ch == '/' || ch == 0x7f || char.IsWhiteSpace(ch) || char.IsControl(ch)) return false;
             int c = t.LastIndexOf(':');
             if (t.StartsWith("[") && t.Contains("]"))
             {
