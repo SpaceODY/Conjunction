@@ -8,7 +8,7 @@ namespace Conjunction.Server
     {
         public static int Main(string[] args)
         {
-            string dataDir = "data"; int port = -1; bool selftest = false; int waitPid = 0;
+            string dataDir = null; int port = -1; bool selftest = false; int waitPid = 0;
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--data" && i + 1 < args.Length) dataDir = args[++i];
@@ -18,10 +18,13 @@ namespace Conjunction.Server
                 else if (args[i] == "--wait-pid" && i + 1 < args.Length) int.TryParse(args[++i], out waitPid);
                 else if (args[i] == "--help" || args[i] == "-h")
                 {
-                    Console.WriteLine("ConjunctionServer [--data <folder>] [--port <udp port>]\nSettings: <folder>/config.json. Web admin: http://127.0.0.1:7655/ (AdminBind / AdminPort in config.json).\n" + Commands.Help);
+                    Console.WriteLine("ConjunctionServer [--data <folder>] [--port <udp port>]\nData folder: %APPDATA%/ConjunctionServer or ~/.local/share/conjunction-server unless --data is given; settings in its config.json. Web admin: http://127.0.0.1:7655/ (AdminBind / AdminPort in config.json).\n" + Commands.Help);
                     return 0;
                 }
             }
+
+            // Data lives outside the program folder so an upgrade or reinstall never touches it (DataFolder; an old ./data is copied once).
+            dataDir = DataFolder.Resolve(dataDir, s => Console.WriteLine(s));
 
             // Upgrade (Updater): the new build first proves it can read this data folder, then replaces the old one.
             if (selftest)
@@ -34,7 +37,16 @@ namespace Conjunction.Server
 
             var host = new ServerHost(dataDir);
             host.Log = line => { Console.WriteLine("[" + DateTime.Now.ToString("HH:mm:ss") + "] " + line); WebAdmin.AddLog(line); };
-            if (!host.Start(port)) return 1;
+            host.Log("Data folder: " + System.IO.Path.GetFullPath(dataDir));
+            // A just-installed upgrade runs on trial: if it fails to start, or an earlier start of it never confirmed, the old file goes back.
+            string exe = Updater.ExePath;
+            if (Updater.SingleFile && Updater.BeginTrial(dataDir, exe, host.Log)) return Updater.Restart();
+            long trialEnds = System.IO.File.Exists(System.IO.Path.Combine(dataDir, Updater.PendingFile)) ? Environment.TickCount64 + 60000 : 0;
+            if (!host.Start(port))
+            {
+                if (Updater.SingleFile && Updater.FailTrial(dataDir, exe, host.Log, "the new build could not start")) return Updater.Restart();
+                return 1;
+            }
 
             // M10 web admin: its own TCP port, this machine only unless config.json says otherwise (webadmin.md).
             WebAdmin admin = null;
@@ -42,9 +54,7 @@ namespace Conjunction.Server
             {
                 string fresh = WebAdmin.PreparePassword(host);
                 admin = new WebAdmin(host);
-                if (admin.Start() && fresh != null)
-                    // Console only: never into the log ring, command-output.txt or the web page.
-                    Console.WriteLine("\n  Web admin password (shown once): " + fresh + "\n  Change it on the page's Settings tab or with: admin-password <new>\n");
+                if (admin.Start() && fresh != null) Console.WriteLine(Environment.NewLine + "  " + fresh + Environment.NewLine);
             }
 
             bool running = true;
@@ -77,6 +87,7 @@ namespace Conjunction.Server
             while (running)
             {
                 host.Tick();
+                if (trialEnds > 0 && Environment.TickCount64 >= trialEnds) { trialEnds = 0; Updater.ConfirmTrial(dataDir, host.Log); }
                 if (admin != null) { admin.RunPending(); if (admin.StopRequested || admin.RestartRequested) running = false; }
                 if (Environment.TickCount64 >= nextFilePoll)
                 {

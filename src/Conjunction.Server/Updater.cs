@@ -201,11 +201,15 @@ namespace Conjunction.Server
                 string why = SelfTest(fresh, host.DataDir, tag);
                 if (why != null) { TryDelete(fresh); return why; }
 
-                Step("Backing up the universe");
+                Step("Backing up the data folder");
                 if (onMain(() => host.Backup()) == null) { TryDelete(fresh); return "The backup failed (see the log): nothing was changed."; }
+                string copy = onMain(() => { try { return Snapshot(host.DataDir, Current, tag); } catch (Exception e) { host.Log("ERROR copying the data folder: " + e.Message); return null; } }) as string;
+                if (copy == null) { TryDelete(fresh); return "The data folder could not be copied (see the log): nothing was changed."; }
+                host.Log("Data folder copied to " + copy + " before the upgrade");
 
                 Step("Swapping the server file");
                 Swap(exe, fresh);
+                MarkPending(host.DataDir, Current, tag);
                 host.Log("Upgraded the server file to " + tag + " (old one kept as " + Path.GetFileName(PrevPath) + "). Restarting.");
                 Step("Restarting");
                 return null;
@@ -230,6 +234,72 @@ namespace Conjunction.Server
         }
 
         private void Step(string s) { State = "working"; Message = s; }
+
+        // -------------------------------------------------------------- data safety (an update never loses data)
+
+        public const string PendingFile = "upgrade-pending.txt";
+        public const int UpgradeCopiesKept = 3;
+        public static string UpgradeBackupDir(string dataDir) => Path.Combine(dataDir, "upgrade-backups");
+
+        /// <summary>Main thread, after Backup() flushed the vessels. Copies the whole data folder (config, admin password hash,
+        /// bans, identities, universe, vessels, modpack) except backups, caches and older upgrade copies; keeps the newest few.</summary>
+        public static string Snapshot(string dataDir, string from, string to)
+        {
+            string root = UpgradeBackupDir(dataDir);
+            string dest = Path.Combine(root, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + from.TrimStart('v', 'V') + "-to-" + (to ?? "").TrimStart('v', 'V'));
+            DataFolder.CopyTree(dataDir, dest, n => n == "backups" || n == "cache" || n == "upgrade-backups");
+            var all = Directory.GetDirectories(root); Array.Sort(all, StringComparer.Ordinal);
+            for (int i = 0; i < all.Length - UpgradeCopiesKept; i++) try { Directory.Delete(all[i], true); } catch (Exception) { }
+            return dest;
+        }
+
+        /// <summary>After the swap: the next start runs the new build "on trial" until it has run a while (ConfirmTrial).</summary>
+        public static void MarkPending(string dataDir, string from, string to) =>
+            File.WriteAllLines(Path.Combine(dataDir, PendingFile), new[] { from, to ?? "", "0" });
+
+        /// <summary>At start. A pending upgrade that already had a start which never confirmed (it crashed or hung) is undone:
+        /// the previous program file goes back. Returns true when it rolled back (the caller restarts into the old build).</summary>
+        public static bool BeginTrial(string dataDir, string exe, Action<string> log)
+        {
+            string p = Path.Combine(dataDir, PendingFile);
+            if (!File.Exists(p)) return false;
+            var l = File.ReadAllLines(p);
+            int attempts = 0; if (l.Length > 2) int.TryParse(l[2], out attempts);
+            attempts++;
+            string to = l.Length > 1 ? l[1] : "?";
+            if (attempts >= 2) return FailTrial(dataDir, exe, log, "the upgrade to " + to + " did not keep running");
+            File.WriteAllLines(p, new[] { l.Length > 0 ? l[0] : "?", to, attempts.ToString() });
+            log?.Invoke("Running the upgrade to " + to + " on trial: it is kept once the server has run for a minute.");
+            return false;
+        }
+
+        /// <summary>The new build could not start: put the previous program file back. True when it did.</summary>
+        public static bool FailTrial(string dataDir, string exe, Action<string> log, string why)
+        {
+            string p = Path.Combine(dataDir, PendingFile);
+            if (!File.Exists(p)) return false;
+            TryDelete(p);
+            string prev = exe + ".prev", failed = exe + ".failed";
+            if (!File.Exists(prev)) { log?.Invoke("Upgrade failed (" + why + ") and there is no previous program file to go back to."); return false; }
+            try
+            {
+                TryDelete(failed);
+                File.Move(exe, failed);
+                try { File.Move(prev, exe); } catch (Exception) { File.Move(failed, exe); throw; }
+            }
+            catch (Exception e) { log?.Invoke("Upgrade failed (" + why + ") and going back failed too: " + e.Message); return false; }
+            log?.Invoke("Upgrade undone: " + why + ". The previous program file is back; the failed one is kept as " + Path.GetFileName(failed) + ". Data was not touched.");
+            return true;
+        }
+
+        /// <summary>The new build has run long enough: the upgrade stays.</summary>
+        public static void ConfirmTrial(string dataDir, Action<string> log)
+        {
+            string p = Path.Combine(dataDir, PendingFile);
+            if (!File.Exists(p)) return;
+            TryDelete(p);
+            log?.Invoke("Upgrade to " + Current + " confirmed.");
+        }
 
         /// <summary>exe -> .prev, fresh -> exe. A running file can be renamed on Windows and Linux.</summary>
         private static void Swap(string exe, string fresh)

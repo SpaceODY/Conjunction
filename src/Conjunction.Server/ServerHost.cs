@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
@@ -1201,15 +1202,32 @@ namespace Conjunction.Server
             if (Universe.Players.TryGetValue(h.PlayerName, out known) && known.SecretHash != Hashing.Sha256Hex(h.Secret))
                 return "The name '" + h.PlayerName + "' belongs to another player on this server. Pick a different name.";
 
+            // A published mod list (web admin Mods tab) replaces the first joiner's install for the KSP version and part checks:
+            // the launcher makes every player's GameData match the list before KSP starts.
+            bool listed = ModPackPublished;
+            if (listed && ModPack != null && ModPack.KspVersion.Length > 0 && h.KspVersion != ModPack.KspVersion)
+            {
+                reason = RefuseReason.KspVersionMismatch;
+                return "This server runs KSP " + ModPack.KspVersion + ", you have KSP " + h.KspVersion + ".";
+            }
+            if (listed)
+            {
+                // The host chose which expansions this universe needs (Mods tab). Having more is fine.
+                reason = RefuseReason.DlcMismatch;
+                var have = (h.Dlc ?? "").Split(',');
+                foreach (var d in RequiredDlc() ?? new List<(string game, string title)>())
+                    if (!have.Contains(d.game, StringComparer.OrdinalIgnoreCase))
+                        return "This server requires the " + d.title + " expansion for KSP. It is sold by the game's publisher and cannot be downloaded through Conjunction: buy it, install it, then join.";
+            }
             if (Universe.HasReference)
             {
                 reason = RefuseReason.KspVersionMismatch;
-                if (h.KspVersion != Universe.KspVersion)
+                if (!listed && h.KspVersion != Universe.KspVersion)
                     return "This universe runs KSP " + Universe.KspVersion + ", you have KSP " + h.KspVersion + ".";
                 reason = RefuseReason.DlcMismatch;
-                if (h.Dlc != Universe.Dlc)
+                if (!listed && h.Dlc != Universe.Dlc)
                     return "DLC mismatch. Universe: [" + Universe.Dlc + "], you: [" + h.Dlc + "].";
-                if (h.PartsHash != Universe.PartsHash && Config.PartsCheck != "off")
+                if (!listed && h.PartsHash != Universe.PartsHash && Config.PartsCheck != "off")
                 {
                     string text = "Your part list differs from the universe (" + h.PartCount + " parts vs " + Universe.PartCount + "). Everyone needs the same part mods and ModuleManager patches.";
                     if (Config.PartsCheck == "warn") warning = text;
@@ -1367,15 +1385,20 @@ namespace Conjunction.Server
                 ModPack = ModPack.Parse(json);
             }
             catch (Exception e) { Log("modpack.ckan is not a valid CKAN modpack: " + e.Message + ". Not starting."); return false; }
+            // One summary line; only problems are named one by one (no long list of mod names).
+            int tested = 0, untested = 0;
             foreach (var d in ModPack.Depends)
             {
                 var b = ModCompat.FindBlocked(d.Id);
                 if (b != null) { Log("modpack requires " + d.Id + ", which is known not to work with Conjunction (" + b.Why + "). Not starting."); return false; }
                 string ver;
                 if (ModCompat.IsDlc(d.Id)) { Log("Requires the " + ModCompat.FindDlc(d.Id).Name + " expansion (players import it from their own KSP)."); continue; }
-                if (!ModCompat.Verified.TryGetValue(d.Id, out ver)) Log("Warning: " + d.Id + " is not verified with Conjunction yet.");
-                else if (d.Version != null && ModCompat.CompareVersions(d.Version, ver) > 0) Log("Warning: " + d.Id + " " + d.Version + " is newer than the verified " + ver + ".");
+                if (RequiredMods.Contains(d.Id, StringComparer.OrdinalIgnoreCase)) continue;
+                if (!ModCompat.Verified.TryGetValue(d.Id, out ver)) untested++;
+                else if (d.Version != null && ModCompat.CompareVersions(d.Version, ver) > 0) Log("Warning: " + d.Id + " " + d.Version + " is newer than " + ver + ", the version tested with Conjunction.");
+                else tested++;
             }
+            if (tested + untested > 0) Log("Mods: " + tested + " tested with Conjunction, " + untested + " not tested yet.");
             var packed = ModPack.Compress(json);
             if (ModPackQuery.PageCount(packed) > ModPackQuery.MaxPages) { Log("modpack.ckan is too large to serve. Not starting."); return false; }
             _modPackPacked = packed;

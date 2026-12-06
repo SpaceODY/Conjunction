@@ -53,6 +53,10 @@
   </aside>
   <main class="main">
     <div id="offline" class="offline" role="alert" hidden>The server is not answering. The page tries again every few seconds.</div>
+    <div id="pw-banner" class="notice banner" role="status" hidden>
+      <span>This page can be opened from other machines and still uses the default password, <b>admin</b>. Set your own.</span>
+      <span class="row"><button id="pw-banner-go" class="small">Change it</button><button id="pw-banner-off" class="small ghost">Dismiss</button></span>
+    </div>
     <header class="page-head">
       <h1 id="page-title">Status</h1>
     </header>
@@ -68,6 +72,7 @@
     <section id="tab-console" class="tab" hidden>
       <div class="card">
         <p class="hint">The same commands as the server console. Type <code>help</code> for the list.</p>
+        <div class="row end"><button type="button" class="small ghost reveal-lines">Show addresses</button></div>
         <pre id="console-out" class="term" aria-live="polite"></pre>
         <form id="console-form" class="cmdline">
           <span class="prompt" aria-hidden="true">&gt;</span>
@@ -80,7 +85,8 @@
       <div class="card">
         <div class="row between">
           <input id="log-filter" type="search" placeholder="Filter lines" aria-label="Filter log lines">
-          <label class="check"><input type="checkbox" id="log-follow" checked> Follow new lines</label>
+          <span class="row"><button type="button" class="small ghost reveal-lines">Show addresses</button>
+          <label class="check"><input type="checkbox" id="log-follow" checked> Follow new lines</label></span>
         </div>
         <pre id="log-out" class="term tall"></pre>
       </div>

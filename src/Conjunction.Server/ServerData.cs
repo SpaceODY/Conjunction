@@ -35,9 +35,13 @@ namespace Conjunction.Server
         public string AdminBind { get; set; } = "127.0.0.1";
         public int AdminPort { get; set; } = 7655;
         /// <summary>Type a new admin password here and restart: the server hashes it into AdminPasswordHash and blanks this field.
-        /// Empty and no hash yet = a random one is made and printed on the console once.</summary>
+        /// Empty and no hash yet = the default "admin"; the page suggests changing it at sign-in (suggested, never forced).</summary>
         public string AdminPassword { get; set; } = "";
         public string AdminPasswordHash { get; set; } = "";
+        /// <summary>True while the admin password is still the default "admin".</summary>
+        public bool AdminPasswordDefault { get; set; }
+        /// <summary>The owner chose Skip on the "change your password" prompt: stop asking.</summary>
+        public bool AdminPasswordSkipped { get; set; }
         /// <summary>Extra host names the page answers to (for example a Tailscale MagicDNS name). localhost and AdminBind always work.</summary>
         public List<string> AdminHosts { get; set; } = new List<string>();
         /// <summary>A kicked player cannot rejoin for this long (their game reconnects by itself otherwise).</summary>

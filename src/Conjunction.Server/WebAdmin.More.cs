@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -159,6 +160,35 @@ namespace Conjunction.Server
         {
             switch (key)
             {
+                case "GET /api/mods": return Main(() => _host.AdminMods());
+                case "GET /api/mods/search":
+                {
+                    string q = QueryValue(req.Query, "q") ?? "";
+                    if (q.Length > 60) q = q.Substring(0, 60);
+                    var c = _host.Catalog;
+                    var items = c.Search(q, 30).Select(e =>
+                    {
+                        var st = _host.ModStatusWithDeps(e.Id, e.Versions.Count > 0 ? e.Versions[0] : "");
+                        return (object)new { id = e.Id, name = e.Name, summary = e.Abstract.Length > 200 ? e.Abstract.Substring(0, 200) + "…" : e.Abstract,
+                            license = e.License, latest = e.Versions.Count > 0 ? e.Versions[0] : "", versions = e.Versions.Take(25).ToList(), depends = e.Depends, level = st.level, text = st.text };
+                    }).ToList();
+                    return Response.Json(new { ready = c.Ready, state = c.State, items });
+                }
+                case "POST /api/mods/catalog": _host.Catalog.RefreshSoon(true, _host.Log); return Response.Json(new { ok = true });
+                case "POST /api/mods/publish":
+                {
+                    JsonElement arr;
+                    if (b.ValueKind != JsonValueKind.Object || !b.TryGetProperty("mods", out arr) || arr.ValueKind != JsonValueKind.Array) return Response.Error(400, "mods: a list");
+                    if (arr.GetArrayLength() > ServerHost.MaxListedMods) return Response.Error(400, "At most " + ServerHost.MaxListedMods + " mods");
+                    var picks = new List<KeyValuePair<string, string>>();
+                    foreach (var m in arr.EnumerateArray()) picks.Add(new KeyValuePair<string, string>(Str(m, "id"), Str(m, "version")));
+                    var dlc = new List<string>();
+                    JsonElement da;
+                    if (b.TryGetProperty("dlc", out da) && da.ValueKind == JsonValueKind.Array)
+                        foreach (var x in da.EnumerateArray()) if (x.ValueKind == JsonValueKind.String && dlc.Count < 4) dlc.Add(x.GetString());
+                    return Done(() => _host.PublishMods(picks, "web admin", dlc));
+                }
+                case "POST /api/mods/stock": return Done(() => _host.UnpublishMods("web admin"));
                 case "GET /api/wallpapers":
                     return Main(() =>
                     {

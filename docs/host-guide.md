@@ -33,7 +33,10 @@ the current build; see [status.md](status.md).*
 > **Planned:** a Linux arm64 build (Raspberry Pi class machines), and a move from .NET 8 to .NET 10. Neither changes
 > how you run the server.
 
-Everything the server keeps lives in its **data folder** (default `./data`, next to where you start it):
+Everything the server keeps lives in its **data folder**, outside the program folder so that replacing or upgrading the
+program never touches it: `%APPDATA%\ConjunctionServer` on Windows, `~/.local/share/conjunction-server` on Linux
+(`$XDG_DATA_HOME` if set), or whatever `--data <folder>` names. A server that used the old `./data` folder copies it
+there on its first start and leaves the old folder as it was, with a `MOVED.txt` inside:
 
 | Path | What |
 |---|---|
@@ -49,7 +52,7 @@ Options: `--data <folder>` and `--port <udp port>`. `--help` lists them and the 
 ## 2. Install on Windows
 
 1. Make a folder, for example `C:\ConjunctionServer`, and put `ConjunctionServer.exe` in it.
-2. Double-click it, or run it from a terminal in that folder. On first start it creates `data\config.json`.
+2. Double-click it, or run it from a terminal in that folder. On first start it creates `config.json` in the data folder (`%APPDATA%\ConjunctionServer`).
 3. **Write down the web admin password** printed in the console window on first start. It is shown only once
    ([section 7](#7-the-web-admin-page)).
 4. If Windows Firewall asks, allow it on **private** networks. If players join over the internet by port forwarding,
@@ -139,7 +142,7 @@ hosting UDP, such as many campus networks, because players connect out over Tail
 
 ## 6. Configuration
 
-Edit `data/config.json` and restart, or change settings live from the web admin page's Settings tab (most apply at
+Edit `<data>/config.json` and restart, or change settings live from the web admin page's Settings tab (most apply at
 once; ones marked *restart* need a restart).
 
 | Setting | Default | Meaning |
@@ -186,8 +189,8 @@ these ways, and never any other:
 
 ## 8. Console commands
 
-Type these in the server console, in the web admin Console tab, or append them to `data/commands.txt` (output goes to
-`data/command-output.txt`).
+Type these in the server console, in the web admin Console tab, or append them to `<data>/commands.txt` (output goes to
+`<data>/command-output.txt`).
 
 | Command | Does |
 |---|---|
@@ -214,7 +217,7 @@ Type these in the server console, in the web admin Console tab, or append them t
 install when they join. `PartsCheck` decides whether a difference is refused, warned about, or ignored. Players install
 mods themselves.
 
-> **In testing: the server modpack.** You describe the server's mods in `data/modpack.ckan`, a CKAN metapackage. The
+> **In testing: the server modpack.** You describe the server's mods in `<data>/modpack.ckan`, a CKAN metapackage. The
 > easiest way to make one is CKAN's *Export modpack* on a KSP install set up the way you want. The Conjunction
 > launcher reads it before KSP starts, tells each player what is missing, wrong or extra, and can install the
 > missing mods through CKAN, each from its author's own download site. The server never hosts mod files.
@@ -233,12 +236,12 @@ Visual-only mods such as Scatterer and EVE are each player's own choice once mod
 1. Tell players. A new Conjunction version usually needs **players and server on the same version**; mismatched
    players are refused with *protocol mismatch*.
 2. Run `backup`, then `stop` (or `sudo systemctl stop conjunction`).
-3. Replace `ConjunctionServer(.exe)`. Keep the data folder.
+3. Replace `ConjunctionServer(.exe)`. The data folder is elsewhere and is not touched.
 4. Start it again. Read the release notes for any new `config.json` settings; new ones are added with defaults.
 
 ## 11. Backups and restoring
 
-- While anyone is in the universe, the server writes a backup every `BackupMinutes` to `data/backups/<time>/`
+- While anyone is in the universe, the server writes a backup every `BackupMinutes` to `<data>/backups/<time>/`
   (`universe.json`, `config.json`, `vessels/`) and keeps the newest `BackupKeep`. `backup` makes one now.
 - Vessel changes are written to disk every few seconds, so a crash or power cut loses at most a few seconds of play.
 - Also back up the whole data folder yourself now and then (copy it while the server is stopped), especially before

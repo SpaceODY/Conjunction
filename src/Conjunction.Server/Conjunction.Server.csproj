@@ -20,5 +20,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Conjunction.Shared/Conjunction.Shared.csproj" />
+    <!-- Mods tab: the launcher's CKAN-meta reader (same archive, same version rules), shared as source -->
+    <Compile Include="../Conjunction.Launcher/Sync/CkanMeta.cs" Link="Shared/CkanMeta.cs" />
   </ItemGroup>
 </Project>

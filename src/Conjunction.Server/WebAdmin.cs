@@ -106,14 +106,17 @@ namespace Conjunction.Server
             if (password == null || password.Length < 8 || password.Length > 200) return "The admin password needs 8 to 200 characters";
             host.Config.AdminPasswordHash = HashPassword(password);
             host.Config.AdminPassword = "";
+            host.Config.AdminPasswordDefault = false; host.Config.AdminPasswordSkipped = false;
             host.SaveConfig();
             if (Current != null) lock (Current._lock) Current._sessions.Clear();
             host.Log("Web admin password changed");
             return null;
         }
 
-        /// <summary>At start: hash a password typed into config.json, or make one if there is none. Returns a new random
-        /// password to show once on the console, or null.</summary>
+        public const string DefaultPassword = "admin";
+
+        /// <summary>At start: hash a password typed into config.json, or use the default "admin" if there is none (the page
+        /// then suggests a change at sign-in). Returns a line for the console, or null.</summary>
         public static string PreparePassword(ServerHost host)
         {
             var c = host.Config;
@@ -123,13 +126,11 @@ namespace Conjunction.Server
                 if (why != null) { host.Log("AdminPassword in config.json ignored: " + why); c.AdminPassword = ""; host.SaveConfig(); }
                 else host.Log("Web admin password taken from config.json (stored hashed; the field is blank again)");
             }
-            if (!string.IsNullOrEmpty(c.AdminPasswordHash)) return null;
-            const string alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-            var sb = new StringBuilder();
-            for (int i = 0; i < 16; i++) sb.Append(alphabet[RandomNumberGenerator.GetInt32(alphabet.Length)]);
-            c.AdminPasswordHash = HashPassword(sb.ToString());
+            if (!string.IsNullOrEmpty(c.AdminPasswordHash)) return c.AdminPasswordDefault ? "Web admin password: still the default \"admin\". Change it on the page or with: admin-password <new>" : null;
+            c.AdminPasswordHash = HashPassword(DefaultPassword);
+            c.AdminPasswordDefault = true; c.AdminPasswordSkipped = false;
             host.SaveConfig();
-            return sb.ToString();
+            return "Web admin password: \"admin\" (the default). The page suggests a new one when you first sign in.";
         }
 
         // ---------------------------------------------------------------- start / stop
@@ -163,7 +164,8 @@ namespace Conjunction.Server
             new Thread(AcceptLoop) { IsBackground = true, Name = "web admin" }.Start();
             _host.Log("Web admin on http://" + _bindHost + ":" + c.AdminPort + "/" + (IPAddress.IsLoopback(addr) ? " (this machine only)" : ""));
             if (!IPAddress.IsLoopback(addr))
-                _host.Log("WARNING: the web admin listens on " + addr + ", not only this machine. Use a private address (LAN / Tailscale), never a public one, and keep it off playit.gg.");
+                _host.Log("WARNING: the web admin listens on " + addr + ", not only this machine. Use a private address (LAN / Tailscale), never a public one, and keep it off playit.gg."
+                    + (c.AdminPasswordDefault ? " Its password is still the default \"admin\": change it." : ""));
             return true;
         }
 
@@ -372,7 +374,7 @@ namespace Conjunction.Server
             string token = CookieValue(req.Header("Cookie"), CookieName);
             Session session = Find(token);
             if (req.Path == "/api/session" && !post)
-                return Response.Json(new { loggedIn = session != null, csrf = session?.Csrf ?? "" });
+                return Response.Json(new { loggedIn = session != null, csrf = session?.Csrf ?? "", password = session != null ? PasswordState() : null });
             if (session == null) return Response.Error(401, "Not signed in");
             if (post)
             {
@@ -410,7 +412,6 @@ namespace Conjunction.Server
                 case "GET /api/vessels/removed": return Main(() => _host.AdminRemovedVessels());
                 case "GET /api/backups": return Main(() => _host.AdminBackups());
                 case "GET /api/settings": return Main(() => SettingsView());
-                case "GET /api/mods": return Response.Json(new { available = false, note = "Mod list and mod sync arrive with M9." });
                 case "GET /api/log":
                 {
                     long after = 0; long.TryParse(QueryValue(req.Query, "after") ?? "0", out after);
@@ -456,6 +457,8 @@ namespace Conjunction.Server
                 case "POST /api/backups/create":
                     return Main(() => { string to = _host.Backup(); return to == null ? (object)new { error = "Backup failed: see the log" } : new { ok = true, name = Path.GetFileName(to) }; });
                 case "POST /api/settings": return Main(() => ApplySettings(b));
+                case "POST /api/password/skip":
+                    return Done(() => { _host.Config.AdminPasswordSkipped = true; _host.SaveConfig(); _host.Log("Web admin: kept the default password"); return null; });
                 case "POST /api/password":
                 {
                     string current = Str(b, "current"), next = Str(b, "next");
@@ -610,16 +613,23 @@ namespace Conjunction.Server
                 _sessions[token] = s;
             }
             OnMainQuiet(() => _host.Log("Web admin: signed in from " + who));
-            var r = Response.Json(new { ok = true, csrf = s.Csrf });
+            var r = Response.Json(new { ok = true, csrf = s.Csrf, password = PasswordState() });
             r.Extra.Add("Set-Cookie: " + CookieName + "=" + token + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" + (int)MaxSessionAge.TotalSeconds);
             return r;
+        }
+
+        /// <summary>For the page: is the password still "admin", should it ask for a change, and is the page reachable from other machines.</summary>
+        private object PasswordState()
+        {
+            var c = _host.Config;
+            return new { isDefault = c.AdminPasswordDefault, ask = c.AdminPasswordDefault && !c.AdminPasswordSkipped, exposed = !IsLoopback((c.AdminBind ?? "").Trim()) };
         }
 
         private void OnMainQuiet(Action a) { _jobs.Enqueue(new Job { Work = () => { a(); return null; } }); }
 
         // ---------------------------------------------------------------- settings (config.json)
 
-        private static readonly HashSet<string> Hidden = new HashSet<string> { "AdminPassword", "AdminPasswordHash", "AdminWallpaper" };
+        private static readonly HashSet<string> Hidden = new HashSet<string> { "AdminPassword", "AdminPasswordHash", "AdminWallpaper", "AdminPasswordDefault", "AdminPasswordSkipped" };
         private static readonly HashSet<string> NeedsRestart = new HashSet<string> { "Port", "AdminEnabled", "AdminBind", "AdminPort", "AdminHosts" };
 
         private object SettingsView()

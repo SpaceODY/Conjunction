@@ -27,6 +27,7 @@
     UpdateCheck: "Ask GitHub every 6 hours whether a newer Conjunction release is out. Sends nothing about this server.",
     AllowUpgrade: "Let this page install a new release itself (it asks for the admin password each time). Off by default.",
   };
+  const SENSITIVE = ["AdminBind", "AdminHosts", "PublicAddress"];
   const CHOICES = { PartsCheck: ["refuse", "warn", "off"], GameMode: ["career", "science", "sandbox"] };
 
   // ------------------------------------------------------------------ helpers
@@ -58,7 +59,69 @@
     const y = Math.floor(s / 9203545), d = Math.floor(s % 9203545 / 21600), hh = Math.floor(s % 21600 / 3600), m = Math.floor(s % 3600 / 60);
     return "Y" + (y + 1) + " D" + (d + 1) + " " + String(hh).padStart(2, "0") + ":" + String(m).padStart(2, "0");
   }
+  // ------------------------------------------------------------------ streamer-safe display
+  // The owner may be streaming while they use this page. Addresses (player IPs, ranges, the page's own bind address)
+  // are masked everywhere until a Show press, which hides them again by itself. Machine and identity keys are never sent here.
+  const PRIVATE4 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+  function maskIp(ip) {
+    if (ip === "127.0.0.1" || ip === "::1" || ip === "0.0.0.0") return ip;
+    if (/^\d/.test(ip)) { const p = ip.split("."); return PRIVATE4.test(ip) ? p[0] + "." + p[1] + ".•••" : "•••.•••.•••"; }
+    return "••••:••••";
+  }
+  function maskText(t) {
+    if (!t) return t;
+    t = String(t).replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?:\/\d{1,2})?\b/g, (m) => { const [ip, bits] = m.split("/"); const x = maskIp(ip); return x === ip ? m : x + (bits ? "/" + bits : ""); });
+    return t.replace(/(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?:\/\d{1,3})?/gi, (m) => {
+      if (m === "::1" || (!m.includes("::") && (m.match(/:/g) || []).length < 5)) return m; // a clock time, not an address
+      return /^::ffff:$/i.test(m) ? m : "••••:••••";
+    });
+  }
+  const SHOW_MS = 10000;
+  const revealed = new Map(); // text -> time it hides again (survives the 3 s re-render)
+  function secret(text, cls) {
+    const masked = maskText(text);
+    if (masked === text) return h("span", { class: cls, text });
+    const span = h("span", { class: cls });
+    const btn = h("button", { class: "reveal", type: "button" });
+    let t = 0;
+    const paint = () => {
+      const until = revealed.get(text) || 0, on = until > Date.now();
+      span.textContent = on ? text : masked; btn.textContent = on ? "Hide" : "Show";
+      btn.setAttribute("aria-label", on ? "Hide the address" : "Show the address");
+      clearTimeout(t); if (on) t = setTimeout(paint, until - Date.now());
+    };
+    btn.addEventListener("click", () => { if ((revealed.get(text) || 0) > Date.now()) revealed.delete(text); else revealed.set(text, Date.now() + SHOW_MS); paint(); });
+    paint();
+    return h("span", { class: "secret" }, span, btn);
+  }
+  // An input whose value is an address: drawn as dots (no layout change), with a Show button.
+  function maskedField(input) {
+    input.classList.add("masked"); input.setAttribute("autocomplete", "off"); input.setAttribute("spellcheck", "false");
+    let t = 0;
+    const btn = h("button", { class: "reveal", type: "button" }, "Show");
+    btn.addEventListener("click", () => {
+      const on = input.classList.toggle("masked") === false;
+      btn.textContent = on ? "Hide" : "Show"; clearTimeout(t);
+      if (on) t = setTimeout(() => { input.classList.add("masked"); btn.textContent = "Show"; }, SHOW_MS);
+    });
+    return h("span", { class: "secret field" }, input, btn);
+  }
+  // Log and console lines: masked unless "Show addresses" was pressed in the last 30 s.
+  let linesRevealUntil = 0;
+  function maskedLine(div, text) { div._raw = text; div.lastChild.textContent = linesRevealUntil > Date.now() ? text : maskText(text); return div; }
+  function revealLines(btn) {
+    const on = linesRevealUntil <= Date.now();
+    linesRevealUntil = on ? Date.now() + 30000 : 0;
+    const paint = () => {
+      const show = linesRevealUntil > Date.now();
+      for (const id of ["log-out", "console-out"]) for (const d of $(id).children) if (d._raw != null) d.lastChild.textContent = show ? d._raw : maskText(d._raw);
+      for (const b of document.querySelectorAll(".reveal-lines")) b.textContent = show ? "Hide addresses" : "Show addresses";
+    };
+    paint(); if (on) setTimeout(paint, 30000);
+  }
+
   function toast(text, bad) {
+    text = maskText(text);
     const t = $("toast"); t.textContent = text; t.className = "toast" + (bad ? " bad" : ""); t.hidden = false;
     clearTimeout(t._t); t._t = setTimeout(() => (t.hidden = true), 4000);
   }
@@ -149,7 +212,7 @@
         h("td", null, h("b", { text: o.name })), h("td", { text: o.nation || "-" }), h("td", { text: o.scene || "-" }),
         h("td", { text: o.flying || "-" }), h("td", { class: "mono", text: o.ping + " ms" }),
         h("td", { class: "mono", text: o.simRank >= 0 ? "#" + (o.simRank + 1) : "-" }),
-        h("td", { class: "mono muted", text: o.address }),
+        h("td", null, secret(o.address, "mono muted")),
         h("td", { class: "actions" },
           h("button", { class: "small", onclick: () => moveNation(o.name) }, "Nation"), " ",
           h("button", { class: "small danger", onclick: () => kick(o.name, p.kickMinutes) }, "Kick"), " ",
@@ -164,13 +227,13 @@
       const bans = p.bans.bans.map((b) => h("tr", null,
         h("td", { text: b.name }),
         h("td", null, h("span", { class: "pill " + (b.kick ? "warn" : "bad"), text: b.kick ? "kicked" : "banned" })),
-        h("td", { text: banKeys(b) }),
+        h("td", null, secret(banKeys(b))),
         h("td", { text: b.reason || "-" }),
         h("td", { text: b.until ? fmtDate(b.until) : "Until lifted" }),
         h("td", { class: "muted", text: fmtDate(b.since) + (b.by ? ", " + b.by : "") }),
         h("td", { class: "actions" }, h("button", { class: "small", onclick: () => act("/api/players/unban", { id: b.id }, "Lifted for " + b.name) }, "Lift"))));
       const history = p.bans.history.map((e) => h("tr", null,
-        h("td", { text: fmtDate(e.utc) }), h("td", { text: e.action }), h("td", { text: e.name }), h("td", { class: "muted", text: e.detail || "-" }), h("td", { class: "muted", text: e.by || "-" })));
+        h("td", { text: fmtDate(e.utc) }), h("td", { text: e.action }), h("td", { text: e.name }), h("td", null, secret(e.detail || "-", "muted")), h("td", { class: "muted", text: e.by || "-" })));
       el.replaceChildren(
         h("div", { class: "card" }, h("h2", { text: "Online (" + p.online.length + ")" }),
           table(["Player", "Nation", "Scene", "Flying", "Ping", "Sim rank", "Address", ""], online, "Nobody is online.")),
@@ -246,10 +309,13 @@
         if (f.type === "bool") input = h("input", { type: "checkbox", checked: f.value });
         else if (CHOICES[f.name]) input = h("select", null, CHOICES[f.name].map((c) => h("option", { value: c, text: c })));
         else if (f.type === "list") input = h("textarea", { value: (f.value || []).join("\n"), rows: "3" });
-        else input = h("input", { type: f.secret ? "password" : f.type === "number" ? "number" : "text", step: "any", value: f.value });
+        else input = h("input", { type: f.type === "number" ? "number" : "text", step: "any", value: f.value });
         if (CHOICES[f.name]) input.value = f.value;
         inputs[f.name] = { input, f };
-        grid.append(h("label", { text: f.name }), h("div", null, input, f.secret ? h("button", { class: "small ghost", type: "button", onclick: () => (input.type = input.type === "password" ? "text" : "password") }, "show") : null,
+        // The join password and the page's own address stay dotted until Show (and hide again by themselves).
+        const raw = f.type === "list" ? (f.value || []).join("") : String(f.value || "");
+        const masked = (f.secret && raw) || (SENSITIVE.includes(f.name) && raw && !/^(127\.0\.0\.1|::1|localhost)$/.test(raw)) ? maskedField(input) : input;
+        grid.append(h("label", { text: f.name }), h("div", null, masked,
           h("div", { class: "help", text: (HELP[f.name] || "") + (f.restart ? " Takes effect after a restart." : "") })));
       }
       const save = async () => {
@@ -283,7 +349,7 @@
       const out = $("log-out"), filter = $("log-filter").value.toLowerCase();
       for (const l of d.lines) {
         logAfter = l.n;
-        const line = h("div", { "data-text": l.text.toLowerCase() }, h("span", { class: "t", text: l.t + "  " }), l.text);
+        const line = maskedLine(h("div", { "data-text": l.text.toLowerCase() }, h("span", { class: "t", text: l.t + "  " }), h("span")), l.text);
         if (/error|refused|banned|kicked|wrong password/i.test(l.text)) line.classList.add("err");
         if (filter && !l.text.toLowerCase().includes(filter)) line.hidden = true;
         out.append(line);
@@ -344,9 +410,144 @@
 
     async mods(el) {
       const m = await api("/api/mods");
-      el.replaceChildren(h("div", { class: "card" }, h("h2", { text: "Mods" }), h("p", { class: "muted", text: m.note })));
+      if (!modState.dirty) { modState.draft = m.mods.map((x) => Object.assign({}, x)); modState.dlc = m.dlc.filter((d) => d.required).map((d) => d.id); }
+      modState.server = m;
+      el.replaceChildren(modListCard(m), dlcCard(m), modSearchCard(m));
+      watchCatalog(m.catalog);
     },
   };
+
+  // ------------------------------------------------------------------ mods (published as modpack.ckan for the launcher)
+  const modState = { draft: [], dlc: [], dirty: false, server: null, query: "", results: null, watching: false };
+  const REQUIRED = ["conjunction", "harmony2", "modulemanager"];
+  const LEVEL_WORD = { ok: "Tested", required: "Required", untested: "Not tested yet", newer: "Newer than tested", block: "Blocked", visual: "Visual only" };
+  const LEVEL_PILL = { ok: "ok", required: "", untested: "info", newer: "warn", block: "bad", visual: "" };
+  function levelPill(x) { return h("span", { class: "pill " + (LEVEL_PILL[x.level] || ""), text: LEVEL_WORD[x.level] || x.level, title: x.text }); }
+  function versionPicker(x, onChange, fixed) {
+    if (fixed) return h("span", { class: "mono", text: x.version || "any" });
+    const opts = [h("option", { value: "", text: "Newest that fits" })].concat((x.versions || []).map((v) => h("option", { value: v, text: v })));
+    if (x.version && !(x.versions || []).includes(x.version)) opts.push(h("option", { value: x.version, text: x.version }));
+    const sel = h("select", { class: "small", "aria-label": "Version of " + x.name }, opts);
+    sel.value = x.version || "";
+    sel.addEventListener("change", () => onChange(sel.value));
+    return sel;
+  }
+  function modRow(x, i) {
+    const fixed = REQUIRED.includes(x.id.toLowerCase());
+    const say = x.level === "newer" || x.level === "block" || x.level === "visual";
+    return h("tr", null,
+      h("td", null, h("b", { text: x.name || x.id }), x.name && x.name !== x.id ? h("div", { class: "muted small mono", text: x.id }) : null,
+        !x.inCkan ? h("div", { class: "small warn-text", text: "Not in CKAN's list: the launcher cannot install it." }) : null),
+      h("td", null, versionPicker(x, (v) => { x.version = v; markDirty(); }, fixed || x.id.toLowerCase() === "conjunction")),
+      h("td", null, levelPill(x), say ? h("div", { class: "muted small", text: x.text }) : null),
+      h("td", { class: "actions" }, fixed ? null : h("button", { class: "small", onclick: () => { modState.draft.splice(i, 1); markDirty(); } }, "Remove")));
+  }
+  function modListCard(m) {
+    // Counts, not a long list of names. Only problems and unpublished additions get their own rows; the rest sits behind "All mods".
+    const d = modState.draft;
+    const was = new Set(m.mods.map((x) => x.id.toLowerCase()));
+    const problem = (x) => x.level === "block" || x.level === "newer" || x.level === "visual" || !x.inCkan;
+    const tested = d.filter((x) => x.level === "ok" && !REQUIRED.includes(x.id.toLowerCase())).length;
+    const untested = d.filter((x) => x.level === "untested" && x.inCkan).length;
+    const issues = d.filter(problem).length;
+    const attention = d.map((x, i) => [x, i]).filter(([x]) => problem(x) || !was.has(x.id.toLowerCase()));
+    const head = h("div", { class: "row between" },
+      h("div", null, h("h2", { text: "Required mods" }),
+        h("p", { class: "muted small", text: m.published ? "Published. Players' launchers install exactly this list before KSP starts."
+          : "Stock list: Conjunction and its requirements only. Add mods below, then publish." })),
+      h("div", { class: "row" },
+        m.published ? h("button", { class: "small danger", onclick: modStock }, "Back to stock") : null,
+        h("button", { class: "primary", id: "mods-publish", disabled: !modState.dirty, onclick: modPublish }, "Publish list")));
+    const tally = h("div", { class: "mod-tally" },
+      tested || !untested ? h("div", { class: "t-ok" }, h("b", { text: String(tested) }), h("span", { text: tested === 1 ? "mod tested with Conjunction" : "mods tested with Conjunction" })) : null,
+      untested ? h("div", { class: "t-info" }, h("b", { text: String(untested) }), h("span", { text: "not tested with Conjunction yet. Most mods work; report one that misbehaves." })) : null,
+      issues ? h("div", { class: "t-warn" }, h("b", { text: String(issues) }), h("span", { text: issues === 1 ? "needs a look, listed below" : "need a look, listed below" })) : null);
+    const notes = [];
+    if (modState.dirty) notes.push(h("p", { class: "notice", text: "Not published yet. Players see the change after you publish it." }));
+    if (!m.published && m.reference) notes.push(h("p", { class: "hint", text: "Until you publish a list, the first player's install (" + m.reference + ") sets the part check. A published list replaces it." }));
+    const all = h("details", { class: "history mod-all" }, h("summary", { text: "Show all " + d.length + " mods, including Conjunction, Harmony 2 and ModuleManager" }), table(["Mod", "Version", "Status", ""], d.map(modRow)));
+    all.open = !!modState.open;
+    all.addEventListener("toggle", () => { modState.open = all.open; });
+    return h("div", { class: "card" }, head, tally, notes,
+      attention.length ? table(["Mod", "Version", "Status", ""], attention.map(([x, i]) => modRow(x, i))) : null,
+      all,
+      h("p", { class: "hint", text: "Players' launchers download each mod from its author's own host through CKAN's public list and check every file. Visual-only mods (EVE, Scatterer and the like) are never required: each player adds those." }));
+  }
+  function modSearchCard(m) {
+    const input = h("input", { type: "search", placeholder: "Search CKAN by name, like Kerbal Engineer or Near Future", value: modState.query, "aria-label": "Search mods" });
+    const out = h("div", { class: "mod-results" });
+    let t = 0;
+    input.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => modSearch(input.value, out), 250); });
+    const st = h("p", { class: "muted small", id: "catalog-state", text: catalogText(m.catalog) });
+    const card = h("div", { class: "card" },
+      h("div", { class: "row between" }, h("h2", { text: "Add mods" }),
+        h("button", { class: "small", onclick: () => act("/api/mods/catalog", {}, "Fetching CKAN's list").then(() => watchCatalog({ state: "fetching" })) }, "Refresh CKAN list")),
+      st, input, out);
+    if (modState.query) modSearch(modState.query, out);
+    return card;
+  }
+  function catalogText(c) {
+    if (!c) return "";
+    if (c.state === "ready") return "CKAN's list: " + fmtNum(c.count) + " mods for KSP 1.12.5, fetched " + fmtDate(c.updated) + ".";
+    if (c.state === "fetching") return "Fetching CKAN's public mod list (about 5 MB)…";
+    if (c.state === "indexing") return "Reading CKAN's mod list…";
+    if (c.state === "failed") return c.message || "Could not fetch CKAN's mod list.";
+    return "";
+  }
+  async function watchCatalog(c) {
+    if (modState.watching || !c || (c.state !== "fetching" && c.state !== "indexing" && c.state !== "idle")) return;
+    modState.watching = true;
+    try {
+      for (let i = 0; i < 120 && tab === "mods"; i++) {
+        await new Promise((r) => setTimeout(r, 2000));
+        const m = await api("/api/mods");
+        const el = $("catalog-state"); if (el) el.textContent = catalogText(m.catalog);
+        if (m.catalog.state === "ready" || m.catalog.state === "failed") { if (!modState.dirty) refresh(); break; }
+      }
+    } finally { modState.watching = false; }
+  }
+  async function modSearch(q, out) {
+    modState.query = q;
+    if (!q.trim()) { out.replaceChildren(); return; }
+    let r; try { r = await api("/api/mods/search?q=" + encodeURIComponent(q)); } catch (e) { return; }
+    if (!r.ready) { out.replaceChildren(h("p", { class: "empty", text: "CKAN's list is still loading." })); return; }
+    if (!r.items.length) { out.replaceChildren(h("p", { class: "empty", text: "Nothing matches “" + q + "” for KSP 1.12.5." })); return; }
+    out.replaceChildren(table(["Mod", "Version", "Status", ""], r.items.map((x) => {
+      const pick = { version: "" };
+      const listed = modState.draft.some((d) => d.id.toLowerCase() === x.id.toLowerCase());
+      const can = x.level !== "block" && x.level !== "visual" && !listed;
+      return h("tr", null,
+        h("td", null, h("b", { text: x.name }), h("span", { class: "muted small mono", text: "  " + x.id }), h("div", { class: "muted small", text: x.summary }),
+          x.depends && x.depends.length ? h("div", { class: "muted small", text: "Needs " + x.depends.join(", ") + " (the launcher installs these too)" }) : null),
+        h("td", null, can ? versionPicker(x, (v) => { pick.version = v; }) : h("span", { class: "mono muted", text: x.latest })),
+        h("td", null, levelPill(x), x.level === "block" || x.level === "visual" ? h("div", { class: "muted small", text: x.text }) : null),
+        h("td", { class: "actions" }, listed ? h("span", { class: "muted small", text: "In the list" }) : h("button", { class: "small", disabled: !can,
+          onclick: () => { modState.draft.push({ id: x.id, name: x.name, version: pick.version, versions: x.versions, level: x.level, text: x.text, inCkan: true }); markDirty(); } }, "Add")));
+    })));
+  }
+  function markDirty() { modState.dirty = true; const el = $("tab-mods"); el.replaceChildren(modListCard(modState.server), dlcCard(modState.server), modSearchCard(modState.server)); }
+  function dlcCard(m) {
+    const rows = m.dlc.map((d) => {
+      const box = h("input", { type: "checkbox", checked: modState.dlc.includes(d.id) });
+      box.addEventListener("change", () => { modState.dlc = modState.dlc.filter((x) => x !== d.id); if (box.checked) modState.dlc.push(d.id); markDirty(); });
+      return h("label", { class: "opt" }, box, h("span", null, h("b", { text: d.title + " required" }),
+        h("span", { class: "muted", text: box.checked ? "Only players who own and installed " + d.title + " can join." : "Players without " + d.title + " can join. Craft that use its parts will not load for them." })));
+    });
+    return h("div", { class: "card dlc-card" }, h("h2", { text: "Expansions" }),
+      h("p", { class: "hint", text: "Making History and Breaking Ground are sold by KSP's publisher. They are not mods: nobody may share them, so the launcher cannot install them. Each player needs their own copy." }),
+      rows);
+  }
+  async function modPublish() {
+    try { await api("/api/mods/publish", { mods: modState.draft.map((x) => ({ id: x.id, version: x.version || "" })), dlc: modState.dlc }); }
+    catch (e) { return toast(e.message, true); }
+    modState.dirty = false; toast("Mod list published"); refresh();
+  }
+  async function modStock() {
+    const v = await ask("Go back to the stock list?", "Players will need only Conjunction and its requirements. The current list is kept as modpack.ckan.old.", null, "Back to stock", true);
+    if (!v) return;
+    try { await api("/api/mods/stock", {}); } catch (e) { return toast(e.message, true); }
+    modState.dirty = false; toast("Back to the stock list"); refresh();
+  }
 
   function ruleEditor(x) {
     const box = h("div", { class: "rule-editor" });
@@ -414,7 +615,7 @@
       h("h2", { text: name ? "Ban " + name : "Ban a player" }),
       name ? null : h("label", null, "Player name", nameIn),
       h("p", { class: "label", text: "Block by" }),
-      idOpt.row, ipOpt.row, h("div", { class: "opt-extra" }, ipIn), mOpt.row,
+      idOpt.row, ipOpt.row, h("div", { class: "opt-extra" }, info.address ? maskedField(ipIn) : ipIn), mOpt.row,
       h("div", { class: "two" }, h("label", null, "How long", dur), h("label", null, "Reason", reason)),
       msg, h("div", { class: "row" }, cancel, ok));
     const d = h("dialog", null, form);
@@ -429,7 +630,7 @@
       try {
         await api("/api/players/ban", { name: who, reason: reason.value, identity: idOpt.box.checked, ip: ipOpt.box.checked, address: ipIn.value.trim(),
           machine: mOpt.box.checked, minutes: Number(dur.value) });
-      } catch (err) { msg.textContent = err.message; return; }
+      } catch (err) { msg.textContent = maskText(err.message); return; }
       d.close(); toast("Banned " + who); refresh();
     });
     d.showModal();
@@ -516,14 +717,14 @@
   function runCommand(line) { consoleChain = consoleChain.then(() => runOne(line)); }
   async function runOne(line) {
     const out = $("console-out");
-    out.append(h("div", { class: "cmd", text: "> " + line }));
+    out.append(maskedLine(h("div", { class: "cmd" }, h("span")), "> " + line));
     if (/^(stop|exit|quit)$/i.test(line.trim())) {
       const v = await ask("Stop the server?", "Everyone is disconnected and the server process exits. Start it again on the machine.", null, "Stop server", true);
       if (!v) { out.append(h("div", { class: "t", text: "cancelled" })); return; }
     }
     try {
       const d = await api("/api/console", { command: line });
-      for (const l of d.output) out.append(h("div", { text: l }));
+      for (const l of d.output) out.append(maskedLine(h("div", null, h("span")), l));
     } catch (e) { out.append(h("div", { class: "err", text: e.message })); }
     out.scrollTop = out.scrollHeight;
   }
@@ -551,21 +752,55 @@
     csrf = ""; clearInterval(timer);
     $("app").hidden = true; $("login").hidden = false; $("login-msg").textContent = msg || ""; $("pw").value = ""; $("pw").focus();
   }
-  function showApp() { $("login").hidden = true; $("app").hidden = false; select(tab); loop(); loadUpdate().catch(() => {}); }
+  function showApp(pw) { $("login").hidden = true; $("app").hidden = false; select(tab); loop(); loadUpdate().catch(() => {}); passwordCheck(pw); }
+
+  // Default password "admin": suggest a change at sign-in, never force it. Exposed beyond this machine: a banner too.
+  function passwordCheck(pw) {
+    const b = $("pw-banner");
+    b.hidden = !(pw && pw.isDefault && pw.exposed) || sessionStorage.getItem("pw-banner") === "off";
+    if (pw && pw.ask) setTimeout(passwordPrompt, 300);
+  }
+  function passwordPrompt() {
+    const nw = h("input", { type: "password", autocomplete: "new-password", "aria-label": "New password" });
+    const nw2 = h("input", { type: "password", autocomplete: "new-password", "aria-label": "New password again" });
+    const msg = h("p", { class: "msg", role: "alert" });
+    const skip = h("button", { type: "button" }, "Skip");
+    const ok = h("button", { class: "primary", type: "submit" }, "Change password");
+    const form = h("form", { method: "dialog" }, h("h2", { text: "Change the admin password" }),
+      h("p", { class: "muted", text: "This page still uses the default password, admin. We recommend your own, so nobody else who can open the page can sign in. You can also change it later under Settings." }),
+      h("label", null, "New password (8 or more characters)", nw), h("label", null, "New password again", nw2), msg, h("div", { class: "row" }, skip, ok));
+    const d = h("dialog", null, form);
+    document.body.append(d);
+    d.addEventListener("close", () => d.remove());
+    skip.addEventListener("click", async () => { try { await api("/api/password/skip", {}); } catch (e) { /* asked again next time */ } d.close(); });
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (nw.value !== nw2.value) { msg.textContent = "The two passwords differ."; return; }
+      try {
+        await api("/api/password", { current: "admin", next: nw.value });
+        const s = await api("/api/login", { password: nw.value }); csrf = s.csrf; // the change signs every session out
+      } catch (err) { msg.textContent = err.message; return; }
+      nw.value = nw2.value = ""; d.close(); $("pw-banner").hidden = true; toast("Admin password changed");
+    });
+    d.showModal(); nw.focus();
+  }
 
   document.addEventListener("DOMContentLoaded", async () => {
     applyLook();
     $("login-form").addEventListener("submit", async (e) => {
       e.preventDefault();
-      try { const d = await api("/api/login", { password: $("pw").value }); csrf = d.csrf; $("pw").value = ""; showApp(); }
+      try { const d = await api("/api/login", { password: $("pw").value }); csrf = d.csrf; $("pw").value = ""; showApp(d.password); }
       catch (err) { $("login-msg").textContent = err.message; }
     });
     $("report").addEventListener("click", report);
+    $("pw-banner-off").addEventListener("click", () => { sessionStorage.setItem("pw-banner", "off"); $("pw-banner").hidden = true; });
+    $("pw-banner-go").addEventListener("click", () => select("settings"));
+    for (const b of document.querySelectorAll(".reveal-lines")) b.addEventListener("click", () => revealLines(b));
     $("logout").addEventListener("click", async () => { try { await api("/api/logout", {}); } catch (e) { /* signed out anyway */ } showLogin("Signed out."); });
     for (const b of $("tabs").children) b.addEventListener("click", () => select(b.dataset.tab));
     $("console-form").addEventListener("submit", (e) => { e.preventDefault(); const v = $("console-in").value.trim(); $("console-in").value = ""; if (v) runCommand(v); });
     $("log-filter").addEventListener("input", () => { const f = $("log-filter").value.toLowerCase(); for (const l of $("log-out").children) l.hidden = !!f && !l.dataset.text.includes(f); });
-    try { const s = await api("/api/session"); if (s.loggedIn) { csrf = s.csrf; showApp(); } else showLogin(""); }
+    try { const s = await api("/api/session"); if (s.loggedIn) { csrf = s.csrf; showApp(s.password); } else showLogin(""); }
     catch (e) { showLogin("Cannot reach the server."); }
   });
 })();

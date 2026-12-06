@@ -280,19 +280,31 @@ you join.
 Full steps, including Linux with systemd and remote access: [Server Host Guide](docs/host-guide.md).
 
 1. Download the server for your OS from a release, or build it (see below). Windows and Linux x64 are supported.
-2. Run `ConjunctionServer` once. It creates `data/config.json` and the universe files.
-3. Edit `data/config.json` if needed, then restart.
+2. Run `ConjunctionServer` once. It creates `config.json` and the universe files in its data folder.
+3. Edit `config.json` if needed (or use the web admin page), then restart.
 4. Players connect to your address on the UDP port (default **7654**). With playit.gg, create a UDP tunnel to that port.
 
-Command-line options: `--data <folder>` (default `./data`) and `--port <udp port>`.
+Command-line options: `--data <folder>` and `--port <udp port>`.
 
-**Required mods (`data/modpack.ckan`).** The server tells the launcher which mods players need. Without this file it
+**Data folder.** Everything the server must not lose (universe, vessels, settings, the admin password hash, bans,
+player identities, the mod list, backups) lives outside the program folder, so an upgrade or a fresh download never
+touches it: `%APPDATA%\ConjunctionServer` on Windows, `~/.local/share/conjunction-server` on Linux, or `--data <folder>`.
+A server that used the old `./data` folder copies it there on its first start and leaves the old one in place.
+
+**Required mods (`<data>/modpack.ckan`).** The server tells the launcher which mods players need. Without this file it
 requires stock KSP 1.12.5 plus Conjunction (same version as the server), Harmony and ModuleManager. To require mods,
-install them in your own KSP with CKAN, use CKAN's *Export modpack*, and save the file as `data/modpack.ckan`
+pick them on the web admin page's **Mods** tab (search CKAN's public list, choose a version or "newest that fits",
+then *Publish list*), or install them in your own KSP with CKAN, use CKAN's *Export modpack*, and save the file as `<data>/modpack.ckan`
 (a CKAN metapackage: each mod's CKAN identifier and exact version). The server only publishes that list; it never
 hosts mod files. Players' launchers install the listed mods from CKAN's public metadata (see *How mod sync works*). It refuses to start if the file is broken or names a blocked mod.
-To require an expansion, list it as CKAN does: `{ "name": "MakingHistory-DLC" }` and/or `{ "name": "BreakingGround-DLC" }`
-(a `version` is optional). Players import expansions from their own KSP; nothing is ever sent for them.
+The Mods tab refuses blocked mods and mods that need one, never requires visual-only mods (each player picks those), and
+warns about mods not yet verified with Conjunction. Once a list is published, it (not the first player's install) decides
+the part check: the launcher makes every player's GameData match it.
+
+**Expansions.** Making History and Breaking Ground are sold by KSP's publisher and may not be shared, so the launcher never
+installs them. The Mods tab has a switch for each: a required expansion goes into modpack.ckan as an ordinary dependency
+(`MakingHistory-DLC`, `BreakingGround-DLC`, CKAN's own names), the launcher shows it, and the server refuses players who
+do not have it installed. Having an expansion the server does not require is fine.
 
 **Blocked mods** (known not to work with Conjunction; no override): Principia, FMRS, KRASH, KSP Recall, KSP1 Retooled,
 LunaMultiplayer, DarkMultiPlayer, PhysicsRangeExtender, Kerbalism, Kerbal Construction Time, RP-1, BDArmory,
@@ -339,17 +351,20 @@ Use `reset-reference` after changing the server's mod set.
 | `admin-password <new>` | Set the web admin password (8 characters or more) |
 | `stop` | Save and shut down |
 
-Commands can also be appended to `data/commands.txt`; their output goes to `data/command-output.txt`.
+Commands can also be appended to `<data>/commands.txt`; their output goes to `<data>/command-output.txt`.
 
 ### Web admin page
 The server serves a management page from the same process. Open **http://127.0.0.1:7655/** on the server machine.
-- **First start:** a random admin password is printed once on the server console. Change it on the page's Settings tab,
-  with `admin-password <new>`, or by typing it into `AdminPassword` in `config.json` and restarting.
+- **First start:** the admin password is `admin`. When you sign in with it, the page suggests your own (you can skip
+  that). Change it any time on the Settings tab, with `admin-password <new>`, or by typing it into `AdminPassword` in
+  `config.json` and restarting. If the page is opened to other machines while the password is still `admin`, a banner
+  says so until you dismiss it.
+- **Safe to stream:** addresses (player IPs, ban ranges, the page's own network address, the join password) are dotted
+  out everywhere, including the log and console, until you press *Show*, and they hide again on their own.
 - **Tabs:** status and health counters; players (online and everyone who has played, kick, ban, unban, move to a
   nation); nations and the space-race board (race reset); vessels and permissions (edit grants, reset them, remove,
   restore removed vessels); backups (list, back up now); settings (every `config.json` setting, validated, applied at
-  once unless marked *restart*); a console that runs the same commands as the server console; the live log. A mods tab
-  arrives with mod sync.
+  once unless marked *restart*); a console that runs the same commands as the server console; the live log; the required mods (Mods tab).
 - **From another PC:** by default the page only listens on `127.0.0.1`, so nothing else on the network can reach it.
   - *SSH tunnel* (nothing to change on the server): `ssh -L 7655:127.0.0.1:7655 <user>@<server>`, then open
     http://localhost:7655/ on your own PC.
@@ -373,11 +388,13 @@ The server serves a management page from the same process. Open **http://127.0.0
 - **Updates:** the page checks GitHub for a newer release (and, labelled separately, a newer pre-release) every 6 hours;
   turn this off with `UpdateCheck`. With `AllowUpgrade` set to `true`, a release-built server can upgrade itself from
   the Updates tab after you type the admin password: it downloads `ConjunctionServer-<version>-<platform>[.exe]` from the
-  release, checks it against the release's `SHA256SUMS`, runs it once on your data folder as a self-test, backs up the
-  universe, keeps the current file as `<name>.prev` (one click goes back to it), then restarts. Under systemd it exits
+  release, checks it against the release's `SHA256SUMS`, runs it once on your data folder as a self-test, copies the
+  whole data folder to `upgrade-backups/` (the newest three are kept), keeps the current file as `<name>.prev` (one
+  click goes back to it), then restarts. The new version runs on trial: if it cannot start, or stops before it has run
+  for a minute, the next start puts the previous file back by itself. Only the program file is ever replaced. Under systemd it exits
   with code 75 for systemd to start it again, so use `Restart=always` (or `on-failure`) in the unit.
 - **Report an issue:** the sidebar button saves a diagnostics zip (version, OS, a settings summary and the recent log,
-  with player names, addresses, host names, paths and passwords removed) to `data/reports`, offers it for download and
+  with player names, addresses, host names, paths and passwords removed) to `<data>/reports`, offers it for download and
   opens GitHub's bug form filled in with the version. Drag the zip into the form.
 
 ---
