@@ -673,7 +673,13 @@ namespace Conjunction.Launcher
         {
             string exe = Path.GetFullPath(Path.Combine(_kspDir, "KSP_x64.exe"));
             foreach (var p in Process.GetProcessesByName("KSP_x64"))
-                try { if (string.Equals(Path.GetFullPath(p.MainModule.FileName), exe, StringComparison.OrdinalIgnoreCase)) return true; }
+                try
+                {
+                    if (!string.Equals(Path.GetFullPath(p.MainModule.FileName), exe, StringComparison.OrdinalIgnoreCase)) continue;
+                    string dbg = Environment.GetEnvironmentVariable("CONJ_DEBUG_LOG"); // dev only
+                    if (!string.IsNullOrEmpty(dbg)) File.AppendAllText(dbg, DateTime.Now.ToString("HH:mm:ss.fff") + " KspRunning: pid " + p.Id + " started " + p.StartTime.ToString("HH:mm:ss.fff") + " exited " + p.HasExited + Environment.NewLine);
+                    if (!p.HasExited) return true;
+                }
                 catch (Exception) { }
             return false;
         }
