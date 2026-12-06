@@ -1,6 +1,6 @@
 # Security model
 
-*Describes Conjunction 0.10.x. Subject to change: see [the Developer Docs notice](README.md).*
+*Describes Conjunction 0.11.x. Subject to change: see [the Developer Docs notice](README.md).*
 
 This page describes the design at a high level. It is not an audit, and it leaves out specific limits that would only
 help an attacker.
@@ -29,9 +29,12 @@ universe, take things it has no rights to, or reach the host machine.
   change, delete or fly a vessel it has no rights to, whatever it sends.
 - **Message validation and limits:** size caps on every message, caps on vessels per player and on progress entries,
   per-player rate limits. A client that keeps sending malformed messages is disconnected (`MaxBadMessages`).
-- **Identity:** a player name is tied to an identity secret; the server stores only its hash. Bans match the name and
-  the identity, so a new name does not help.
-- **Password:** optional; only a hash is sent.
+- **Identity:** a player is an Ed25519 public key; the name is a label. Joining needs a signature over the session's
+  transcript, which includes the server's own key, so a login cannot be replayed or relayed to another server. Bans
+  match the key (and the name), so a new name does not help.
+- **Password:** optional; proved per session with an HMAC over the transcript, never sent.
+- **Encryption:** every packet is encrypted and authenticated (X25519 key exchange per session, ChaCha20-Poly1305),
+  with replay protection. See [protocol.md](protocol.md#handshake) and [security.md](security.md).
 - **Unconnected queries** (in testing: status ping, modpack) are rate-limited and never answer with more bytes than
   they received, so the port cannot be used to amplify traffic.
 - **Fuzzing:** the server is tested against large amounts of random and malformed packets.
@@ -51,10 +54,10 @@ universe, take things it has no rights to, or reach the host machine.
 ## Client side
 
 - The client changes KSP only in memory, through Harmony; it writes no game files.
-- The identity secret is stored in the client's settings file and sent only to servers the player joins.
-
-> **Planned:** the identity key pair. The client will keep a private key and prove it holds it, so servers never see
-> anything that would let them act as the player elsewhere.
+- The identity key pair is stored in the user profile, outside the KSP install. Only signatures leave the PC.
+- The server authenticates to the client too: its key is pinned on first connect and a change is refused.
+- Everything a server sends is treated as untrusted: size caps on every message and on inflated data, bounded counts,
+  and no file paths or code are taken from the server.
 
 ## Reporting a vulnerability
 

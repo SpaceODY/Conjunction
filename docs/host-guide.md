@@ -47,6 +47,7 @@ there on its first start and leaves the old folder as it was, with a `MOVED.txt`
 | `vessels/` | One file per vessel; `vessels/removed/` keeps removed ones so they can be restored |
 | `backups/` | Automatic backups ([section 11](#11-backups-and-restoring)) |
 | `bans.json` | Kicks and bans |
+| `server-identity.key` | The server's own identity key. Players remember it the first time they join and are warned if it ever changes. **Back it up and never share it** |
 | `commands.txt`, `command-output.txt` | Run console commands from a file ([section 8](#8-console-commands)) |
 
 Options: `--data <folder>` and `--port <udp port>`. `--help` lists them and the console commands.
@@ -127,6 +128,11 @@ Change them with `Port` and `AdminPort` in `config.json`. They must differ.
 ## 5. Letting players in
 
 Pick one. In every case, **set a `Password`** in `config.json` unless only people you trust can reach the server.
+
+The connection is encrypted whichever way you choose. The console shows the server's **identity fingerprint** at start
+(`Server identity ab12-...`); give it to your players with the address, so they can check it the first time they join
+(the Conjunction window shows it once connected). If you move the server to a new machine, copy `server-identity.key`
+with the rest of the data folder, or every player is warned that the server's identity changed.
 
 **Port forwarding.** Forward UDP 7654 on your router to the server machine and allow it in its firewall. Players connect
 to your public IP address. Simple, but your home address is visible to players.
@@ -213,7 +219,10 @@ Type these in the server console, in the web admin Console tab, or append them t
 | `repairs` | How many universe differences were found and repaired |
 | `reset-reference` | Forget the reference install |
 | `kick <player> [reason]` | Disconnect a player for `KickMinutes` |
-| `ban <player> [reason]` / `unban <player>` | Ban a player (by name and identity) / lift a ban or kick |
+| `ban <player> [reason]` / `unban <player or ban id>` | Ban a player (by name and identity key) / lift a ban or kick. IP and machine bans are on the web admin page |
+| `identities` | The server's fingerprint and every player's key (*old secret* = a 0.10 account not moved to a key yet) |
+| `rename <player> <new name>` | Rename a player everywhere: vessels, grants, astronauts, nation, race board, bans |
+| `release <player>` | Free an account whose owner lost their key (or their 0.10 secret). The **next player to join with that name takes it**, with its vessels and astronauts: use it only when you know who that will be |
 | `bans` | List bans and kicks |
 | `admin-password <new>` | Set the web admin password (not available from the web console) |
 | `stop` | Save and shut down |
@@ -246,10 +255,15 @@ Visual-only mods such as Scatterer and EVE are each player's own choice once mod
 3. Replace `ConjunctionServer(.exe)`. The data folder is elsewhere and is not touched.
 4. Start it again. Read the release notes for any new `config.json` settings; new ones are added with defaults.
 
+**Updating from 0.10 to 0.11 (identity keys):** nothing to do. Players' accounts move to their keys by themselves the
+first time each of them joins with 0.11 (their game proves the old secret once). `identities` shows who has not moved
+yet. If a player lost their old `settings.cfg`, `release <name>` lets them claim the name again with their new key.
+0.10 players cannot join a 0.11 server (and the other way round).
+
 ## 11. Backups and restoring
 
 - While anyone is in the universe, the server writes a backup every `BackupMinutes` to `<data>/backups/<time>/`
-  (`universe.json`, `config.json`, `vessels/`) and keeps the newest `BackupKeep`. `backup` makes one now.
+  (`universe.json`, `config.json`, `server-identity.key`, `vessels/`) and keeps the newest `BackupKeep`. `backup` makes one now.
 - Vessel changes are written to disk every few seconds, so a crash or power cut loses at most a few seconds of play.
 - Also back up the whole data folder yourself now and then (copy it while the server is stopped), especially before
   updates. Automatic backups do not include `bans.json`.

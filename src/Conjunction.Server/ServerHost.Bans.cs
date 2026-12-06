@@ -67,8 +67,11 @@ namespace Conjunction.Server
             if (Bans.History.Count > MaxHistory) Bans.History.RemoveRange(0, Bans.History.Count - MaxHistory);
         }
 
-        /// <summary>The identity key the server knows a player by. Today the hash of their secret; the keypair rework adds "key:...".</summary>
+        /// <summary>Ban identity of a protocol-15 player: the hash of their old secret.</summary>
         public static string IdentityOf(string secretHash) => string.IsNullOrEmpty(secretHash) ? "" : "secret:" + secretHash;
+
+        /// <summary>16: ban identity of a player's Ed25519 public key (base64, as KnownPlayer.PublicKey).</summary>
+        public static string KeyIdentity(string publicKey) => string.IsNullOrEmpty(publicKey) ? "" : "key:" + publicKey;
 
         /// <summary>HMAC of the client's machine hash with this server's salt: the stored value means nothing elsewhere.</summary>
         public string SaltMachine(string clientHash)
@@ -94,15 +97,16 @@ namespace Conjunction.Server
         }
 
         /// <summary>Why this join must be refused, or null. address and machine (salted) may be null.</summary>
-        private string BarredBecause(string name, string secretHash, IPAddress address = null, string machine = null)
+        private string BarredBecause(string name, string secretHash, IPAddress address = null, string machine = null, string publicKey = null)
         {
             ExpireBans();
             var now = DateTime.UtcNow;
-            string identity = IdentityOf(secretHash);
+            string identity = IdentityOf(secretHash), keyId = KeyIdentity(publicKey);
             foreach (var b in Bans.Bans)
             {
                 bool match = (b.ByName && string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase))
                     || (identity.Length > 0 && b.Identities.Contains(identity))
+                    || (keyId.Length > 0 && b.Identities.Contains(keyId))
                     || (address != null && b.Addresses.Any(r => IpRule.Matches(r, address)))
                     || (!string.IsNullOrEmpty(machine) && b.Machines.Contains(machine));
                 if (!match) continue;
@@ -132,7 +136,7 @@ namespace Conjunction.Server
                 Id = NewBanId(), Name = name, ByName = r.Identity, Reason = Clean(r.Reason), By = Clean(r.By), Utc = DateTime.UtcNow,
                 UntilUtc = r.Minutes > 0 ? DateTime.UtcNow.AddMinutes(r.Minutes) : DateTime.MaxValue, IsKick = r.Kick
             };
-            if (r.Identity && k != null) AddOnce(rec.Identities, IdentityOf(k.SecretHash));
+            if (r.Identity && k != null) { AddOnce(rec.Identities, KeyIdentity(k.PublicKey)); AddOnce(rec.Identities, IdentityOf(k.SecretHash)); }
             if (r.Ip)
             {
                 string a = (r.Address ?? "").Trim();

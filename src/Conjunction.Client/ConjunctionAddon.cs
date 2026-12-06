@@ -16,7 +16,12 @@ namespace Conjunction
         public static ConjunctionAddon Instance { get; private set; }
 
         private readonly ClientSession _session = new ClientSession();
-        private string _host = "127.0.0.1", _port = Protocol.DefaultPort.ToString(), _name = "", _secret = "", _password = "";
+        private string _host = "127.0.0.1", _port = Protocol.DefaultPort.ToString(), _name = "", _password = "";
+        // 16: the player's key pair, in the user profile (IdentityPanel / Shared/Identity.cs). No secret is kept in the KSP install.
+        private IdentityPanel _identity;
+        private KnownServers _knownServers;
+        /// <summary>The old 0.10 secret (if this player had one), only so issue reports and screens can mask it.</summary>
+        private string LegacySecretText => (_identity != null && _identity.Identity != null ? _identity.Identity.LegacySecret : null) ?? "";
         private HelloInfo _install;
 
         private UniverseSync _universe;
@@ -24,7 +29,7 @@ namespace Conjunction
         public ClientSession Session => _session;
 
         // Command line (for running two test instances from one install):
-        //   -conj-profile <id>   use settings-<id>.cfg, so each instance has its own name and secret
+        //   -conj-profile <id>   use settings-<id>.cfg and identity-<id>.cjid, so each instance is its own player
         //   -conj-name <name>    player name to use when the profile has none yet
         //   -conj-auto           connect and enter the universe without clicking
         private static string _profile = "", _argName = "";
@@ -173,9 +178,10 @@ namespace Conjunction
                 Debug.Log("[Conjunction] Install: KSP " + _install.KspVersion + ", DLC [" + _install.Dlc + "], " + _install.PartCount + " parts, hash " + _install.PartsHash.Substring(0, 12));
             }
             _install.PlayerName = _name;
-            _install.Secret = _secret;
-            _install.Password = Hashing.PasswordHash(_password);
-            _session.Connect(_host, port, _install);
+            var id = _identity.Identity;
+            if (id == null) { Debug.LogError("[Conjunction] Not connecting: " + _identity.LoadError); return; }
+            if (_knownServers == null) _knownServers = KnownServers.ForProfile(_profile);
+            _session.Connect(_host, port, _install, id, _password, _knownServers);
         }
 
         // ---- Enter Universe (main menu Start Game, LaunchGate) ----
@@ -225,6 +231,7 @@ namespace Conjunction
 
         private void LoadSettings()
         {
+            string legacy = null;
             try
             {
                 var node = File.Exists(SettingsPath) ? ConfigNode.Load(SettingsPath) : null;
@@ -233,15 +240,18 @@ namespace Conjunction
                     _host = node.GetValue("host") ?? _host;
                     _port = node.GetValue("port") ?? _port;
                     _name = node.GetValue("name") ?? _name;
-                    _secret = node.GetValue("secret") ?? _secret;
+                    legacy = node.GetValue("secret");
                     _password = node.GetValue("password") ?? _password;
                     bool dev; _devCfg = bool.TryParse(node.GetValue("dev"), out dev) && dev;
                 }
             }
             catch (Exception e) { Debug.LogWarning("[Conjunction] Could not read settings: " + e.Message); }
             if (_name.Length == 0 && _argName.Length > 0) _name = _argName;
-            // The secret proves to a server that a name is yours. It never leaves this file except to servers you join.
-            if (_secret.Length < 16) { _secret = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"); SaveSettings(); }
+            // 16: the identity key pair lives in the user profile. A protocol-15 secret moves out of settings into it (proved,
+            // never sent, once per old server to move that account to the key) and is no longer written to settings.
+            if (_identity == null) _identity = new IdentityPanel(() => _profile);
+            _identity.Load(legacy);
+            if (legacy != null && _identity.Identity != null) SaveSettings();
         }
 
         private void SaveSettings()
@@ -250,7 +260,7 @@ namespace Conjunction
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath));
                 var node = new ConfigNode("CONJUNCTION");
-                node.AddValue("host", _host); node.AddValue("port", _port); node.AddValue("name", _name); node.AddValue("secret", _secret); node.AddValue("password", _password);
+                node.AddValue("host", _host); node.AddValue("port", _port); node.AddValue("name", _name); node.AddValue("password", _password);
                 if (_devCfg) node.AddValue("dev", true);
                 node.Save(SettingsPath);
             }

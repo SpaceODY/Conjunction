@@ -10,8 +10,8 @@ namespace Conjunction.Shared
 {
     public static class Protocol
     {
-        public const ushort Version = 15;
-        public const string ModVersion = "0.10.1";
+        public const ushort Version = 16; // 16: key-pair identity, encrypted sessions (Security.cs)
+        public const string ModVersion = "0.11.0";
         /// <summary>M8: stock scenarios that belong to one player's game and must survive re-entry (built fresh each time).
         /// DeployedScience: Breaking Ground clusters, which report science in the background.</summary>
         public static readonly string[] PlayerScenarios = { "DeployedScience" };
@@ -258,7 +258,11 @@ namespace Conjunction.Shared
         ServerFull = 9,
         WrongPassword = 10,
         /// <summary>Kicked (for a while) or banned by the server admin. Same wire format: older clients show the text.</summary>
-        Banned = 11
+        Banned = 11,
+        /// <summary>16: the name has an account from Conjunction 0.10 or older; send the old secret once to move it to your key.</summary>
+        LegacyProof = 12,
+        /// <summary>16: the login signature did not verify, or there was no secure session.</summary>
+        BadIdentity = 13
     }
 
     /// <summary>Monotonic microsecond clock. Never use wall-clock time for sync.</summary>
@@ -276,17 +280,21 @@ namespace Conjunction.Shared
         public string Dlc = "";          // sorted, comma separated
         public int PartCount;
         public string PartsHash = "";    // sha256 of the sorted post-ModuleManager part names
-        public string PlayerName = "";
-        public string Secret = "";       // random token kept by the client; proves ownership of the name
-        public string Password = "";     // security: Hashing.PasswordHash(server password), "" when none typed
-        /// <summary>Machine bans: Hashing.MachineHash of the game's device id, never the raw id. Optional and trailing, so
-        /// older clients (no field) and older servers (ignore it) still connect. Client-reported: a deterrent, not proof.</summary>
+        public string PlayerName = "";   // 16: a label; the player IS PlayerKey
+        public byte[] PlayerKey = new byte[Crypto.KeySize];   // 16: Ed25519 public key
+        public byte[] LoginSig = new byte[Crypto.SigSize];    // 16: Sign(Handshake.LoginMessage(session transcript, PlayerName))
+        public byte[] PasswordProof = new byte[0];            // 16: Handshake.PasswordProof(password, transcript); empty = none typed
+        public byte[] LegacyProof = new byte[0]; // 16: Handshake.LegacyProof, only after a LegacyProof refusal (moves a protocol-15 account); the old secret never travels
+        /// <summary>Machine bans: Hashing.MachineHash of the game's device id, never the raw id. Optional and trailing.
+        /// Client-reported: a deterrent, not proof.</summary>
         public string Machine = "";
 
         public void Write(NetDataWriter w)
         {
             w.Put(ProtocolVersion); w.Put(ModVersion); w.Put(KspVersion); w.Put(Dlc);
-            w.Put(PartCount); w.Put(PartsHash); w.Put(PlayerName); w.Put(Secret); w.Put(Password); w.Put(Machine);
+            w.Put(PartCount); w.Put(PartsHash); w.Put(PlayerName);
+            w.Put(PlayerKey, 0, Crypto.KeySize); w.Put(LoginSig, 0, Crypto.SigSize);
+            w.Put((byte)PasswordProof.Length); w.Put(PasswordProof); w.Put((byte)LegacyProof.Length); w.Put(LegacyProof); w.Put(Machine ?? "");
         }
 
         public static HelloInfo Read(NetDataReader r)
@@ -297,7 +305,16 @@ namespace Conjunction.Shared
             if (h.ProtocolVersion != Protocol.Version) return h;
             h.ModVersion = r.GetString(32); h.KspVersion = r.GetString(32); h.Dlc = r.GetString(256);
             h.PartCount = r.GetInt(); h.PartsHash = r.GetString(80);
-            h.PlayerName = r.GetString(64); h.Secret = r.GetString(128); h.Password = r.GetString(80);
+            h.PlayerName = r.GetString(64);
+            if (r.AvailableBytes < Crypto.KeySize + Crypto.SigSize + 1) throw new FormatException("short hello");
+            r.GetBytes(h.PlayerKey, Crypto.KeySize); r.GetBytes(h.LoginSig, Crypto.SigSize);
+            int pl = r.GetByte(); if (pl != 0 && pl != 32) throw new FormatException("bad proof");
+            if (r.AvailableBytes < pl) throw new FormatException("short hello");
+            h.PasswordProof = new byte[pl]; r.GetBytes(h.PasswordProof, pl);
+            if (r.AvailableBytes < 1) throw new FormatException("short hello");
+            int ll = r.GetByte(); if (ll != 0 && ll != 32) throw new FormatException("bad legacy proof");
+            if (r.AvailableBytes < ll) throw new FormatException("short hello");
+            h.LegacyProof = new byte[ll]; r.GetBytes(h.LegacyProof, ll);
             if (r.AvailableBytes > 0) h.Machine = r.GetString(80);
             return h;
         }
@@ -512,9 +529,6 @@ namespace Conjunction.Shared
                 return sb.ToString();
             }
         }
-
-        /// <summary>What a client sends for a typed server password ("" for none): the password itself never travels.</summary>
-        public static string PasswordHash(string password) { return string.IsNullOrEmpty(password) ? "" : Sha256Hex("conjunction-password:" + password); }
 
         /// <summary>Order-independent hash of a part-name list.</summary>
         public static string PartsHash(IEnumerable<string> partNames)

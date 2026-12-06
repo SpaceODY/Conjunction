@@ -35,7 +35,7 @@ namespace Conjunction.Launcher
         {
             // Replies are stamped on the network thread as they arrive (so the ping is not padded by the UI timer) and
             // handled on the UI thread in Poll().
-            _net = new NetManager(_listener) { UnconnectedMessagesEnabled = true, IPv6Enabled = true, UnsyncedEvents = true };
+            _net = new NetManager(_listener, new SecureLayer(false)) { UnconnectedMessagesEnabled = true, IPv6Enabled = true, UnsyncedEvents = true };
             _listener.NetworkReceiveUnconnectedEvent += (ep, r, t) => _inbox.Enqueue(new Arrived { Ms = Now, Data = r.GetRemainingBytes() });
             _net.Start();
         }

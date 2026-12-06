@@ -36,7 +36,9 @@ namespace Conjunction
                 if (_root != null) return _root;
                 string home = Environment.GetEnvironmentVariable("HOME");
                 if (string.IsNullOrEmpty(home)) home = Environment.GetFolderPath(Environment.SpecialFolder.Personal);
-                _root = UserData.RootFor(Os, Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), home);
+                string over = UserData.Override();
+                _root = over != null ? Path.Combine(over, "client")
+                    : UserData.RootFor(Os, Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), home, Environment.GetEnvironmentVariable("XDG_CONFIG_HOME"));
                 try { Directory.CreateDirectory(_root); } catch (Exception e) { Debug.LogError("[Conjunction] Could not create the user data folder " + Display + ": " + e.GetType().Name); }
                 return _root;
             }

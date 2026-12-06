@@ -10,5 +10,7 @@
   <ItemGroup>
     <!-- security: the server uses the vendored LiteNetLib too (fragment limits patch), not the NuGet package -->
     <Compile Include="../../third_party/LiteNetLib/**/*.cs" Link="LiteNetLib/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- Ed25519 / X25519 / ChaCha20-Poly1305: see third_party/BouncyCastle/README-CONJUNCTION.md -->
+    <Compile Include="../../third_party/BouncyCastle/**/*.cs" Link="BouncyCastle/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

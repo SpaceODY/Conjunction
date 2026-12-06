@@ -1,6 +1,6 @@
 # Developer Docs
 
-*Describes Conjunction 0.10.x, network protocol 15.*
+*Describes Conjunction 0.11.x, network protocol 16.*
 
 > **Subject to change.** Conjunction is in beta. The approaches described here (physics authority, contact handling,
 > time and ghosts, the network protocol, vessel and mod sync) are still evolving and may change substantially between
@@ -17,6 +17,7 @@ topic you are changing.
 | [authority-and-contact.md](authority-and-contact.md) | Who decides what; physics bubbles, the simulator, puppets, delegation, structural events |
 | [time-and-ghosts.md](time-and-ghosts.md) | Per-player clocks, `changedUT`, ghosts, Sync, time inside a bubble |
 | [security-model.md](security-model.md) | What the server trusts, what it checks, the admin page |
+| [security.md](security.md) | Player and server identity keys, the encrypted session, accounts, moving 0.10 accounts, cost |
 | [mod-sync.md](mod-sync.md) | Part checks today; the CKAN-based modpack and launcher (in testing) |
 | [building.md](building.md) | Building the client, server and launcher; releases |
 

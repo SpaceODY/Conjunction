@@ -60,7 +60,7 @@ namespace Conjunction.Server
 
     /// <summary>
     /// M10: a ban or a timed kick. Any one of its keys matching refuses the join:
-    /// - identity: the name (ByName) and the player's identity keys ("secret:&lt;sha256&gt;" today; a public key later),
+    /// - identity: the name (ByName) and the player's identity keys ("key:&lt;base64 Ed25519 public key&gt;" from protocol 16; "secret:&lt;sha256&gt;" for protocol-15 players),
     /// - Addresses: IPs or CIDR ranges ("203.0.113.7", "203.0.113.0/24", IPv6 too),
     /// - Machines: client-reported machine hashes, salted again with this server's MachineSalt (a deterrent, can be spoofed).
     /// </summary>
@@ -100,6 +100,9 @@ namespace Conjunction.Server
 
     public sealed class KnownPlayer
     {
+        /// <summary>16: the player's Ed25519 public key (base64). This is the player; the dictionary key is only their label.</summary>
+        public string PublicKey { get; set; } = "";
+        /// <summary>Protocol 15 and older: SHA-256 of the player's secret. Cleared when the account moves to a key.</summary>
         public string SecretHash { get; set; } = "";
         public DateTime FirstSeenUtc { get; set; }
         public DateTime LastSeenUtc { get; set; }

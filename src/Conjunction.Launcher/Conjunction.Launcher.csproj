@@ -22,6 +22,7 @@
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <Compile Include="../Conjunction.Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <Compile Include="../../third_party/LiteNetLib/**/*.cs" Link="LiteNetLib/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../../third_party/BouncyCastle/**/*.cs" Link="BouncyCastle/%(RecursiveDir)%(Filename)%(Extension)" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Net.Http" />

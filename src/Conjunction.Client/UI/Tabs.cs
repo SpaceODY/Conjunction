@@ -308,6 +308,19 @@ namespace Conjunction
             bool d = GUILayout.Toggle(_showDiag, " Diagnostics tab (for testing)");
             if (s != _showStrip || d != _showDiag) { _showStrip = s; _showDiag = d; SaveUi(); }
             UiStyle.Hint("F8 or the toolbar button opens and closes this window.");
+            // 16: identity (IdentityPanel shows nothing sensitive: short fingerprint, no paths; files only via Open folder).
+            if (_identity != null)
+            {
+                UiStyle.Section("Your identity");
+                _identity.DrawReminder();
+                _identity.Draw(_session.State == SessionState.Connected || _session.State == SessionState.Connecting);
+                if (_session.ServerFingerprint.Length > 0 && _session.State == SessionState.Connected)
+                    GUILayout.Label("Server identity: " + _session.ServerFingerprint, UiStyle.Small);
+                if (_session.ServerKeyChanged && GUILayout.Button("Forget this server's key (only if the host says they reinstalled)"))
+                {
+                    int p; if (int.TryParse(_port, out p) && _knownServers != null) _knownServers.Forget(_host.Trim(), p);
+                }
+            }
             if (_session.State == SessionState.Connected && !InMenu)
             {
                 UiStyle.Section("Connection");

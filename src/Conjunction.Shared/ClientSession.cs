@@ -122,7 +122,8 @@ namespace Conjunction.Shared
             _writer.Reset(); _writer.Put((byte)MsgType.Achieved); _writer.Put(path ?? ""); _writer.Put(ut); _writer.Put(kind);
             _server.Send(_writer, DeliveryMethod.ReliableOrdered);
         }
-        public string MyName => _hello != null ? _hello.PlayerName : "";
+        /// <summary>My name on this server (the server's answer; it may keep an older label if the one asked for is taken).</summary>
+        public string MyName => _myName.Length > 0 ? _myName : (_hello != null ? _hello.PlayerName : "");
         public string NationOfPlayer(string name) { string n; return name != null && PlayerNations.TryGetValue(name, out n) ? n : ""; }
         public string MyNation => NationOfPlayer(MyName);
         public NationInfo NationOfVessel(Guid id) { VesselMetaInfo m; NationInfo n; return VesselMeta.TryGetValue(id, out m) && m.Nation != null && Nations.TryGetValue(m.Nation, out n) ? n : null; }
@@ -164,6 +165,18 @@ namespace Conjunction.Shared
         public int PingMs { get { var p = _server; return p != null ? p.Ping : 0; } }
 
         private string _host; private int _port; private HelloInfo _hello;
+        // 16: identity and session security (Security.cs, Identity.cs)
+        private PlayerIdentity _id; private string _password = ""; private KnownServers _known;
+        private SecureLayer _layer; private Handshake.ClientState _kx; private IPEndPoint _serverEp;
+        private long _kxNextUs; private int _kxTries; private bool _sendLegacy; private bool _retryWithLegacy;
+        private string _myName = "";
+        /// <summary>The server's identity fingerprint for this connection ("" before the key exchange).</summary>
+        public string ServerFingerprint { get; private set; } = "";
+        /// <summary>True when the server's key differs from the one remembered for this address (connection refused).</summary>
+        public bool ServerKeyChanged { get; private set; }
+        public SecureLayer Layer => _layer;
+        /// <summary>Security tests: send a login signature that does not verify.</summary>
+        public bool TestBadSignature;
         /// <summary>Connections made by Reconnect (M6), for the status line.</summary>
         public int Reconnects { get; private set; }
         /// <summary>Dev tests (M6): drop this many incoming vessel removals, as if they were lost.</summary>
@@ -172,9 +185,9 @@ namespace Conjunction.Shared
         /// <summary>Connect again with the last address and identity (after a lost connection; M6).</summary>
         public bool Reconnect()
         {
-            if (_hello == null) return false;
+            if (_hello == null || _id == null) return false;
             Reconnects++;
-            Connect(_host, _port, _hello);
+            Connect(_host, _port, _hello, _id, _password, _known);
             return true;
         }
 
@@ -209,37 +222,101 @@ namespace Conjunction.Shared
             _net.SimulateLatency = _simMaxMs > 0; _net.SimulationMinLatency = _simMinMs; _net.SimulationMaxLatency = _simMaxMs;
         }
 
-        public void Connect(string host, int port, HelloInfo hello)
+        /// <summary>
+        /// 16: connect securely. First a key exchange (unconnected messages), checked against the key remembered for this
+        /// address; then LiteNetLib connects through the encrypted layer with a hello signed by the player's key.
+        /// </summary>
+        public void Connect(string host, int port, HelloInfo hello, PlayerIdentity id, string password, KnownServers known)
         {
-            _host = host; _port = port; _hello = hello;
+            bool sameTarget = host == _host && port == _port;
+            _host = host; _port = port; _hello = hello; _id = id; _password = password ?? ""; _known = known;
+            if (!sameTarget) _sendLegacy = false;
             Disconnect();
             RefuseReason = RefuseReason.None;
+            ServerKeyChanged = false; ServerFingerprint = ""; _myName = "";
             Players.Clear();
             Clock.Reset();
             ResetUniverse();
             _sentScene = null;
-            _net = new NetManager(this) { UnsyncedReceiveEvent = true, AutoRecycle = true, DisconnectTimeout = 10000 };
+            _layer = new SecureLayer(false);
+            _net = new NetManager(this, _layer) { UnsyncedReceiveEvent = true, AutoRecycle = true, DisconnectTimeout = 10000, UnconnectedMessagesEnabled = true };
             ApplyNetSim();
             if (!_net.Start())
             {
                 _net = null; State = SessionState.Disconnected; StatusText = "Could not open a UDP socket";
                 return;
             }
-            var w = new NetDataWriter();
-            hello.Write(w);
-            try
-            {
-                _server = _net.Connect(host, port, w);
-            }
+            try { _serverEp = NetUtils.MakeEndPoint(host, port); }
             catch (Exception e)
             {
                 _net.Stop(); _net = null;
                 State = SessionState.Disconnected; StatusText = "Bad address '" + host + "': " + e.Message;
                 return;
             }
+            _kx = Handshake.NewClient(); _kxTries = 0; _kxNextUs = 0;
             State = SessionState.Connecting;
             StatusText = "Connecting to " + host + ":" + port + " ...";
             Log(StatusText);
+            SendKx();
+        }
+
+        private void SendKx()
+        {
+            if (_net == null || _kx == null) return;
+            _kxTries++; _kxNextUs = MonoClock.NowUs + 1000000;
+            _net.SendUnconnectedMessage(_kx.Kx1(), _serverEp);
+        }
+
+        /// <summary>Text from the server is shown with IMGUI rich text: take out markup and control characters so a server cannot
+        /// restyle or fake parts of the window.</summary>
+        public static string Plain(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            var sb = new System.Text.StringBuilder(s.Length);
+            foreach (char c in s) { if (char.IsControl(c)) continue; sb.Append(c == '<' ? '‹' : c == '>' ? '›' : c); }
+            return sb.ToString();
+        }
+
+        private void Fail(SessionState state, string text)
+        {
+            State = state; StatusText = text; Log(text);
+            _kx = null;
+            var net = _net; _net = null; _server = null;
+            if (net != null) net.Stop(false);
+        }
+
+        /// <summary>The key exchange answer (PollEvents, main thread).</summary>
+        private void OnKx(IPEndPoint ep, byte[] data)
+        {
+            if (_kx == null || _net == null || _layer.ClientSession != null || ep == null || !ep.Equals(_serverEp)) return;
+            string err; var keys = Handshake.ClientFinish(_kx, data, out err);
+            if (keys == null)
+            {
+                if (Handshake.HasMagic(data, Handshake.KxvMagic)) { RefuseReason = RefuseReason.ProtocolMismatch; Fail(SessionState.Refused, "Refused: " + err); }
+                else Log("Ignored a bad key-exchange answer: " + err); // could be forged: keep waiting for the real one
+                return;
+            }
+            ServerFingerprint = Crypto.Fingerprint(keys.ServerId);
+            if (_known != null && _known.Check(_host, _port, keys.ServerId) == KnownServers.Result.Changed)
+            {
+                ServerKeyChanged = true;
+                Fail(SessionState.Refused, "Refused: the server at " + _host + ":" + _port + " has a different identity than last time (now " + ServerFingerprint
+                    + ", before " + _known.FingerprintOf(_host, _port) + "). Someone may be in between. If the host says they reinstalled the server, "
+                    + "use Forget server key and connect again.");
+                return;
+            }
+            _kx = null;
+            _layer.ClientSession = SecureLayer.Session.ForClient(keys);
+            var h = _hello;
+            h.PlayerKey = _id.PublicKey;
+            h.LoginSig = _id.Sign(Handshake.LoginMessage(keys.Transcript, h.PlayerName));
+            if (TestBadSignature) h.LoginSig[0] ^= 1;
+            h.PasswordProof = Handshake.PasswordProof(_password, keys.Transcript);
+            h.LegacyProof = _sendLegacy && !string.IsNullOrEmpty(_id.LegacySecret)
+                ? Handshake.LegacyProof(Hashing.Sha256Hex(_id.LegacySecret), keys.Transcript, h.PlayerName) : new byte[0];
+            var w = new NetDataWriter();
+            h.Write(w);
+            _server = _net.Connect(_serverEp, w);
         }
 
         public void Disconnect()
@@ -398,9 +475,15 @@ namespace Conjunction.Shared
         /// <summary>Call once per frame.</summary>
         public void Update()
         {
+            if (_retryWithLegacy) { _retryWithLegacy = false; Connect(_host, _port, _hello, _id, _password, _known); }
             if (_net == null) return;
             _net.PollEvents();
             if (_net == null) return; // a callback may have torn the session down
+            if (_kx != null && MonoClock.NowUs >= _kxNextUs)
+            {
+                if (_kxTries >= 10) { Fail(SessionState.Disconnected, "No answer from server"); return; }
+                SendKx();
+            }
 
             Inbound msg;
             while (_inbox.TryDequeue(out msg))
@@ -452,6 +535,10 @@ namespace Conjunction.Shared
                         var p = new PlayerInfo { Id = r.GetInt(), Name = r.GetString(64), Scene = r.GetString(32), PingMs = r.GetInt() };
                         Players[p.Id] = p;
                     }
+                    PlayerInfo me; _myName = Players.TryGetValue(MyId, out me) ? me.Name : "";
+                    if (_known != null && _layer != null && _layer.ClientSession != null && _known.Check(_host, _port, _layer.ClientSession.ServerId) == KnownServers.Result.New)
+                    { _known.Remember(_host, _port, _layer.ClientSession.ServerId); Log("Remembered the identity of " + _host + ":" + _port + ": " + ServerFingerprint); }
+                    _sendLegacy = false;
                     State = SessionState.Connected;
                     StatusText = "Connected to " + ServerName;
                     _burstLeft = BurstSamples; _nextTimeReqUs = 0;
@@ -611,7 +698,7 @@ namespace Conjunction.Shared
                 case MsgType.Feed:
                 {
                     string line = r.GetString(200);
-                    Feed.Add(line);
+                    line = Plain(line); Feed.Add(line);
                     if (Feed.Count > MaxFeedLines) Feed.RemoveAt(0);
                     Log("Feed: " + line);
                     break;
@@ -652,7 +739,10 @@ namespace Conjunction.Shared
                     if (info.AdditionalData != null && info.AdditionalData.AvailableBytes > 0)
                     {
                         RefuseReason = (RefuseReason)info.AdditionalData.GetByte();
-                        StatusText = "Refused: " + info.AdditionalData.GetString(300);
+                        StatusText = "Refused: " + Plain(info.AdditionalData.GetString(300));
+                        // 16: the server knows this name from an older version: prove it once with the old secret, then never again.
+                        if (RefuseReason == RefuseReason.LegacyProof && !_sendLegacy && _id != null && !string.IsNullOrEmpty(_id.LegacySecret))
+                        { _sendLegacy = true; _retryWithLegacy = true; StatusText = "Moving your account on this server to your identity key ..."; }
                     }
                 }
                 catch (Exception) { }
@@ -671,7 +761,11 @@ namespace Conjunction.Shared
         }
 
         void INetEventListener.OnNetworkError(IPEndPoint endPoint, SocketError error) { Log("Socket error: " + error); }
-        void INetEventListener.OnNetworkReceiveUnconnected(IPEndPoint ep, NetPacketReader reader, UnconnectedMessageType type) { }
+        void INetEventListener.OnNetworkReceiveUnconnected(IPEndPoint ep, NetPacketReader reader, UnconnectedMessageType type)
+        {
+            if (type != UnconnectedMessageType.BasicMessage || reader.AvailableBytes > 512) return;
+            OnKx(ep, reader.GetRemainingBytes());
+        }
         void INetEventListener.OnNetworkLatencyUpdate(NetPeer peer, int latency) { }
         void INetEventListener.OnConnectionRequest(ConnectionRequest request) { request.Reject(); }
     }

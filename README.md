@@ -222,6 +222,10 @@ There are no release downloads yet (see Status). Full steps: [Getting started](d
 - **Report an issue** (Log tab): writes a scrubbed diagnostics zip and opens a prefilled GitHub bug form.
 - **Data folder:** settings, window layout and reports live in `%APPDATA%\Conjunction\client` (Linux
   `~/.config/conjunction/client`, macOS `~/Library/Application Support/Conjunction/client`), so they survive mod updates.
+- **Your identity:** a key pair made on first start and kept in your user profile (`%APPDATA%\Conjunction` on Windows,
+  `~/.config/conjunction` on Linux), not in KSP. **Options > Your identity** exports a backup (optionally with a
+  password), imports one, or opens its folder; the game never shows the key or its location. **Never share this file.
+  Anyone with it can play as you.** Your name is a label: pick another and, if it is free, your account moves to it.
 - **Nothing sensitive on screen:** server addresses, passwords and secrets are never shown in-game, so streaming or
   sharing a screenshot is safe.
 
@@ -373,7 +377,10 @@ Use `reset-reference` after changing the server's mod set.
 | `repairs` | Count of universe checks and repairs |
 | `reset-reference` | Forget the reference install |
 | `kick <player> [reason]` | Disconnect a player; they cannot rejoin for `KickMinutes` |
-| `ban <player> [reason]` / `unban <player or ban id>` | Ban a player (their name and their identity, so a new name does not help) / lift a ban or kick. IP and machine bans are on the web admin page |
+| `ban <player> [reason]` / `unban <player or ban id>` | Ban a player (their name and their identity key, so a new name does not help) / lift a ban or kick. IP and machine bans are on the web admin page |
+| `identities` | The server's fingerprint and each player's key (or *old secret* for accounts not yet moved to a key) |
+| `rename <player> <new name>` | Rename a player everywhere (vessels, astronauts, nation, race board, bans) |
+| `release <player>` | Free an account whose owner lost their key or old secret: the next player to join with the name takes it |
 | `bans` | List bans and kicks |
 | `admin-password <new>` | Set the web admin password (8 characters or more) |
 | `stop` | Save and shut down |
@@ -443,7 +450,11 @@ The server is meant to be safe to host for strangers.
 - **Career gains are capped** per player over time, so a cheating client cannot hand its nation unlimited funds or
   science.
 - Clock reports from a client are bounded by how fast its time could really have moved.
-- Optional server password. Only a hash of it is sent.
+- **Identity key pair** per player (Ed25519), kept in the user profile. Joining is a signature over a fresh challenge that
+  is bound to the server's own key, so nothing a server or the network sees can be used to join elsewhere as you.
+- **Encrypted connection:** every packet is encrypted and authenticated (X25519 per session, ChaCha20-Poly1305), with
+  replay protection. The server has a key too; the game remembers it and warns if it changes.
+- Optional server password, proved per session and never sent.
 - **Web admin page:** its own TCP port, separate from the UDP game port, and listening on `127.0.0.1` only unless you
   choose another address. The admin password is stored as a salted PBKDF2 hash. Signing in gives an HttpOnly,
   SameSite=Strict session cookie; every change also needs a per-session CSRF token and a same-origin request. The page
@@ -507,6 +518,8 @@ Source layout:
 - `src/Conjunction.Launcher`: the launcher (WPF, .NET Framework 4.7.2, Windows)
 - `src/Conjunction.Shared`: the wire protocol and code shared by both
 - `third_party/LiteNetLib`: the networking library, vendored with small patches listed in `README-CONJUNCTION.md`
+- `third_party/BouncyCastle`: the parts of BouncyCastle C# used for identity keys and encryption (Ed25519, X25519,
+  ChaCha20-Poly1305), vendored as source; changes listed in its `README-CONJUNCTION.md`
 
 Branches: open pull requests against `dev`. See [CONTRIBUTING.md](CONTRIBUTING.md) and the
 [Developer Docs](docs/dev/README.md).
@@ -536,7 +549,8 @@ Branches: open pull requests against `dev`. See [CONTRIBUTING.md](CONTRIBUTING.m
 ## License and credits
 
 MIT, see [LICENSE](LICENSE). The names Conjunction, SpaceODY and ODY Studios and their logos are not covered by the
-license: see [TRADEMARKS.md](TRADEMARKS.md). LiteNetLib keeps its own MIT license (`third_party/LiteNetLib/LICENSE.txt`).
+license: see [TRADEMARKS.md](TRADEMARKS.md). LiteNetLib keeps its own MIT license (`third_party/LiteNetLib/LICENSE.txt`), and BouncyCastle its own MIT license
+(`third_party/BouncyCastle/LICENSE.md`).
 
 - Created by **SpaceODY / ODY Studios**. Developed together with Claude (Anthropic), credited as co-author on commits.
 - [LiteNetLib](https://github.com/RevenantX/LiteNetLib) by RevenantX and contributors (MIT).
@@ -545,5 +559,6 @@ license: see [TRADEMARKS.md](TRADEMARKS.md). LiteNetLib keeps its own MIT licens
   [metadata spec](https://github.com/KSP-CKAN/CKAN/blob/master/Spec.md). The launcher's installer is Conjunction's own
   code, written from that spec; it contains no CKAN code. Thanks to the CKAN team and the volunteers who keep that
   metadata up to date. Every mod stays under its own license, downloaded from its author's own release.
+- [BouncyCastle C#](https://github.com/bcgit/bc-csharp) by the Legion of the Bouncy Castle (MIT).
 - Thanks to the authors of LunaMultiplayer and DarkMultiPlayer, whose public work showed which problems KSP
   multiplayer has to solve. Conjunction shares no code with them.

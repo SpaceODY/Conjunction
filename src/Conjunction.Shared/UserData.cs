@@ -23,15 +23,30 @@ namespace Conjunction.Shared
             }
         }
 
-        /// <summary>The folder for this OS. appData = Environment.SpecialFolder.ApplicationData, home = the user's home folder.</summary>
-        public static string RootFor(OS os, string appData, string home)
+        /// <summary>The client folder for this OS. appData = Environment.SpecialFolder.ApplicationData, home = the user's home folder,
+        /// xdg = XDG_CONFIG_HOME (Linux only; null or empty = ~/.config).</summary>
+        public static string RootFor(OS os, string appData, string home, string xdg = null)
+        {
+            return Path.Combine(BaseFor(os, appData, home, xdg), "client");
+        }
+
+        /// <summary>16: the Conjunction folder itself: the identity key (PlayerIdentity) lives here, client files in its "client"
+        /// folder. One rule for both, so the launcher, the plugin and the identity always agree.</summary>
+        public static string BaseFor(OS os, string appData, string home, string xdg = null)
         {
             switch (os)
             {
-                case OS.Windows: return Path.Combine(Path.Combine(appData, "Conjunction"), "client");
-                case OS.Mac: return Path.Combine(Path.Combine(Path.Combine(Path.Combine(home, "Library"), "Application Support"), "Conjunction"), "client");
-                default: return Path.Combine(Path.Combine(Path.Combine(home, ".config"), "conjunction"), "client");
+                case OS.Windows: return Path.Combine(appData, "Conjunction");
+                case OS.Mac: return Path.Combine(Path.Combine(Path.Combine(home, "Library"), "Application Support"), "Conjunction");
+                default: return Path.Combine(string.IsNullOrEmpty(xdg) ? Path.Combine(home, ".config") : xdg, "conjunction");
             }
+        }
+
+        /// <summary>CONJUNCTION_HOME replaces the Conjunction folder everywhere (tests, portable installs). Null when unset.</summary>
+        public static string Override()
+        {
+            string o = Environment.GetEnvironmentVariable("CONJUNCTION_HOME");
+            return string.IsNullOrEmpty(o) ? null : o;
         }
 
         /// <summary>

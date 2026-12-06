@@ -11,7 +11,7 @@ namespace Conjunction.Server
     {
         public const string Help = "Commands: players, vessels, kick <player> [reason], ban <player> [reason], unban <player>, bans, " +
             "nation <player> <nation>, remove <n>, backup, repairs, race-reset, wipe-vessels, kerbals, clone <n>, nudge <n>, reset-reference, " +
-            "admin-password <new>, stop";
+            "admin-password <new>, identities, rename <player> <new name>, release <player>, stop";
 
         /// <summary>Run one command line. Returns false for stop / exit / quit (the caller stops the server).</summary>
         public static bool Run(ServerHost host, string line, Action<string> say)
@@ -42,6 +42,14 @@ namespace Conjunction.Server
                     say("  " + ((cmd == "kick" ? host.Kick(parts[0], reason) : host.Ban(parts[0], reason)) ?? "done"));
                     break;
                 }
+                case "identities": foreach (var l in host.IdentityLines()) say("  " + l); break;
+                case "rename":
+                {
+                    var parts = rest.Split(new[] { ' ' }, 2);
+                    say(parts.Length < 2 ? "  rename <player> <new name>" : "  " + (host.RenameAccount(parts[0], parts[1].Trim()) ?? "renamed"));
+                    break;
+                }
+                case "release": say("  " + (rest.Length == 0 ? "release <player>" : host.ReleaseName(rest) ?? "released: the next player to join with this name takes the account")); break;
                 case "unban": say("  " + (rest.Length == 0 ? "unban <player>" : host.Unban(rest) ?? "done")); break;
                 case "bans": { int n = 0; foreach (var b in host.BanLines()) { say("  " + b); n++; } say("  " + n + " bans/kicks"); break; }
                 case "kerbals": { int n = 0; foreach (var k in host.KerbalLines()) { say("  " + k); n++; } say("  " + n + " astronauts, " + host.KerbalRefusals + " refused reports"); break; }

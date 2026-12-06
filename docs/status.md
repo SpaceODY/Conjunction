@@ -34,7 +34,7 @@
 | Redesigned in-game window with tabs and toolbar button | In testing | |
 | Conjunction launcher: server list, mod check, start KSP | In testing | Will become the only way to start Conjunction |
 | Mod install through CKAN from the launcher | In testing | |
-| Identity as a key pair (replaces today's identity secret) | Planned | See the Player Guide, *Your identity* |
+| Identity as a key pair, encrypted connection, server key pinning | In testing (0.11) | See the Player Guide, *Your identity*; [dev/security.md](dev/security.md) |
 | Release downloads | Planned | Build from source until the first release |
 
 ## Hosting

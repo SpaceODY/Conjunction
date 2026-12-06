@@ -63,7 +63,7 @@ connect.
    Conjunction.
 
 If the server refuses you, the window says why: different Conjunction version, KSP version, DLC or parts; name taken;
-wrong password; server full; or kicked or banned.
+wrong password; server full; kicked or banned; or the server's identity changed (see *Your identity*).
 
 If your connection drops, you stay in flight. Conjunction reconnects by itself and repairs any differences.
 
@@ -72,20 +72,43 @@ If your connection drops, you stay in flight. Conjunction reconnects by itself a
 
 ## 4. Your identity
 
-The first time you start Conjunction it creates a random **identity secret** for you. It proves to a server that your
-player name belongs to you, so nobody else can join under your name, and a ban follows the identity, not only the name.
+The first time you start Conjunction it creates your **identity**: a key pair. It is who you are on every server. Your
+player name is only a label: servers know you by your key, so nobody else can join as you, a ban follows you whatever
+name you pick, and you can change your name (pick a new one in the Name box; if it is free on that server, your vessels,
+astronauts and nation membership move with you).
 
-- **Where it lives:** `GameData/Conjunction/PluginData/settings.cfg`, the `secret` line. The same file keeps the last
-  server address, your name and the server password you typed.
-- **Back it up.** Copy `settings.cfg` somewhere safe. If you lose it, servers you played on will refuse your old name
-  (*name in use*). Copying it into a new Conjunction install keeps your identity.
-- **Never share it.** Never post `settings.cfg`, never paste the secret anywhere, and never send it to anyone,
-  including a server owner or someone claiming to be a Conjunction developer. Nobody needs it to help you.
-  Anyone who has it can play as you.
+- **Where it lives:** in your user profile, outside any KSP install, so reinstalling or copying KSP never loses it:
+  - Windows: `%APPDATA%\Conjunction\identity.cjid`
+  - Linux: `~/.config/conjunction/identity.cjid`
+  - macOS: `~/Library/Application Support/Conjunction/identity.cjid`
+- **Your identity panel:** the **Options** tab of the Conjunction window, under *Your identity*, has **Export**, **Import** and
+  **Open folder**. The game never shows your key or where the file is, only a shortened fingerprint, so it is safe to
+  stream or share screenshots of the window. Nothing about your identity is written to `KSP.log` beyond that.
+- **Back it up.** The first time, Conjunction reminds you. *Export* writes a copy into the `exports` folder beside your
+  identity (press *Open folder*); type an export password first to protect the copy with it. Copy the export somewhere
+  safe. If you lose the key, servers you played on cannot give your account back to you, except by the host releasing
+  your name.
+- **Moving to a new PC:** export on the old one. On the new one press *Open import folder*, put the file there (only
+  that one), type its password if it has one, and press *Import*. The identity you had there is kept beside it as
+  `identity-replaced-...`. Then delete the file from the `import` folder.
 
-> **Planned: identity key pair.** The secret will be replaced by a key pair. The private key stays on your PC, and
-> servers only keep your public key. When this lands, this section will give the new file location and how to move an
-> existing identity over.
+> **Never share this file. Anyone with it can play as you.** Nobody needs it to help you: not a server owner, not
+> someone claiming to be a Conjunction developer.
+
+**Nothing secret is sent to a server.** When you join, the server sends a fresh challenge and your game answers with a
+signature that only works for that server and that connection. A server, or anyone watching the network, cannot reuse
+it to join somewhere else as you. The server password is proved the same way and never sent.
+
+**Server identity.** Servers have a key too. The first time you join a server, Conjunction remembers its fingerprint
+(shown in the window once connected). If a later connection to the same address shows a different key, Conjunction
+refuses to log you in and says so: someone may be in between. If the host tells you they reinstalled the server, press
+**Forget server key** and connect again.
+
+**Coming from Conjunction 0.10?** Your old identity secret is moved out of `settings.cfg` into the new identity file.
+The first time you join a server that knows your old name, your game proves it once with the old secret and the server
+moves your account to your key. After that the old secret is never used again.
+
+All traffic between you and the server is **encrypted**.
 
 ## 5. Nations
 

@@ -16,6 +16,7 @@
 | Server `ConjunctionServer` | `src/Conjunction.Server` | .NET 8 console app, self-contained single file, Windows and Linux x64 |
 | Shared code | `src/Conjunction.Shared` | Compiled into both. No Unity or KSP types allowed |
 | Networking | `third_party/LiteNetLib` | Vendored source, compiled into both; small patches listed in its `README-CONJUNCTION.md` |
+| Cryptography | `third_party/BouncyCastle` | Vendored subset (Ed25519, X25519, ChaCha20-Poly1305), compiled into both; see [security.md](security.md) |
 | Launcher (in testing) | `src/Conjunction.Launcher` | WPF, .NET Framework 4.7.2, Windows |
 
 ### Client files (`src/Conjunction.Client`)

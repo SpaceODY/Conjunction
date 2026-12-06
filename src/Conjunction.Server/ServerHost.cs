@@ -20,6 +20,7 @@ namespace Conjunction.Server
         private sealed class Conn
         {
             public int Id; public string Name; public string Scene = ""; public NetPeer Peer; public HelloInfo Hello; public string Warning;
+            public string Key = ""; internal Admission Admit; // 16: the player's public key (base64) and how they were let in
             public bool InUniverse; public Guid Controlling; public int DelegateTo; // DelegateTo: player id simulating my vessel, 0 = me
             public double ByteTokens = ServerHost.BytesBurst, MsgTokens = ServerHost.MsgsBurst; public long BudgetUs, EnterUs = long.MinValue / 2, DigestUs = long.MinValue / 2; public int Dropped; // security
             public double[] Gains = new double[3]; public long GainSinceUs = MonoClock.NowUs; // security: gains this 10 min
@@ -114,6 +115,7 @@ namespace Conjunction.Server
             Universe.Players = new Dictionary<string, KnownPlayer>(Universe.Players, StringComparer.OrdinalIgnoreCase);
             Universe.Nations = new Dictionary<string, Nation>(Universe.Nations ?? new Dictionary<string, Nation>(), StringComparer.OrdinalIgnoreCase);
             LoadVessels();
+            LoadServerIdentity();
         }
 
         // Vessel file: [name length int32][name utf8][owner length int32][owner utf8][blob]. One file per vessel.
@@ -173,6 +175,7 @@ namespace Conjunction.Server
                 Directory.CreateDirectory(Path.Combine(to, "vessels"));
                 if (File.Exists(UniversePath)) File.Copy(UniversePath, Path.Combine(to, "universe.json"), true);
                 if (File.Exists(ConfigPath)) File.Copy(ConfigPath, Path.Combine(to, "config.json"), true);
+                if (File.Exists(ServerKeyPath)) { File.Copy(ServerKeyPath, Path.Combine(to, "server-identity.key"), true); PlayerIdentity.RestrictToOwner(Path.Combine(to, "server-identity.key")); }
                 foreach (var f in Directory.GetFiles(VesselDir, "*.vessel")) File.Copy(f, Path.Combine(to, "vessels", Path.GetFileName(f)), true);
                 var all = Directory.GetDirectories(BackupDir); Array.Sort(all, StringComparer.Ordinal);
                 for (int i = 0; i < all.Length - Math.Max(1, Config.BackupKeep); i++) Directory.Delete(all[i], true);
@@ -315,10 +318,12 @@ namespace Conjunction.Server
         public bool Start(int portOverride = -1)
         {
             if (!LoadModPack()) return false;
-            _net = new NetManager(this) { UnsyncedReceiveEvent = true, AutoRecycle = true, DisconnectTimeout = 10000, UnconnectedMessagesEnabled = true };
+            _layer = new SecureLayer(true);
+            _net = new NetManager(this, _layer) { UnsyncedReceiveEvent = true, AutoRecycle = true, DisconnectTimeout = 10000, UnconnectedMessagesEnabled = true };
             int port = portOverride >= 0 ? portOverride : Config.Port;
             if (!_net.Start(port)) { Log("Could not bind UDP port " + port); _net = null; return false; }
-            Log("\"" + Config.ServerName + "\" listening on UDP " + _net.LocalPort + ", protocol " + Protocol.Version);
+            Log("\"" + Config.ServerName + "\" listening on UDP " + _net.LocalPort + ", protocol " + Protocol.Version + ", encrypted");
+            Log("Server identity " + ServerFingerprint + ": players see this the first time they join. Keep server-identity.key with your backups.");
             if (Universe.HasReference)
                 Log("Reference install: KSP " + Universe.KspVersion + ", DLC [" + Universe.Dlc + "], " + Universe.PartCount + " parts");
             else
@@ -369,6 +374,7 @@ namespace Conjunction.Server
             }
 
             long now = MonoClock.NowUs;
+            PruneSessions(now);
             // R1: the common clock only runs while somebody is actually in the universe.
             if (_lastClockUs != 0 && InUniverseCount > 0) { Universe.CommonTime += (now - _lastClockUs) / 1000000.0; _universeDirty = true; }
             _lastClockUs = now;
@@ -1173,43 +1179,19 @@ namespace Conjunction.Server
         }
 
         /// <summary>Returns null when the player may join, otherwise the reason and a message a human can act on.</summary>
-        private string Validate(HelloInfo h, out RefuseReason reason, out string warning, System.Net.IPAddress address = null)
+        private string Validate(HelloInfo h, IPEndPoint from, Admission admission, out RefuseReason reason, out string warning)
         {
             warning = null;
             reason = RefuseReason.ProtocolMismatch;
             if (h.ProtocolVersion != Protocol.Version)
                 return "This server uses Conjunction protocol " + Protocol.Version + " (mod " + Protocol.ModVersion + "), you have protocol " + h.ProtocolVersion + ". Install the same Conjunction version as the server.";
 
-            reason = RefuseReason.WrongPassword;
-            if (!string.IsNullOrEmpty(Config.Password) && h.Password != Hashing.PasswordHash(Config.Password))
-                return string.IsNullOrEmpty(h.Password) ? "This server needs a password: type it in the Password box." : "Wrong server password.";
-
-            reason = RefuseReason.BadName;
-            if (!Hashing.IsValidName(h.PlayerName))
-                return "Player names are 1-" + Protocol.MaxNameLength + " characters: letters, digits, space, _ and -.";
-            if (string.IsNullOrEmpty(h.Secret) || h.Secret.Length < 16) { reason = RefuseReason.BadRequest; return "Malformed join request."; }
-
-            reason = RefuseReason.Banned;
-            string barred = BarredBecause(h.PlayerName, Hashing.Sha256Hex(h.Secret), address, SaltMachine(h.Machine));
-            if (barred != null) return barred;
+            string idProblem = ValidateIdentity(h, from, admission, out reason);
+            if (idProblem != null) return idProblem;
 
             reason = RefuseReason.ServerFull;
-            if (_conns.Count >= Config.MaxPlayers) return "Server is full (" + Config.MaxPlayers + " players).";
-
-            KnownPlayer known;
-            reason = RefuseReason.NameInUse;
-            foreach (var c in _conns.Values)
-                if (string.Equals(c.Name, h.PlayerName, StringComparison.OrdinalIgnoreCase))
-                {
-                    // M6: the same player coming back (same secret) while the server has not noticed the old link died yet:
-                    // the new connection replaces the old one. Anyone else with that name is refused.
-                    if (Universe.Players.TryGetValue(h.PlayerName, out known) && known.SecretHash == Hashing.Sha256Hex(h.Secret)) continue;
-                    return "A player named '" + c.Name + "' is already online.";
-                }
-
-            reason = RefuseReason.WrongSecret;
-            if (Universe.Players.TryGetValue(h.PlayerName, out known) && known.SecretHash != Hashing.Sha256Hex(h.Secret))
-                return "The name '" + h.PlayerName + "' belongs to another player on this server. Pick a different name.";
+            bool returning = false; foreach (var c in _conns.Values) if (c.Key == admission.Key) returning = true;
+            if (!returning && _conns.Count >= Config.MaxPlayers) return "Server is full (" + Config.MaxPlayers + " players).";
 
             // A published mod list (web admin Mods tab) replaces the first joiner's install for the KSP version and part checks:
             // the launcher makes every player's GameData match the list before KSP starts.
@@ -1272,8 +1254,8 @@ namespace Conjunction.Server
 
         void INetEventListener.OnConnectionRequest(ConnectionRequest request)
         {
-            HelloInfo hello; RefuseReason reason; string warning = null; string refusal;
-            try { hello = HelloInfo.Read(request.Data); refusal = Validate(hello, out reason, out warning, request.RemoteEndPoint.Address); }
+            HelloInfo hello; RefuseReason reason; string warning = null; string refusal; var admission = new Admission();
+            try { hello = HelloInfo.Read(request.Data); refusal = Validate(hello, request.RemoteEndPoint, admission, out reason, out warning); }
             catch (Exception) { hello = null; reason = RefuseReason.BadRequest; refusal = "Malformed join request (is this a Conjunction client?)."; }
 
             if (refusal != null)
@@ -1284,8 +1266,10 @@ namespace Conjunction.Server
                 return;
             }
 
+            // M6: the same player (same key) coming back while the server has not noticed the old link died yet: the new
+            // connection replaces the old one.
             Conn old = null;
-            foreach (var c in _conns.Values) if (string.Equals(c.Name, hello.PlayerName, StringComparison.OrdinalIgnoreCase)) old = c;
+            foreach (var c in _conns.Values) if (c.Key == admission.Key) old = c;
             if (old != null)
             {
                 Log(old.Name + " reconnected: closing the old connection");
@@ -1293,7 +1277,7 @@ namespace Conjunction.Server
                 old.Peer.Disconnect();
             }
             var peer = request.Accept();
-            peer.Tag = new Conn { Id = _nextId++, Name = hello.PlayerName, Peer = peer, Hello = hello, Warning = warning };
+            peer.Tag = new Conn { Id = _nextId++, Name = admission.Name, Peer = peer, Hello = hello, Warning = warning, Key = admission.Key, Admit = admission };
         }
 
         void INetEventListener.OnPeerConnected(NetPeer peer)
@@ -1307,12 +1291,7 @@ namespace Conjunction.Server
                 Universe.KspVersion = h.KspVersion; Universe.Dlc = h.Dlc; Universe.PartCount = h.PartCount; Universe.PartsHash = h.PartsHash;
                 Log("Reference install set by " + c.Name + ": KSP " + h.KspVersion + ", DLC [" + h.Dlc + "], " + h.PartCount + " parts");
             }
-            KnownPlayer known;
-            if (!Universe.Players.TryGetValue(c.Name, out known))
-            {
-                known = new KnownPlayer { SecretHash = Hashing.Sha256Hex(h.Secret), FirstSeenUtc = DateTime.UtcNow };
-                Universe.Players[c.Name] = known;
-            }
+            KnownPlayer known = ApplyAdmission(c, c.Admit);
             known.LastSeenUtc = DateTime.UtcNow;
             NoteJoin(known, peer.Address, h.Machine);
             SaveUniverse();
@@ -1330,6 +1309,7 @@ namespace Conjunction.Server
             SendBoard(c);
             SendFeed(c.Name + " joined");
             if (c.Warning != null) SendFeed("Warning for " + c.Name + ": " + c.Warning);
+            if (c.Admit.Note != null) SendFeedTo(c, c.Admit.Note);
         }
 
         void INetEventListener.OnPeerDisconnected(NetPeer peer, DisconnectInfo info)
@@ -1355,6 +1335,13 @@ namespace Conjunction.Server
         void INetEventListener.OnNetworkReceiveUnconnected(IPEndPoint ep, NetPacketReader reader, UnconnectedMessageType type)
         {
             if (type != UnconnectedMessageType.BasicMessage || _net == null) return;
+            // 16: key exchange (CJX1, fixed size) first; everything else is the server-list ping or a modpack page.
+            if (reader.AvailableBytes == Handshake.Kx1Size)
+            {
+                var kx = reader.GetRemainingBytes();
+                if (Handshake.HasMagic(kx, Handshake.Kx1Magic)) OnKeyExchange(ep, kx);
+                return;
+            }
             var token = ServerPing.ReadRequest(reader);
             long mpToken = 0; int mpPage = 0;
             bool modpack = token == null && ModPackQuery.ReadRequest(reader, out mpToken, out mpPage);

@@ -141,6 +141,7 @@ namespace Conjunction
                 GUILayout.EndHorizontal();
             }
             DrawBanner();
+            if (shown != Tab.Options && _identity != null) _identity.DrawReminder(); // 16: first-run backup reminder, on every tab until answered
 
             _scroll = GUILayout.BeginScrollView(_scroll);
             try
@@ -283,12 +284,12 @@ namespace Conjunction
         private string UiSafe(string text)
         {
             if (string.IsNullOrEmpty(text)) return text ?? "";
-            string key = _host + "\n" + _port + "\n" + _password + "\n" + _secret;
+            string key = _host + "\n" + _port + "\n" + _password + "\n" + LegacySecretText;
             if (key != _safeKey || _safe.Count > 512) { _safe.Clear(); _safeKey = key; }
             string r;
             if (_safe.TryGetValue(text, out r)) return r;
             int port; int.TryParse(_port, out port);
-            r = IssueReport.MaskForDisplay(text, _host, port, new[] { _password, _secret });
+            r = IssueReport.MaskForDisplay(text, _host, port, new[] { _password, LegacySecretText });
             _safe[text] = r;
             return r;
         }

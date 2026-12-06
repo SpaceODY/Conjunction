@@ -63,7 +63,7 @@ namespace Conjunction
             var l = new List<KeyValuePair<string, string>>();
             void Add(string s, string with) { if (!string.IsNullOrEmpty(s) && s.Trim().Length >= 2) l.Add(new KeyValuePair<string, string>(s.Trim(), with)); }
             Add(_name, "<me>"); Add(_session.MyName, "<me>");
-            Add(_secret, "<removed>"); Add(_password, "<removed>");
+            Add(LegacySecretText, "<removed>"); Add(_password, "<removed>");
             if (_host.Trim() != "127.0.0.1" && _host.Trim() != "localhost") Add(_host, "<server>");
             int n = 0;
             var others = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
