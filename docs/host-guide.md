@@ -189,6 +189,11 @@ these ways, and never any other:
 
 > **In testing:** a redesigned look for the admin page, and a Mods tab that arrives with the modpack.
 
+![The redesigned web admin page: Status](img/admin-status.jpg)
+*In testing: the redesigned admin page. On your first sign-in it explains what your server keeps about players.*
+
+![The first sign-in notice about players' data](img/admin-privacy.jpg)
+
 ## 8. Console commands
 
 Type these in the server console, in the web admin Console tab, or append them to `<data>/commands.txt` (output goes to

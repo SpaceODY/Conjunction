@@ -122,9 +122,10 @@ Linux.)
 | Server log | On screen or in your service log (for example the systemd journal), and in `command-output.txt` until the next start. It includes player names, and IP addresses of refused connections |
 | Issue reports you create in the web admin | In `reports/` until you delete them; scrubbed like player reports |
 
-To remove one player's data, remove their vessels (console `remove` or the web admin) and lift any ban; their name,
-key, last IP address and PC ID stay in `universe.json` until you edit that file with the server stopped, or delete the
-universe. There is no single command for this yet. Backups keep copies until they are rotated out.
+To remove one player's data, use **Forget player** on the web admin's Players page (the player must be offline). It
+deletes their record: name, identity key, last IP address, PC ID and progress, and their name wherever the universe
+still holds it. What they built stays in the game, owned by nobody. Bans, logs and backups are not changed: lift a ban
+separately, and backups keep their copies until they are rotated out.
 
 ### Your own privacy as a host
 

@@ -6,6 +6,8 @@ see [status.md](status.md).*
 > **Beta.** Conjunction is pre-release. Expect changes between versions, and a server's universe may need to be reset
 > when you update.
 
+**New here?** [Getting started](getting-started.md) walks you through your first launch with screenshots.
+
 **Privacy:** see [PRIVACY.md](../PRIVACY.md) for what a server and other players see about you.
 
 - [1. Install](#1-install)
@@ -39,7 +41,8 @@ who runs the physics), so never add it to a KSP you play single-player saves on.
 
 > **In testing: the Conjunction launcher.** A small program that lists your servers, checks your mods against the
 > server's list, can install missing mods through [CKAN](https://github.com/KSP-CKAN/CKAN), and then starts KSP for
-> you. Once it ships, it becomes the way to start Conjunction, and this section will describe it.
+> you. Once it ships, it becomes the way to start Conjunction. [Getting started](getting-started.md) shows it step by
+> step.
 
 ## 2. Start the game
 

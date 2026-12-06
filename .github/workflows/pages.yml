@@ -1,0 +1,50 @@
+name: Docs site
+
+# Builds the documentation site from the Markdown files and publishes it with GitHub Pages.
+# Needs Settings > Pages > Source: GitHub Actions.
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'docs/**'
+      - 'site/**'
+      - '*.md'
+      - 'src/Conjunction.Server/WebAdmin/img/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Build
+        working-directory: site
+        run: |
+          npm install --no-audit --no-fund
+          node build.mjs
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/_site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

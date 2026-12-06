@@ -14,3 +14,7 @@ universe/
 *.log
 # tests and dev tooling stay private
 src/Conjunction.Tests/
+
+# docs site build output
+site/_site/
+site/node_modules/

@@ -4,7 +4,8 @@ Pick the guide that fits you:
 
 | You want to... | Read |
 |---|---|
-| Play on a Conjunction server | [Player Guide](player-guide.md) |
+| Play for the first time | [Getting started](getting-started.md) |
+| Learn how playing on a server works | [Player Guide](player-guide.md) |
 | Run a server for your friends or community | [Server Host Guide](host-guide.md) |
 | Understand how Conjunction works, or contribute code | [Developer Docs](dev/README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | See what works today and what is still coming | [Feature status](status.md) |

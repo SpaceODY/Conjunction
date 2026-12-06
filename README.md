@@ -16,6 +16,7 @@ formation flight, rovers bumping into each other and crew boarding another playe
 
 | For | Read |
 |---|---|
+| New players | [Getting started](docs/getting-started.md): from a clean KSP to your first launch, with screenshots |
 | Players | [Player Guide](docs/player-guide.md): install, joining, your identity, nations, time and ghosts, permissions |
 | Server hosts | [Server Host Guide](docs/host-guide.md): Windows and Linux, ports, playit.gg or Tailscale, config, web admin, backups |
 | Developers | [Developer Docs](docs/dev/README.md) and [CONTRIBUTING.md](CONTRIBUTING.md) |
@@ -185,7 +186,7 @@ delete them yourself.
 The launcher runs on Windows 10/11 with nothing else to install (it uses the .NET Framework that ships with Windows).
 It is not code-signed yet, so Windows SmartScreen or an antivirus may warn about it or scan it on first start.
 
-There are no release downloads yet (see Status). Full steps: [Player Guide](docs/player-guide.md).
+There are no release downloads yet (see Status). Full steps: [Getting started](docs/getting-started.md) and the [Player Guide](docs/player-guide.md).
 
 ---
 
