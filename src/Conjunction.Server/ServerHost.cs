@@ -1545,7 +1545,8 @@ namespace Conjunction.Server
                     ServerPing.WriteReply(_pingWriter, new ServerPing.Status
                     {
                         Token = token.Value, Protocol = Protocol.Version, MinProtocol = Protocol.MinVersion, ModVersion = Protocol.ModVersion, Name = Config.ServerName,
-                        Players = _conns.Count, MaxPlayers = Config.MaxPlayers, Password = !string.IsNullOrEmpty(Config.Password)
+                        Players = _conns.Count, MaxPlayers = Config.MaxPlayers, Password = !string.IsNullOrEmpty(Config.Password),
+                        GameMode = Config.GameMode, Limits = Limits // what players can build here, shown before they join (launcher.md "Server details")
                     });
                 _net.SendUnconnectedMessage(_pingWriter, ep);
             }

@@ -8,7 +8,7 @@ using Conjunction.Shared;
 namespace Conjunction.Launcher
 {
     /// <summary>One row of the server list. Name/Address/Password are saved; the rest is live status.</summary>
-    public sealed class ServerItem : INotifyPropertyChanged
+    public sealed partial class ServerItem : INotifyPropertyChanged
     {
         public string Name { get; set; } = "";
         public string Address { get; set; } = "";
@@ -79,7 +79,7 @@ namespace Conjunction.Launcher
             Bar1 = n >= 1 ? Lit : Unlit; Bar2 = n >= 2 ? Lit : Unlit; Bar3 = n >= 3 ? Lit : Unlit; Bar4 = n >= 4 ? Lit : Unlit;
             RowOpacity = dim ? 0.55 : 1;
             StatusChanged?.Invoke();
-            foreach (var p in new[] { nameof(Line2), nameof(Players), nameof(PingText), nameof(Tag), nameof(TagBrush), nameof(Bar1), nameof(Bar2), nameof(Bar3), nameof(Bar4), nameof(RowOpacity) }) Changed(p);
+            foreach (var p in new[] { nameof(Line2), nameof(Players), nameof(PingText), nameof(Tag), nameof(TagBrush), nameof(Bar1), nameof(Bar2), nameof(Bar3), nameof(Bar4), nameof(RowOpacity), nameof(DetailLines) }) Changed(p);
         }
         public void Refresh() { Changed(nameof(Title)); }
 

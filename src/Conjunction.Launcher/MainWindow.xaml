@@ -105,7 +105,7 @@
         <Border Grid.Row="1" Background="{StaticResource Glass}" CornerRadius="{StaticResource R}" Padding="8">
           <Grid>
             <ListBox x:Name="List" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch" FocusVisualStyle="{x:Null}"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="List_SelectionChanged" MouseDoubleClick="List_MouseDoubleClick">
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False" SelectionChanged="List_SelectionChanged" MouseDoubleClick="List_MouseDoubleClick">
               <ListBox.ItemContainerStyle>
                 <Style TargetType="ListBoxItem">
                   <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -132,6 +132,7 @@
                 <DataTemplate>
                   <Grid Opacity="{Binding RowOpacity}">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <StackPanel>
                       <TextBlock Text="{Binding Title}" FontSize="15.5" FontWeight="SemiBold"/>
                       <TextBlock Text="{Binding Line2}" FontSize="13" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
@@ -142,7 +143,28 @@
                       <TextBlock Text="{Binding Players}" Foreground="{StaticResource Muted}" FontSize="13.5" Margin="0,0,18,0" VerticalAlignment="Center"/>
                       <ContentControl Content="{Binding}" ContentTemplate="{StaticResource Signal}" VerticalAlignment="Center"/>
                       <TextBlock Text="{Binding PingText}" Foreground="{StaticResource Muted}" FontSize="13.5" Width="52" TextAlignment="Right" VerticalAlignment="Center"/>
+                      <Button Style="{StaticResource Ghost}" BorderBrush="Transparent" Click="Details_Click" Padding="6,4" Margin="10,0,-6,0" VerticalAlignment="Center" ToolTip="Server details">
+                        <TextBlock Text="{Binding Chevron}" Style="{StaticResource Icon}" Margin="0" FontSize="12" Foreground="{StaticResource Muted}"/>
+                      </Button>
                     </StackPanel>
+                    <!-- details (launcher.md "Server details"): what you can build here, before joining -->
+                    <Border Grid.Row="1" Grid.ColumnSpan="2" Visibility="{Binding DetailsVisibility}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,6,0,0">
+                      <ItemsControl ItemsSource="{Binding DetailLines}" Focusable="False">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <Grid Margin="0,2,18,2" ToolTip="{Binding Hint}" Background="Transparent" Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={x:Static local:HalfWidth.Instance}}">
+                              <Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                              <TextBlock Text="{Binding Label}" Foreground="{StaticResource Muted}" FontSize="12.5"/>
+                              <TextBlock x:Name="v" Grid.Column="1" Text="{Binding Value}" FontSize="12.5" TextWrapping="Wrap"/>
+                            </Grid>
+                            <DataTemplate.Triggers>
+                              <DataTrigger Binding="{Binding Muted}" Value="True"><Setter TargetName="v" Property="Foreground" Value="{StaticResource Muted}"/><Setter TargetName="v" Property="FontStyle" Value="Italic"/></DataTrigger>
+                            </DataTemplate.Triggers>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </Border>
                   </Grid>
                 </DataTemplate>
               </ListBox.ItemTemplate>

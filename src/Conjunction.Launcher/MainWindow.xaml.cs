@@ -117,7 +117,7 @@ namespace Conjunction.Launcher
             t.Start();
         }
 
-        // Dev check without touching the desktop: --shot <png> [--join <row>] [--edit] renders the window off-screen after a
+        // Dev check without touching the desktop: --shot <png> [--join <row>] [--select <row>] [--edit] renders the window off-screen after a
         // few seconds, saves it and exits (used to verify the UI; never needed by players).
         private void DevShot()
         {
@@ -142,7 +142,7 @@ namespace Conjunction.Launcher
                     else if (Array.IndexOf(a, "--about") > 0) About_Click(null, null);
                     else if (Array.IndexOf(a, "--setup") > 0) { int q = Array.IndexOf(a, "--setup"); if (q + 2 < a.Length && a[q + 2] == "--dir") _setupDir = a[q + 3]; ShowSetup(int.Parse(a[q + 1])); }
                     else if (Array.IndexOf(a, "--mods") > 0) { int q = Array.IndexOf(a, "--mods"); if (q + 1 < a.Length && !a[q + 1].StartsWith("--")) ModSearch.Text = a[q + 1]; OpenPersonal(); }
-                    else if (_items.Count > 0) List.SelectedIndex = 0;
+                    else if (_items.Count > 0) { int q = Array.IndexOf(a, "--select"); List.SelectedIndex = q > 0 && q + 1 < a.Length ? Math.Min(int.Parse(a[q + 1]), _items.Count - 1) : 0; } // --select N: that row, expanded
                     return;
                 }
                 if (click && (step == 2 || (_confirm != null && step < 60)) && LaunchBtn.Visibility == Visibility.Visible)
@@ -338,6 +338,9 @@ namespace Conjunction.Launcher
         {
             UpdateButtons();
             var it = Selected;
+            // clicking a server opens its details (launcher.md "Server details"); one row open at a time
+            foreach (var o in e.RemovedItems) if (o is ServerItem r) r.Expanded = false;
+            if (it != null) { it.Expanded = true; ShowWhole(it); }
             // the server punches back a moment after the order: ping right away and once more 2 s later, so the first
             // answer does not read "Not answering" while the path is still opening
             if (it != null && it.Punch) OpenPath(it, err => { if (err == null) { Ping(it); PingLater(it, 2000); } else it.SetStatus(it.Address, "Could not open the connection: " + err, tag: "Unreachable", tagBrush: B("Muted"), dim: true); });
@@ -350,6 +353,20 @@ namespace Conjunction.Launcher
             HeroTitle.Text = it.Title;
             HeroStat.Text = (it.Summary.Length > 0 ? it.Summary : "Asking the server …") + (it.NeedsLong.Length > 0 ? ". " + it.NeedsLong : "");
             HeroSignal.DataContext = it;
+        }
+        /// <summary>After a row opens, scroll so all of it shows (the list is short; a lower row would open out of sight).</summary>
+        private void ShowWhole(ServerItem it)
+        {
+            Dispatcher.BeginInvoke(new Action(() => (List.ItemContainerGenerator.ContainerFromItem(it) as FrameworkElement)?.BringIntoView()), System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
+        /// <summary>The row's chevron: folds or opens that row's details (and selects it when opening).</summary>
+        private void Details_Click(object sender, RoutedEventArgs e)
+        {
+            if (!((sender as FrameworkElement)?.DataContext is ServerItem it)) return;
+            e.Handled = true;
+            if (it.Expanded) { it.Expanded = false; return; }
+            if (Selected != it) List.SelectedItem = it; else { it.Expanded = true; ShowWhole(it); }
         }
         private void List_MouseDoubleClick(object sender, MouseButtonEventArgs e) { if (Selected != null) StartJoin(Selected); }
         private void NameBox_TextChanged(object sender, TextChangedEventArgs e) { if (_settings != null) { _settings.PlayerName = NameBox.Text.Trim(); Save(); } }
@@ -403,6 +420,7 @@ namespace Conjunction.Launcher
                     _net.FetchModPack(ep, (pack, err) =>
                     {
                         if (pack == null) { it.PackCheckedUtc = DateTime.MinValue; return; }
+                        it.Pack = pack;
                         it.NeedDlc = pack.Depends.Where(d => ModCompat.IsDlc(d.Id)).Select(d => ModCompat.FindDlc(d.Id).Id).Distinct().ToList();
                         ShowNeeds(it);
                     });
