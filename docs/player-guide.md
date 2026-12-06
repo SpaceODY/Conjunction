@@ -125,7 +125,7 @@ pulled back.
 
 - A vessel flown by someone at a different time, or changed in your future, is a **ghost**. It is drawn and labelled
   with the time gap, but it has no collisions, and you cannot dock with it, board it or switch to it.
-- **Sync** (in the players list) jumps your clock forward to another player's time. Their ghosts become real for you.
+- **Sync** (the button beside KSP's time-warp arrows; in flight right of the clock) jumps your clock forward to another player's time. Their ghosts become real for you.
   Sync advances your own flights too, so check your manoeuvre nodes first.
 - Players within about **2 minutes** of each other are kept in sync automatically.
 - A ghost moving under physics (in atmosphere, sub-orbital, rolling on the ground) cannot be shown at your time, so you

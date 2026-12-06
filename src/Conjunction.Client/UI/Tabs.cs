@@ -78,16 +78,10 @@ namespace Conjunction
                 GUILayout.Label(SceneName(p.Scene), UiStyle.Cell, GUILayout.Width(80));
                 GUILayout.Label(GapText(me, gap), UiStyle.Cell, GUILayout.Width(100));
                 GUILayout.FlexibleSpace();
-                if (!me && gap > Ghosts.GroupGapS && GUILayout.Button("Sync", GUILayout.Width(56)))
-                {
-                    int pid = p.Id; string who = p.Name;
-                    Confirm("Sync to " + who, "Jump forward " + KSPUtil.PrintTime(gap, 3, false) + " to " + who + "'s time?\n\nTheir vessels stop being ghosts and you can meet them. Time only moves forward: you cannot come back.",
-                        "Jump forward", () => ScreenMessages.PostScreenMessage("Conjunction: " + UiSafe(_universe.SyncTo(pid)), 5f, ScreenMessageStyle.UPPER_CENTER));
-                }
                 GUILayout.EndHorizontal();
             }
             GUILayout.Space(6);
-            UiStyle.Hint("Players more than 2 minutes ahead of you show as \"ahead\"; their changed vessels are ghosts for you until you Sync. Players behind you see yours as ghosts.");
+            UiStyle.Hint("Players more than 2 minutes ahead of you show as \"ahead\"; their changed vessels are ghosts for you until you Sync (the button beside the time-warp arrows). Players behind you see yours as ghosts.");
         }
 
         private static string GapText(bool me, double gap)

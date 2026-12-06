@@ -78,7 +78,9 @@ This README is the overview; the guides have the details.
 - Everyone may time-warp whenever they like. Each player has their own universe time, and **time only moves forward**.
 - A vessel flown by someone at a different time, or changed in your future, is a **ghost**. It is drawn, labelled with
   the time gap, and has no collisions. You cannot dock with it, board it or switch to it.
-- **Sync** jumps you forward to another player's time, and their ghosts become real for you. Players close to each
+- **Sync** jumps you forward to another player's time, and their ghosts become real for you. Its button sits beside
+  KSP's time-warp arrows (flight: right of the clock row); it lists every player, nearest first, with their time gap.
+  Only players ahead of you can be picked. Players close to each
   other in time (within about 2 minutes) are synced automatically.
 - The server keeps one current state per vessel, with no history. A player in the past can therefore never dock to a
   port that is already occupied in the future.
@@ -270,8 +272,8 @@ There are no release downloads yet (see Status). Full steps: [Getting started](d
 - **Enter universe:** loads the server's universe in place of a local save.
 - **Nation:** on first join, choose a nation to join, or found one with a name and colour. You cannot change it
   yourself later.
-- **Players list:** shows each player's nation and how far ahead or behind your time they are, with a **Sync** button
-  to jump forward to them.
+- **Players list:** shows each player's nation and how far ahead or behind your time they are (Sync itself is the
+  button beside the time-warp arrows).
 - **Permissions:** in KSP's own menus, not the window: right-click the vessel in flight or its row in the Tracking
   Station (see [Vessel and astronaut permissions](#vessel-and-astronaut-permissions)).
 - **Space race:** the board of firsts per nation.

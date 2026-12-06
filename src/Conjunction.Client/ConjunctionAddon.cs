@@ -120,6 +120,7 @@ namespace Conjunction
                 if (Hashing.IsValidName(LaunchGate.Ticket.Name)) _name = LaunchGate.Ticket.Name;
             }
             LaunchGate.InstallMenuPatch(new HarmonyLib.Harmony("conjunction.menu"), EnterUniverse);
+            SyncButton.Session = _session; SyncButton.DoSync = pid => UiSafe(_universe.SyncTo(pid));
             UiAwake();
             Debug.Log("[Conjunction] v" + Protocol.ModVersion + " (protocol " + Protocol.Version + ") loaded on KSP " + Versioning.GetVersionString() + (_profile.Length > 0 ? ", profile " + _profile : "") + (_auto ? ", auto-connect" : ""));
         }
@@ -129,6 +130,7 @@ namespace Conjunction
             UiUpdate();
             StockBehaviour.Update();
             VesselAccess.Update();
+            SyncButton.Update();
             WindowBrand.Update();
             _session.SetScene(HighLogic.LoadedScene.ToString());
             _session.Update();
