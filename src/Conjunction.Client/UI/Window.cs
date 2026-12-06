@@ -30,6 +30,7 @@ namespace Conjunction
         private bool _hoverLock;
         private const string LockId = "ConjunctionWindow";
         private SessionState _lastState;
+        private string _lastRefusal = ""; // masked text of the last refusal popup: -conj-auto retries must not re-pop the same one
         private SpaceTracking _tracking;
 
         private static string UiPath => ClientPaths.File("ui" + (_profile.Length > 0 ? "-" + _profile : "") + ".cfg");
@@ -62,7 +63,12 @@ namespace Conjunction
             var st = _session.State;
             if (st != _lastState)
             {
-                if (st == SessionState.Refused) Popup("Conjunction: could not join", UiSafe(_session.StatusText));
+                if (st == SessionState.Refused)
+                {
+                    string why = UiSafe(_session.StatusText);
+                    if (why != _lastRefusal) { Popup("Conjunction: could not join", why); _lastRefusal = why; }
+                }
+                if (st == SessionState.Connected) _lastRefusal = "";
                 if (st == SessionState.Connected && _tab == Tab.Connect) _tab = Tab.Players;
                 _lastState = st;
             }
