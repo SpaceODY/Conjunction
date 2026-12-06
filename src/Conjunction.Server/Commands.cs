@@ -11,7 +11,7 @@ namespace Conjunction.Server
     {
         public const string Help = "Commands: players, vessels, kick <player> [reason], ban <player> [reason], unban <player>, bans, " +
             "nation <player> <nation>, remove <n>, backup, repairs, race-reset, wipe-vessels, kerbals, clone <n>, nudge <n>, reset-reference, " +
-            "admin-password <new>, identities, rename <player> <new name>, release <player>, stop";
+            "admin-password <new>, identities, rename <player> <new name>, release <player>, mute <player> [minutes] [reason], unmute <player>, chat, stop";
 
         /// <summary>Run one command line. Returns false for stop / exit / quit (the caller stops the server).</summary>
         public static bool Run(ServerHost host, string line, Action<string> say)
@@ -42,6 +42,19 @@ namespace Conjunction.Server
                     say("  " + ((cmd == "kick" ? host.Kick(parts[0], reason) : host.Ban(parts[0], reason)) ?? "done"));
                     break;
                 }
+                case "mute":
+                {
+                    // mute <player> [minutes] [reason]: 0 or no minutes = until unmute (or a server restart)
+                    var parts = rest.Split(new[] { ' ' }, 3);
+                    if (parts[0].Length == 0) { say("  mute <player> [minutes] [reason]"); break; }
+                    int min = 0; string reason = "";
+                    if (parts.Length > 1 && !int.TryParse(parts[1], out min)) reason = string.Join(" ", parts, 1, parts.Length - 1);
+                    else if (parts.Length > 2) reason = parts[2];
+                    say("  " + (host.ChatMutePlayer(parts[0], Math.Max(0, min), reason) ?? "muted"));
+                    break;
+                }
+                case "unmute": say("  " + (rest.Length == 0 ? "unmute <player>" : host.ChatUnmutePlayer(rest) ?? "unmuted")); break;
+                case "chat": { int n = 0; foreach (var l in host.ChatLinesForConsole()) { say("  " + l); n++; } say("  " + n + " lines (memory only, last " + Shared.Chat.RecentKept + ")"); break; }
                 case "identities": foreach (var l in host.IdentityLines()) say("  " + l); break;
                 case "rename":
                 {

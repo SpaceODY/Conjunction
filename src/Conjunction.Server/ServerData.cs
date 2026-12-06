@@ -48,6 +48,9 @@ namespace Conjunction.Server
         public bool PrivacyNoticeSeen { get; set; }
         /// <summary>Extra host names the page answers to (for example a Tailscale MagicDNS name). localhost and AdminBind always work.</summary>
         public List<string> AdminHosts { get; set; } = new List<string>();
+        /// <summary>Chat: extra words this server refuses (whole words; letters look-alikes and repeats are caught too). A line
+        /// with one is not sent, and a player name with one cannot join. The built-in swear filter only hides words.</summary>
+        public List<string> ChatBlocklist { get; set; } = new List<string>();
         /// <summary>A kicked player cannot rejoin for this long (their game reconnects by itself otherwise).</summary>
         public int KickMinutes { get; set; } = 5;
         /// <summary>Ask GitHub every 6 hours whether a newer Conjunction release (or pre-release) is out. Sends nothing but the request.</summary>

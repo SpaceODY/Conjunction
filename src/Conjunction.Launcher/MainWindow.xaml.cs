@@ -380,7 +380,7 @@ namespace Conjunction.Launcher
             {
                 if (st == null) { it.SetStatus(it.Address + ", not answering", "Not answering. The server may be off, or the address or port is wrong.", tag: "Offline", tagBrush: B("Muted"), dim: true); return; }
                 bool match = st.Protocol == Protocol.Version;
-                string line2 = st.Name + ", " + it.Address + (match ? "" : ". Runs Conjunction " + st.ModVersion + ", you have " + Protocol.ModVersion);
+                string line2 = WordFilter.Default.MaskText(st.Name ?? "") + ", " + it.Address + (match ? "" : ". Runs Conjunction " + st.ModVersion + ", you have " + Protocol.ModVersion);
                 string summary = (match ? "Online" : "Online, Conjunction " + st.ModVersion) + ", " + st.Players + " of " + st.MaxPlayers + " players, " + ms + " ms";
                 it.SetStatus(line2, summary, st, ms, match ? (st.Password ? "Password" : "") : "Other version", match ? B("Muted") : B("Warn"));
                 // which paid expansions it needs: read from its modpack now and then (a few small packets)

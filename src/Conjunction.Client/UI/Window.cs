@@ -47,12 +47,14 @@ namespace Conjunction
             _toolbar = new Toolbar(() => { if (!Open) Open = true; }, () => { if (Open) Open = false; });
             _toolbar.Install();
             GameEvents.onGameSceneLoadRequested.Add(OnSceneRequested);
+            ChatAwake();
         }
 
         private void UiDestroy()
         {
             SetHoverLock(false);
             if (_toolbar != null) _toolbar.Uninstall();
+            ChatDestroy();
             GameEvents.onGameSceneLoadRequested.Remove(OnSceneRequested);
             SaveUi();
         }
@@ -61,7 +63,8 @@ namespace Conjunction
 
         private void UiUpdate()
         {
-            if (Input.GetKeyDown(KeyCode.F8)) Open = !Open;
+            if (Input.GetKeyDown(KeyCode.F8) && !_chatTyping) Open = !Open;
+            ChatUpdate();
             var st = _session.State;
             if (st != _lastState)
             {
@@ -111,6 +114,7 @@ namespace Conjunction
                 _window.y = Mathf.Clamp(_window.y, 0, Mathf.Max(0, sh - 40));
                 over = _window.Contains(Event.current.mousePosition);
             }
+            if (ChatGUI(sw, sh)) over = true;
             if (Event.current.type == EventType.Repaint) SetHoverLock(over);
             GUI.matrix = keep;
         }

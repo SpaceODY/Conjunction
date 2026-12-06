@@ -10,7 +10,7 @@ namespace Conjunction.Shared
 {
     public static class Protocol
     {
-        public const ushort Version = 17; // 16: key-pair identity, encrypted sessions (Security.cs); 17: facilities, bubbles
+        public const ushort Version = 18; // 16: key-pair identity, encrypted sessions (Security.cs); 17: facilities, bubbles; 18: chat
         public const string ModVersion = "0.12.0";
         public const string StockKspOnly = "Conjunction requires stock KSP 1.12.5; KSP Retooled isn't supported";
         /// <summary>Only stock KSP 1.12.5 (the client also requires Unity 2019.4). Retooled reports "1.13" or similar.</summary>
@@ -77,6 +77,11 @@ namespace Conjunction.Shared
         // ---- Server-decided bubbles (2026-12-06, BubblePlanner) ----
         Near = 51,          // C->S sequenced: n (byte, <= 64) x (guid, float metres): other pilots' ships within 1 km of mine
         BubbleTarget = 52,  // S->C reliable: player id whose PC should simulate my ship (0 = my own)
+        // ---- Chat (2026-12-06, Chat.cs): never carries an address; the server keeps no chat on disk ----
+        ChatSend = 53,      // C->S reliable: channel (ChatChannel), text (<= Chat.MaxChars after Chat.Clean)
+        Chat = 54,          // S->C reliable: ChatLine (channel, from id, name, nation, text, filter spans)
+        ChatNotice = 55,    // S->C reliable: ChatRefusal, seconds (mute time left, else 0): why my line was not passed on
+        ChatState = 56,     // S->C reliable: muted (bool), seconds left (-1 = until unmuted), reason. On join and on every change.
         // ---- M10: game settings from the web admin (GameSettings.cs) ----
         GameSettings = 39,   // S->C reliable: preset, wantSchema, n x (node, field, value). In the snapshot and on every change.
         SettingsSchema = 40  // C->S reliable: int length + deflated JSON (SettingsSchema), only when asked

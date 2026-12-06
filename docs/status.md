@@ -32,7 +32,7 @@
 |---|---|---|
 | In-game Conjunction window (F8) | Available | |
 | Redesigned in-game window with tabs and toolbar button | In testing | |
-| Chat (Global and Nation tabs) | Planned | No moderation; an optional word filter on your own PC may come with it |
+| Chat (Global and Nation tabs) | In testing | Not moderated by SpaceODY; offline swear-word filter (on by default, can be turned off), local mute, admin mute/kick, host blocklist |
 | Conjunction launcher: server list, mod check, start KSP | In testing | Will become the only way to start Conjunction |
 | Mod install through CKAN from the launcher | In testing | |
 | Identity as a key pair, encrypted connection, server key pinning | In testing (0.11) | See the Player Guide, *Your identity*; [dev/security.md](dev/security.md) |

@@ -112,6 +112,8 @@ namespace Conjunction.Server
             reason = RefuseReason.BadName;
             if (!Hashing.IsValidName(h.PlayerName))
                 return "Player names are 1-" + Protocol.MaxNameLength + " characters: letters, digits, space, _ and -.";
+            string blocked = BlockedName(h.PlayerName);
+            if (blocked != null) return blocked;
 
             string account = AccountOf(a.Key);
             // A protocol-15 account under this name: the proof is keyed by its stored hash (the secret never travels).

@@ -8,8 +8,10 @@ the current build; see [status.md](status.md).*
 
 **Privacy:** see [PRIVACY.md](../PRIVACY.md) for what your server stores, and your responsibilities to your players.
 
-**Your server, your rules.** SpaceODY does not moderate server names, player names or *(planned)* chat. You are
-responsible for your server's name, and for what happens on your server: set rules, and use kick and ban when needed.
+**Your server, your rules.** SpaceODY does not moderate server names, player names or chat. You are
+responsible for your server's name, and for what happens on your server: set rules, and use mute, kick and ban when
+needed. `ChatBlocklist` refuses words you choose; the built-in word filter only hides common swear words for players
+who keep it on.
 
 - [1. What you need](#1-what-you-need)
 - [2. Install on Windows](#2-install-on-windows)
@@ -168,6 +170,7 @@ once; ones marked *restart* need a restart).
 | `BackupMinutes` / `BackupKeep` | `10` / `12` | Backup interval while anyone plays, and how many to keep |
 | `MaxBadMessages` | `200` | Malformed messages tolerated before a client is disconnected |
 | `KickMinutes` | `5` | How long a kicked player must wait before rejoining |
+| `ChatBlocklist` | `[]` | Extra words your server refuses, e.g. `["word1", "word2"]`: a chat line with one is not sent, and a player name with one cannot join. Whole words; look-alike letters, digits for letters and repeats are caught |
 | `AdminEnabled` | `true` | Serve the web admin page |
 | `AdminBind` / `AdminPort` | `127.0.0.1` / `7655` | Address and TCP port of the web admin page |
 | `AdminHosts` | *(empty)* | Extra host names the admin page answers to, such as a Tailscale MagicDNS name |
@@ -222,6 +225,8 @@ Type these in the server console, in the web admin Console tab, or append them t
 | `repairs` | How many universe differences were found and repaired |
 | `reset-reference` | Forget the reference install |
 | `kick <player> [reason]` | Disconnect a player for `KickMinutes` |
+| `mute <player> [minutes] [reason]` / `unmute <player>` | Stop a player's chat; the player is told why and for how long. No minutes = until unmuted. Mutes are in memory: a restart lifts them |
+| `chat` | The last 100 chat lines (Global and each nation) and current mutes. Kept in memory only, never written to disk |
 | `ban <player> [reason]` / `unban <player or ban id>` | Ban a player (by name and identity key) / lift a ban or kick. IP and machine bans are on the web admin page |
 | `identities` | The server's fingerprint and every player's key |
 | `rename <player> <new name>` | Rename a player everywhere: vessels, grants, astronauts, nation, race board, bans |

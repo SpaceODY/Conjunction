@@ -98,7 +98,7 @@ namespace Conjunction.Launcher
             Hook(r2);
             _recent.Insert(0, r2);
             while (_recent.Count > Settings.MaxRecent) _recent.RemoveAt(_recent.Count - 1);
-            if (r2.Name.Length == 0 && it.Status != null) r2.Name = it.Status.Name;
+            if (r2.Name.Length == 0 && it.Status != null) r2.Name = WordFilter.Default.MaskText(it.Status.Name ?? "");
             UpdateCounts();
         }
 
@@ -131,7 +131,7 @@ namespace Conjunction.Launcher
                 string addr = LaunchTicket.FormatAddress(en.Host, en.Port);
                 if (have != null && string.Equals(have.Address, addr, StringComparison.OrdinalIgnoreCase)) { have.Listing = en; Ping(have); continue; }
                 if (have != null) _public.Remove(have); // moved: prove the new address
-                var it = new ServerItem { Name = en.Name, Address = addr, Key = en.KeyB64, Punch = en.Punch, Listing = en };
+                var it = new ServerItem { Name = WordFilter.Default.MaskText(en.Name ?? ""), Address = addr, Key = en.KeyB64, Punch = en.Punch, Listing = en };
                 Hook(it);
                 if (en.Punch) { _public.Add(it); ShowListed(it); continue; }
                 Prove(it, en);

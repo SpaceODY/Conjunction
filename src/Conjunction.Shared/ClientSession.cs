@@ -137,6 +137,37 @@ namespace Conjunction.Shared
         public string MyNation => NationOfPlayer(MyName);
         public NationInfo NationOfVessel(Guid id) { VesselMetaInfo m; NationInfo n; return VesselMeta.TryGetValue(id, out m) && m.Nation != null && Nations.TryGetValue(m.Nation, out n) ? n : null; }
 
+        // ---- chat (Chat.cs) ----
+        public const int ChatKept = 200; // lines per channel, this session only (chat is never saved)
+        public readonly List<ChatLine> ChatGlobal = new List<ChatLine>(), ChatNation = new List<ChatLine>();
+        /// <summary>Main thread: every chat line (players' and the client's own notices) as it is added.</summary>
+        public Action<ChatLine> ChatAdded = delegate { };
+        public bool ChatMuted { get; private set; }
+        public string ChatMuteText { get; private set; } = "";
+        private ChatChannel _chatLast;
+
+        public List<ChatLine> ChatOf(ChatChannel ch) { return ch == ChatChannel.Nation ? ChatNation : ChatGlobal; }
+
+        /// <summary>Sends one line. Returns false (and sends nothing) when it is empty after cleaning or too long.</summary>
+        public bool SendChat(ChatChannel ch, string text)
+        {
+            text = Chat.Clean(text);
+            if (!CanSend || text.Length == 0 || text.Length > Chat.MaxChars) return false;
+            _chatLast = ch;
+            _writer.Reset(); _writer.Put((byte)MsgType.ChatSend); _writer.Put((byte)ch); _writer.Put(text);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+            return true;
+        }
+
+        private void AddChat(ChatLine l)
+        {
+            var list = ChatOf(l.Channel); list.Add(l);
+            if (list.Count > ChatKept) list.RemoveAt(0);
+            ChatAdded(l);
+        }
+
+        private void ChatNote(ChatChannel ch, string text) { AddChat(new ChatLine { Channel = ch, System = true, Text = text }); }
+
         public void SendNationJoin(string nation, string color, string flag)
         {
             if (!CanSend) return;
@@ -260,7 +291,8 @@ namespace Conjunction.Shared
             _punch = punch; _punchStep = 0; PunchResult = "";
             bool sameTarget = host == _host && port == _port;
             _host = host; _port = port; _hello = hello; _id = id; _password = password ?? ""; _known = known;
-            if (!sameTarget) _sendLegacy = false;
+            if (!sameTarget) { _sendLegacy = false; ChatGlobal.Clear(); ChatNation.Clear(); } // a reconnect to the same server keeps the chat
+            ChatMuted = false; ChatMuteText = ""; // the server says again on join
             Disconnect();
             RefuseReason = RefuseReason.None;
             ServerKeyChanged = false; ServerFingerprint = ""; _myName = "";
@@ -786,6 +818,21 @@ namespace Conjunction.Shared
                         for (int k = 0; k < f && k < 256; k++) m.Found.Add(r.GetString(64));
                         VesselMeta[id] = m;
                     }
+                    break;
+                }
+                case MsgType.Chat: AddChat(ChatLine.Read(r)); break;
+                case MsgType.ChatNotice:
+                {
+                    var why = (ChatRefusal)r.GetByte(); int sec = r.GetInt();
+                    ChatNote(_chatLast, Chat.RefusalText(why, sec));
+                    break;
+                }
+                case MsgType.ChatState:
+                {
+                    bool muted = r.GetBool(); int sec = r.GetInt(); string reason = Plain(r.GetString(200));
+                    string t = muted ? "You are muted on this server" + (sec > 0 ? " for " + Chat.Minutes(sec) : "") + (reason.Length > 0 ? " (" + reason + ")" : "") + "."
+                                     : "You can chat again.";
+                    if (muted != ChatMuted || muted) { ChatMuteText = muted ? t : ""; ChatMuted = muted; ChatNote(ChatChannel.Global, t); }
                     break;
                 }
                 case MsgType.Feed:

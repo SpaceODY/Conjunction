@@ -337,6 +337,8 @@ namespace Conjunction
             _server.gameObject.SetActive(have); _stats.gameObject.SetActive(have);
             if (!have) return;
             string name = _name.Length > 0 ? _name : SessionName();
+            var addon = ConjunctionAddon.Instance;
+            if (addon != null) name = addon.FilteredServerName(name); // the player's swear-word filter (chat Options) covers server names too
             _server.text = name.Length > 0 ? name : "Conjunction server";
             _stats.text = _players >= 0 ? _players + " / " + _max + " online · " + _ms + " ms"
                         : _noAnswer ? "No answer from the server" : "Checking the server …";

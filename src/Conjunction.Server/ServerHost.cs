@@ -27,6 +27,7 @@ namespace Conjunction.Server
             public double ByteTokens = ServerHost.BytesBurst, MsgTokens = ServerHost.MsgsBurst; public long BudgetUs, EnterUs = long.MinValue / 2, DigestUs = long.MinValue / 2; public int Dropped; // security
             public double[] Gains = new double[3]; public long GainSinceUs = MonoClock.NowUs; // security: gains this 10 min
             public float Perf = -1; public long FasterSinceUs; public long UtReportUs;
+            public double ChatTokens = Chat.Burst; public long ChatUs = MonoClock.NowUs; // chat rate limit (ServerHost.Chat.cs)
             public long LostVesselUs; public Guid PendingClaim; public long PendingClaimUs; public Guid Aboard; public int BadMessages; // Aboard: the vessel their game is in (last claim, granted or not) // M7: arriving aboard by docking / boarding
             // physics speed score; since when clearly faster than the player ranked above
         }
@@ -588,6 +589,8 @@ namespace Conjunction.Server
                     ApplyRules(id, rec, rules, c.Name);
                     break;
                 }
+                case MsgType.ChatSend: HandleChat(c, r); break;
+
                 case MsgType.NationJoin:
                 {
                     string name = r.GetString(64).Trim(), color = r.GetString(16), flag = r.GetString(200);
@@ -1377,6 +1380,7 @@ namespace Conjunction.Server
 
             SendNations(c);
             SendBoard(c);
+            if (MuteLeft(c.Name) != 0) SendChatState(c);
             SendFeed(c.Name + " joined");
             if (c.Warning != null) SendFeed("Warning for " + c.Name + ": " + c.Warning);
             if (c.Admit.Note != null) SendFeedTo(c, c.Admit.Note);

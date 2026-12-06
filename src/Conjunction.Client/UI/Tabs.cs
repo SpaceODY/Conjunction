@@ -57,6 +57,7 @@ namespace Conjunction
                 if (GUILayout.Button("Disconnect")) _session.Disconnect();
             }
 
+            if (GUILayout.Button(_chatUnread > 0 ? "Chat (" + _chatUnread + " new)" : "Chat  (" + _chatKey + ")")) ToggleChat();
             UiStyle.Section("Players online");
             GUILayout.BeginHorizontal();
             GUILayout.Label(UiStyle.C(UiStyle.Dim, "Name"), UiStyle.Cell, GUILayout.Width(130));

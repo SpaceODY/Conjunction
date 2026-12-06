@@ -85,9 +85,12 @@ While you play, the server receives and keeps your vessels, astronauts, nation m
 and the scene you are in. It keeps your name, last IP address and PC ID for as long as the host keeps the universe,
 so that bans can work. The server's host can see all of this.
 
-**Chat** *(planned)*: the server passes chat messages on to the players they are for. The plan is that servers do not
-save chat; this notice will say exactly what is kept before chat is released. Like everything else on a server, the
-host can see it.
+**Chat:** the server passes each chat line on to the players it is for (everyone, or your nation), with your player
+name and nation, never your address. Servers do not write chat to disk: the last 100 lines are kept in the server's
+memory, so its admin can deal with abuse, and are gone when the server stops. Chat mutes are also kept in memory only.
+Your game does not save chat either; it keeps only your chat choices (word filter on or off, players you muted) in
+`chat.cfg`. The word filter is an offline list: nothing is sent anywhere to check messages. Like everything else on a
+server, the host can see chat.
 
 **Encryption:** the game connection is encrypted, and the server proves its identity with its own key, so others on
 the network cannot read or change your traffic.

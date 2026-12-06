@@ -181,16 +181,20 @@ Found a security problem? Report it with the [private report form](https://githu
 
 ## 10. Content from other players
 
-Server names, player names, nation names, vessel names and, once it arrives, chat are all written by other people.
+Server names, player names, nation names, vessel names and chat are all written by other people.
 
-- **Nobody moderates it.** SpaceODY does not review, filter or moderate server names, the public server list, names or
+- **Nobody moderates it.** SpaceODY does not review or moderate server names, the public server list, names or
   chat, and cannot remove what someone says on a server it does not run. You see this content at your own risk.
+- **The word filter only hides words.** Conjunction marks common swear words with an offline list and your game hides
+  them (chat and server names). It is on by default, you can turn it off, and it misses plenty.
 - **Each person is responsible for what they post,** and each host for their own server and its rules. Hosts can
   kick and ban players.
-- If someone on a server bothers you, leave the server and tell its host. To report a server on the public server
+- If someone on a server bothers you, mute them (click their name in the chat), leave the server and tell its host.
+  Server admins can mute and kick. To report a server on the public server
   list that breaks the law, use the [private report form](https://github.com/SpaceODY/Conjunction/security/advisories/new).
 
-> **Planned: chat.** A chat window with two tabs, **Global** (everyone on the server) and **Nation** (your nation
-> only). It may come with a simple word filter that runs on your own PC, which you can turn on; a filter like that
-> misses plenty and is no guarantee.
+**Chat.** Press **`** (or **Chat** on the Players tab). **Global** is everyone on the server, **Nation** your nation's
+members. The first time, a notice explains that chat is not moderated. **Options** in the chat window: hide swear
+words (on by default), show new messages on screen while the chat is closed, and the players you muted. Chat is not
+saved by your game or by the server.
 
