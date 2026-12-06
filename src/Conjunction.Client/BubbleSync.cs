@@ -65,6 +65,8 @@ namespace Conjunction
         private float _nextReport;
 
         public IList<string> OverlayLines => _overlay;
+        /// <summary>Vessels this PC simulates for other players right now (UI status strip).</summary>
+        public IEnumerable<Vessel> SimulatedVessels { get { foreach (var a in _authority.Values) if (a.Vessel != null) yield return a.Vessel; } }
 
         public BubbleSync(ClientSession session) { _session = session; }
 

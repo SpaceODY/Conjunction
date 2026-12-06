@@ -313,7 +313,7 @@ namespace Conjunction.Server
 
         public bool Start(int portOverride = -1)
         {
-            _net = new NetManager(this) { UnsyncedReceiveEvent = true, AutoRecycle = true, DisconnectTimeout = 10000 };
+            _net = new NetManager(this) { UnsyncedReceiveEvent = true, AutoRecycle = true, DisconnectTimeout = 10000, UnconnectedMessagesEnabled = true };
             int port = portOverride >= 0 ? portOverride : Config.Port;
             if (!_net.Start(port)) { Log("Could not bind UDP port " + port); _net = null; return false; }
             Log("\"" + Config.ServerName + "\" listening on UDP " + _net.LocalPort + ", protocol " + Protocol.Version);
@@ -1318,7 +1318,29 @@ namespace Conjunction.Server
         }
 
         void INetEventListener.OnNetworkError(IPEndPoint endPoint, SocketError error) { Log("Socket error from " + endPoint + ": " + error); }
-        void INetEventListener.OnNetworkReceiveUnconnected(IPEndPoint ep, NetPacketReader reader, UnconnectedMessageType type) { }
+        // Server-list status (ServerPing): runs on the network thread; reads only config and the connection count.
+        // Capped at PingBudget replies per second overall, so a flood cannot turn the server into a traffic source.
+        private const int PingBudget = 50;
+        private long _pingWindow; private int _pingCount;
+        private readonly NetDataWriter _pingWriter = new NetDataWriter();
+        void INetEventListener.OnNetworkReceiveUnconnected(IPEndPoint ep, NetPacketReader reader, UnconnectedMessageType type)
+        {
+            if (type != UnconnectedMessageType.BasicMessage || _net == null) return;
+            var token = ServerPing.ReadRequest(reader);
+            if (token == null) return;
+            lock (_pingWriter)
+            {
+                long sec = DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond;
+                if (sec != _pingWindow) { _pingWindow = sec; _pingCount = 0; }
+                if (++_pingCount > PingBudget) return;
+                ServerPing.WriteReply(_pingWriter, new ServerPing.Status
+                {
+                    Token = token.Value, Protocol = Protocol.Version, ModVersion = Protocol.ModVersion, Name = Config.ServerName,
+                    Players = _conns.Count, MaxPlayers = Config.MaxPlayers, Password = !string.IsNullOrEmpty(Config.Password)
+                });
+                _net.SendUnconnectedMessage(_pingWriter, ep);
+            }
+        }
         void INetEventListener.OnNetworkLatencyUpdate(NetPeer peer, int latency) { }
     }
 }

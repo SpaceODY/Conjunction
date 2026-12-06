@@ -32,6 +32,8 @@
     <Reference Include="UnityEngine.InputLegacyModule"><HintPath>$(KspManaged)/UnityEngine.InputLegacyModule.dll</HintPath><Private>false</Private></Reference>
     <!-- Hard requirement (design.md §3a): 000_Harmony must be in GameData. -->
     <Reference Include="0Harmony"><HintPath>$(KspDir)/GameData/000_Harmony/0Harmony.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(KspManaged)/UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.AnimationModule"><HintPath>$(KspManaged)/UnityEngine.AnimationModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.PhysicsModule"><HintPath>$(KspManaged)/UnityEngine.PhysicsModule.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 </Project>
