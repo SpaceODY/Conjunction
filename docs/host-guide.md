@@ -184,6 +184,7 @@ once; ones marked *restart* need a restart).
 | `MaxPartsTotal` | `-1` (auto) | Most parts on the whole server, debris included; new debris over it is not kept. Auto: 8000 public, no limit private |
 | `MaxLaunches` / `LaunchWindowSeconds` | `-1` / `-1` (auto) | Launches per player per window. Auto: 3 per 120 s public, no limit private |
 | `DebrisMinutes` | `-1` (auto) | Debris nobody is flying near is removed after this many minutes. Auto: 5 public, kept private. `0` = keep |
+| `TerrainDetail` | `"auto"` | KSP terrain detail every player uses while connected: `Low`, `Default`, `High`, or `any` (each player keeps their own). Lower detail builds a coarser ground, so with `any` a landed vessel can sit a few cm higher or lower for one player than another. Auto = `High`. The in-game slider is locked while connected and the player's own setting returns when they leave |
 | `AntiExploit` | `auto` | `auto` (on when listed publicly), `on` or `off`: refuse vessels with parts the server's part list lacks, research only with the science paid, report impossible position jumps to you (never an automatic kick) |
 
 **The reference install.** The first player who ever joins sets the standard: KSP version, DLC and part set. Others

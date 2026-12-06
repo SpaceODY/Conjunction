@@ -1134,12 +1134,22 @@ namespace Conjunction
                 // orbit is at MY universe time. Do not shift the epoch by the gap between our clocks: a vessel 200 m from
                 // me in the save is 200 m from me at any one universe time, but (gap x 2.2 km/s) away "right now".
                 // (Test 2: a 4.98 s gap put the other ship 11.3 km away.)
+                // Worked out on a scratch orbit first: a degenerate state (no velocity, a wreck's last frame) gives a NaN orbit,
+                // which KSP answers by deleting the vessel and, on the way, crediting escape milestones (seen 2026-12-06).
+                var scratch = new Orbit();
+                scratch.UpdateFromFixedVectors(new Vector3d(st.Px, st.Py, st.Pz), new Vector3d(st.Vx, st.Vy, st.Vz), body, st.UT);
+                Vector3d com = scratch.getPositionAtUT(utNow);
+                vel = scratch.getOrbitalVelocityAtUT(utNow).xzy;
+                if (!Finite(com) || !Finite(vel))
+                {
+                    if (Time.realtimeSinceStartup > p.NextDiag) { p.NextDiag = Time.realtimeSinceStartup + 5f; Debug.LogWarning("[Conjunction] Skipped an unusable orbit for " + v.vesselName + " " + v.id.ToString("N").Substring(0, 8) + " (state P=" + st.Px.ToString("F0") + "," + st.Py.ToString("F0") + "," + st.Pz.ToString("F0") + " V=" + st.Vx.ToString("F1") + "," + st.Vy.ToString("F1") + "," + st.Vz.ToString("F1") + ")"); }
+                    return;
+                }
                 v.orbitDriver.orbit.UpdateFromFixedVectors(new Vector3d(st.Px, st.Py, st.Pz), new Vector3d(st.Vx, st.Vy, st.Vz), body, st.UT);
-                Vector3d com = v.orbitDriver.orbit.getPositionAtUT(utNow);
-                vel = v.orbitDriver.orbit.getOrbitalVelocityAtUT(utNow).xzy;
                 root = com - (Vector3d)(rot * localCoM);
             }
 
+            if (!Finite(root) || !Finite(vel)) return; // a broken state: keep the last good placement
             // Keep KSP's own bookkeeping in step with where we put the vessel.
             v.Landed = (st.Flags & VesselState.FlagLanded) != 0;
             v.Splashed = (st.Flags & VesselState.FlagSplashed) != 0;
@@ -1163,6 +1173,7 @@ namespace Conjunction
             // Lead it by one step so both are drawn at the same instant.
             Vector3d myVel = self ? vel : (surface ? active.srf_velocity : active.obt_velocity);
             Vector3d lead = self ? Vector3d.zero : (active.rb_velocityD + (vel - myVel)) * TimeWarp.fixedDeltaTime;
+            if (!Finite(root) || !Finite(lead) || !Finite(vel)) return; // never hand KSP a NaN position
             v.SetRotation(rot);
             v.SetPosition(root + lead);
 
@@ -1340,5 +1351,7 @@ namespace Conjunction
                 Debug.Log("[Conjunction] M3 " + p.Id.ToString("N").Substring(0, 8) + " " + line);
             }
         }
+
+        private static bool Finite(Vector3d a) => !double.IsNaN(a.x + a.y + a.z) && !double.IsInfinity(a.x + a.y + a.z);
     }
 }

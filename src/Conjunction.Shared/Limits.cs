@@ -13,19 +13,30 @@ namespace Conjunction.Shared
     {
         public int PartsPerVessel, VesselsPerPlayer, PartsPerPlayer, PartsTotal, Launches, LaunchWindowSeconds, DebrisMinutes;
         public bool AntiExploit;
+        /// <summary>KSP terrain detail every player uses while connected: 0 = each player's own choice, else TerrainPresets[n].
+        /// Lower detail builds a coarser ground collider (a few cm at the KSC, more on hills), so a landed vessel sits at a
+        /// different height for the physics owner than for its pilot.</summary>
+        public int TerrainDetail;
+        public static readonly string[] TerrainPresets = { "", "Low", "Default", "High" };
+        public string TerrainPreset => TerrainDetail > 0 && TerrainDetail < TerrainPresets.Length ? TerrainPresets[TerrainDetail] : "";
+        public static int TerrainIndex(string name)
+        {
+            for (int i = 1; i < TerrainPresets.Length; i++) if (string.Equals(TerrainPresets[i], name, StringComparison.OrdinalIgnoreCase)) return i;
+            return 0;
+        }
 
         /// <summary>Public-server defaults (auto). Reasons in limits.md "Chosen numbers".</summary>
         public static LimitSet PublicDefaults() => new LimitSet { PartsPerVessel = 300, VesselsPerPlayer = 25, PartsPerPlayer = 1500, PartsTotal = 8000,
-            Launches = 3, LaunchWindowSeconds = 120, DebrisMinutes = 5, AntiExploit = true };
+            Launches = 3, LaunchWindowSeconds = 120, DebrisMinutes = 5, AntiExploit = true, TerrainDetail = 3 };
         /// <summary>Private-server defaults (auto): only the old safety cap on vessels per player.</summary>
-        public static LimitSet PrivateDefaults() => new LimitSet { VesselsPerPlayer = 500, LaunchWindowSeconds = 120 };
+        public static LimitSet PrivateDefaults() => new LimitSet { VesselsPerPlayer = 500, LaunchWindowSeconds = 120, TerrainDetail = 3 };
 
-        private const ushort Fields = 8;
+        private const ushort Fields = 9;
         public void Write(NetDataWriter w)
         {
             w.Put(Fields);
             w.Put(PartsPerVessel); w.Put(VesselsPerPlayer); w.Put(PartsPerPlayer); w.Put(PartsTotal);
-            w.Put(Launches); w.Put(LaunchWindowSeconds); w.Put(DebrisMinutes); w.Put(AntiExploit ? 1 : 0);
+            w.Put(Launches); w.Put(LaunchWindowSeconds); w.Put(DebrisMinutes); w.Put(AntiExploit ? 1 : 0); w.Put(TerrainDetail);
         }
 
         /// <summary>Reads the block if present (an older server sends none: null). Unknown later fields are skipped.</summary>
@@ -36,13 +47,14 @@ namespace Conjunction.Shared
             var v = new int[n]; for (int i = 0; i < n; i++) v[i] = r.GetInt();
             int at(int i) => i < n ? Math.Max(0, v[i]) : 0;
             return new LimitSet { PartsPerVessel = at(0), VesselsPerPlayer = at(1), PartsPerPlayer = at(2), PartsTotal = at(3), Launches = at(4),
-                LaunchWindowSeconds = at(5), DebrisMinutes = at(6), AntiExploit = at(7) != 0 };
+                LaunchWindowSeconds = at(5), DebrisMinutes = at(6), AntiExploit = at(7) != 0, TerrainDetail = Math.Min(at(8), TerrainPresets.Length - 1) };
         }
 
         public override string ToString() =>
             "parts/vessel " + Show(PartsPerVessel) + ", vessels/player " + Show(VesselsPerPlayer) + ", parts/player " + Show(PartsPerPlayer) +
             ", parts in all " + Show(PartsTotal) + ", launches " + (Launches > 0 ? Launches + " per " + LaunchWindowSeconds + " s" : "no limit") +
-            ", debris " + (DebrisMinutes > 0 ? "removed " + DebrisMinutes + " min after nobody has it loaded" : "kept") + ", anti-exploit " + (AntiExploit ? "on" : "off");
+            ", debris " + (DebrisMinutes > 0 ? "removed " + DebrisMinutes + " min after nobody has it loaded" : "kept") + ", anti-exploit " + (AntiExploit ? "on" : "off")
+            + ", terrain detail " + (TerrainDetail > 0 ? TerrainPreset : "player's choice");
         private static string Show(int n) => n > 0 ? n.ToString() : "no limit";
     }
 

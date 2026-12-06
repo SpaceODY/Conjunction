@@ -88,6 +88,9 @@ namespace Conjunction.Server
         public int LaunchWindowSeconds { get; set; } = -1;
         /// <summary>Debris nobody has loaded (flying near it) is removed after this many minutes.</summary>
         public int DebrisMinutes { get; set; } = -1;
+        /// <summary>Terrain detail every player uses while connected: auto (= High, KSP's default), Low, Default, High, or any
+        /// (each player's own; landed vessels may then sit a few cm apart between players).</summary>
+        public string TerrainDetail { get; set; } = "auto";
         /// <summary>"auto" (on when Public), "on" or "off": refuse vessels with parts the server's part list lacks, research
         /// only with the science paid, flag impossible position jumps to the admin.</summary>
         public string AntiExploit { get; set; } = "auto";

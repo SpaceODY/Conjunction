@@ -41,6 +41,7 @@ namespace Conjunction.Server
                     Launches = P(c.MaxLaunches, a.Launches), LaunchWindowSeconds = Math.Max(1, P(c.LaunchWindowSeconds, a.LaunchWindowSeconds)),
                     DebrisMinutes = P(c.DebrisMinutes, a.DebrisMinutes),
                     AntiExploit = c.AntiExploit == "on" || (c.AntiExploit != "off" && c.Public),
+                    TerrainDetail = c.TerrainDetail == "any" ? 0 : LimitSet.TerrainIndex(c.TerrainDetail) > 0 ? LimitSet.TerrainIndex(c.TerrainDetail) : a.TerrainDetail,
                 };
             }
         }
