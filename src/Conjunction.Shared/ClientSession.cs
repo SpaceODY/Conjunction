@@ -796,7 +796,12 @@ namespace Conjunction.Shared
                         StatusText = "Refused: " + Plain(info.AdditionalData.GetString(300));
                         // 16: the server knows this name from an older version: prove it once with the old secret, then never again.
                         if (RefuseReason == RefuseReason.LegacyProof && !_sendLegacy && _id != null && !string.IsNullOrEmpty(_id.LegacySecret))
-                        { _sendLegacy = true; _retryWithLegacy = true; StatusText = "Moving your account on this server to your identity key ..."; }
+                        {
+                            // Still connecting: the retry starts on the next Update, so whoever waits on this join (Enter Universe)
+                            // must not see a refusal in between, or the player is left on the main menu after the move.
+                            _sendLegacy = true; _retryWithLegacy = true; State = SessionState.Connecting;
+                            StatusText = "Moving your account on this server to your identity key ...";
+                        }
                     }
                 }
                 catch (Exception) { }
