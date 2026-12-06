@@ -13,6 +13,15 @@ namespace Conjunction.Launcher
         public string Name { get; set; } = "";
         public string Address { get; set; } = "";
         public string Password { get; set; } = "";
+        /// <summary>The server's identity key (base64) when known from the public list; passed in the launch ticket and pinned.</summary>
+        public string Key = "";
+        /// <summary>Listed with NAT punch-through: the path has to be opened through the public list before it answers.</summary>
+        public bool Punch;
+        public long LastJoinedUnix; // Recent tab
+        public PublicList.Entry Listing; // Public tab: the signed listing (not saved)
+        public DateTime PunchedUtc = DateTime.MinValue;
+
+        public ServerItem CopyForList() { return new ServerItem { Name = Name, Address = Address, Password = Password, Key = Key, Punch = Punch }; }
 
         // Streamer-safe: addresses stay hidden on screen until the player presses Show addresses.
         public static bool ShowAddresses;
@@ -86,6 +95,8 @@ namespace Conjunction.Launcher
         public int PrivacySeen;   // version of the privacy notice the player confirmed (0: never; shown before anything else)
         public bool SetupDone;    // first-run setup finished (a KSP just for Conjunction chosen and prepared)
         public readonly List<ServerItem> Servers = new List<ServerItem>();
+        public readonly List<ServerItem> Recent = new List<ServerItem>(); // last servers joined, newest first
+        public const int MaxRecent = 8;
 
         public static string PathFor(string exeDir) { return Path.Combine(exeDir, "ConjunctionLauncher.json"); }
 
@@ -101,27 +112,46 @@ namespace Conjunction.Launcher
                 s.CloseOnLaunch = (MiniJson.Str(root, "closeOnLaunch") ?? "true") == "true";
                 int.TryParse(MiniJson.Str(root, "privacySeen") ?? "0", out s.PrivacySeen);
                 s.SetupDone = MiniJson.Str(root, "setupDone") == "true";
-                var list = MiniJson.Arr(root, "servers");
-                if (list != null)
-                    foreach (var o in list)
-                    {
-                        var it = new ServerItem { Name = MiniJson.Str(o, "name") ?? "", Address = MiniJson.Str(o, "address") ?? "", Password = MiniJson.Str(o, "password") ?? "" };
-                        if (it.Address.Length > 0) s.Servers.Add(it);
-                    }
+                ReadList(MiniJson.Arr(root, "servers"), s.Servers, int.MaxValue);
+                ReadList(MiniJson.Arr(root, "recent"), s.Recent, MaxRecent);
             }
             catch (Exception) { /* unreadable: start fresh, the old file is overwritten on the next save */ }
             return s;
         }
 
-        public void Save(string path)
+        private static void ReadList(List<object> list, List<ServerItem> into, int max)
+        {
+            if (list == null) return;
+            foreach (var o in list)
+            {
+                var it = new ServerItem { Name = MiniJson.Str(o, "name") ?? "", Address = MiniJson.Str(o, "address") ?? "", Password = MiniJson.Str(o, "password") ?? "",
+                                          Key = MiniJson.Str(o, "key") ?? "", Punch = MiniJson.Str(o, "punch") == "true" };
+                long.TryParse(MiniJson.Str(o, "lastJoined") ?? "0", out it.LastJoinedUnix);
+                if (it.Address.Length > 0 && into.Count < max) into.Add(it);
+            }
+        }
+
+        private static List<object> WriteList(List<ServerItem> items)
         {
             var list = new List<object>();
-            foreach (var it in Servers)
-                list.Add(new Dictionary<string, object> { { "name", it.Name }, { "address", it.Address }, { "password", it.Password } });
+            foreach (var it in items)
+            {
+                var d = new Dictionary<string, object> { { "name", it.Name }, { "address", it.Address }, { "password", it.Password } };
+                if (it.Key.Length > 0) d["key"] = it.Key;
+                if (it.Punch) d["punch"] = true;
+                if (it.LastJoinedUnix > 0) d["lastJoined"] = it.LastJoinedUnix;
+                list.Add(d);
+            }
+            return list;
+        }
+
+        public void Save(string path)
+        {
+            var list = WriteList(Servers);
             var root = new Dictionary<string, object>
             {
                 { "playerName", PlayerName }, { "kspDir", KspDir }, { "closeOnLaunch", CloseOnLaunch },
-                { "privacySeen", PrivacySeen }, { "setupDone", SetupDone }, { "servers", list },
+                { "privacySeen", PrivacySeen }, { "setupDone", SetupDone }, { "servers", list }, { "recent", WriteList(Recent) },
             };
             File.WriteAllText(path, MiniJson.Write(root));
         }

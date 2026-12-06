@@ -31,12 +31,19 @@ namespace Conjunction.Launcher
         }
         private readonly Dictionary<long, PackJob> _packs = new Dictionary<long, PackJob>();
 
+        // public list (serverlist.md): proofs that a listed address is run by the listed key, and NAT punch-through
+        private sealed class ProofJob { public byte[] Nonce, Ask, Key; public IPEndPoint Ep; public double StartMs, LastMs; public Action<bool> Done; }
+        private readonly List<ProofJob> _proofs = new List<ProofJob>();
+        private sealed class PunchJob { public byte[] Key, Tx; public IPEndPoint Stun; public double StartMs, LastMs; public int Tries; public bool Posted; public Action<string> Done; }
+        private readonly List<PunchJob> _punches = new List<PunchJob>();
+        private readonly SecureLayer _layer = new SecureLayer(false);
+
         public ServerNet()
         {
             // Replies are stamped on the network thread as they arrive (so the ping is not padded by the UI timer) and
             // handled on the UI thread in Poll().
-            _net = new NetManager(_listener, new SecureLayer(false)) { UnconnectedMessagesEnabled = true, IPv6Enabled = true, UnsyncedEvents = true };
-            _listener.NetworkReceiveUnconnectedEvent += (ep, r, t) => _inbox.Enqueue(new Arrived { Ms = Now, Data = r.GetRemainingBytes() });
+            _net = new NetManager(_listener, _layer) { UnconnectedMessagesEnabled = true, IPv6Enabled = true, UnsyncedEvents = true };
+            _listener.NetworkReceiveUnconnectedEvent += (ep, r, t) => _inbox.Enqueue(new Arrived { Ms = Now, Ep = ep, Data = r.GetRemainingBytes() });
             _net.Start();
         }
 
@@ -79,14 +86,25 @@ namespace Conjunction.Launcher
                 if (job.Pages[i] == null) _net.SendUnconnectedMessage(ModPackQuery.Request(job.Token, i), job.Ep);
         }
 
-        private sealed class Arrived { public double Ms; public byte[] Data; }
+        private sealed class Arrived { public double Ms; public IPEndPoint Ep; public byte[] Data; }
         private readonly System.Collections.Concurrent.ConcurrentQueue<Arrived> _inbox = new System.Collections.Concurrent.ConcurrentQueue<Arrived>();
 
         public void Poll()
         {
             Arrived a;
-            while (_inbox.TryDequeue(out a)) OnUnconnected(a.Ms, new LiteNetLib.Utils.NetDataReader(a.Data));
+            while (_inbox.TryDequeue(out a)) { if (!OnListArrival(a)) OnUnconnected(a.Ms, new LiteNetLib.Utils.NetDataReader(a.Data)); }
+            Action act; while (_inbox2.TryDequeue(out act)) act();
             double now = Now;
+            foreach (var j in _proofs.ToList())
+            {
+                if (now - j.StartMs > 3000) { _proofs.Remove(j); j.Done(false); }
+                else if (now - j.LastMs > 1000) { j.LastMs = now; _net.SendUnconnectedMessage(j.Ask, j.Ep); }
+            }
+            foreach (var j in _punches.ToList())
+            {
+                if (now - j.StartMs > 12000) { _punches.Remove(j); j.Done(j.Posted ? "The public list did not answer." : "The address check service (STUN) did not answer."); }
+                else if (!j.Posted && now - j.LastMs > 1000 && j.Tries < 3) { j.Tries++; j.LastMs = now; _net.SendUnconnectedMessage(Stun.Request(out j.Tx), j.Stun); }
+            }
             foreach (var p in _pings.Values.Where(p => now - p.SentMs > 3000).ToList()) { _pings.Remove(p.Token); p.Done(null, -1); }
             foreach (var j in _packs.Values.ToList())
             {
@@ -94,6 +112,62 @@ namespace Conjunction.Launcher
                 else if (now - j.LastAskMs > 1000) Ask(j);
             }
         }
+
+        /// <summary>
+        /// Asks host:port to sign a random nonce with the key the public list named (ListingProof). Done(true) only for a
+        /// valid answer from that key within 3 s. A listing that points at someone else's address never passes.
+        /// </summary>
+        public void Prove(IPEndPoint ep, byte[] key, Action<bool> done)
+        {
+            byte[] nonce; var ask = ListingProof.Ask(out nonce);
+            var j = new ProofJob { Nonce = nonce, Ask = ask, Key = key, Ep = ep, StartMs = Now, LastMs = Now, Done = done };
+            _proofs.Add(j);
+            _net.SendUnconnectedMessage(ask, ep);
+        }
+
+        /// <summary>
+        /// NAT punch-through for a server listed with punch=1 (NatPunch.cs): learn this socket's internet address from STUN,
+        /// then ask the public list to tell the server to send to it. Done(null) when the server was signalled, else why not.
+        /// Afterwards pings and the mod list go through the opened path for as long as the routers keep it (about 30 s idle).
+        /// </summary>
+        public async void Punch(byte[] serverKey, Action<string> done)
+        {
+            IPEndPoint stun;
+            try { stun = await Resolve(Stun.DefaultServer, Stun.DefaultPort); }
+            catch (Exception) { done("The address check service (STUN) was not found."); return; }
+            if (stun.AddressFamily != AddressFamily.InterNetwork) { done("The address check service has no IPv4 address."); return; }
+            _layer.AllowRaw(stun);
+            var j = new PunchJob { Key = serverKey, Stun = stun, StartMs = Now, LastMs = Now, Tries = 1, Done = done };
+            _punches.Add(j);
+            _net.SendUnconnectedMessage(Stun.Request(out j.Tx), stun);
+        }
+
+        private bool OnListArrival(Arrived a)
+        {
+            var d = a.Data;
+            if (d == null) return false;
+            if (d.Length == ListingProof.AnswerSize && d[0] == ListingProof.AnswerMagic[0] && d[1] == ListingProof.AnswerMagic[1] && d[2] == ListingProof.AnswerMagic[2] && d[3] == ListingProof.AnswerMagic[3])
+            {
+                var j = _proofs.FirstOrDefault(p => a.Ep != null && p.Ep.Equals(a.Ep) && ListingProof.Check(d, p.Nonce, p.Key));
+                if (j != null) { _proofs.Remove(j); j.Done(true); }
+                return true;
+            }
+            if (NatPunch.IsPacket(d)) return true; // the server opening its side of the path
+            if (Stun.LooksLikeStun(d, 0, d.Length))
+            {
+                foreach (var j in _punches.Where(p => !p.Posted && a.Ep != null && p.Stun.Equals(a.Ep)).ToList())
+                {
+                    var mapped = Stun.ParseResponse(d, j.Tx);
+                    if (mapped == null || mapped.AddressFamily != AddressFamily.InterNetwork) continue;
+                    j.Posted = true;
+                    NatPunch.PostAsync(PublicList.DefaultUrl + "/v1/punch", NatPunch.RequestBody(j.Key, mapped, Crypto.RandomBytes(16)), (status, body) =>
+                        _inbox2.Enqueue(() => { if (!_punches.Remove(j)) return; j.Done(status == 200 ? null : "The public list refused (" + status + ")."); }));
+                }
+                return true;
+            }
+            return false;
+        }
+        private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _inbox2 = new System.Collections.Concurrent.ConcurrentQueue<Action>();
 
         private void OnUnconnected(double arrivedMs, LiteNetLib.Utils.NetDataReader reader)
         {

@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -39,13 +40,14 @@ namespace Conjunction.Launcher
             if (si < 0) MigrateSettings(Settings.PathFor(exeDir), _settingsPath);
             _settings = Settings.Load(_settingsPath);
             foreach (var s in _settings.Servers) Track(s);
-            List.ItemsSource = _items;
+            foreach (var r in _settings.Recent) { Hook(r); _recent.Add(r); } // before anything can Save()
+
             // The launcher belongs in the KSP folder; a remembered folder is the fallback. (Before the name box: setting it saves.)
             if (IsKspDir(exeDir)) _kspDir = exeDir;
             else if (IsKspDir(_settings.KspDir)) _kspDir = _settings.KspDir;
             NameBox.Text = _settings.PlayerName;
             ScanInstall();
-            UpdateButtons();
+            InitTabs();
             LoadWallpaper();
             Loaded += (s, e) => GlassBackdrop(this);
             if (Array.IndexOf(args, "--shot") < 0) Loaded += (s, e) => FirstRun(); // privacy notice, then setup if needed
@@ -122,7 +124,7 @@ namespace Conjunction.Launcher
                 step++;
                 if (step == 1)
                 {
-                    if (row >= 0 && row < _items.Count) { UpdateConjunction(); List.SelectedIndex = row; StartJoin(_items[row]); } // as on a normal start
+                    if (row >= 0 && row < _items.Count) { ShowSaved(); UpdateConjunction(); List.SelectedIndex = row; StartJoin(_items[row]); } // as on a normal start
                     else if (edit) OpenEditor(_items.Count > 0 ? _items[0] : null);
                     else if (Array.IndexOf(a, "--privacy") > 0) ShowPrivacy();
                     else if (Array.IndexOf(a, "--about") > 0) About_Click(null, null);
@@ -172,6 +174,7 @@ namespace Conjunction.Launcher
         private void Save()
         {
             _settings.Servers.Clear(); _settings.Servers.AddRange(_items);
+            _settings.Recent.Clear(); _settings.Recent.AddRange(_recent);
             _settings.PlayerName = NameBox.Text.Trim(); _settings.KspDir = _kspDir;
             try { _settings.Save(_settingsPath); } catch (Exception e) { MessageBox.Show(this, "Could not save the server list: " + e.Message, "Conjunction"); }
         }
@@ -295,22 +298,33 @@ namespace Conjunction.Launcher
 
         // ---------------- list ----------------
         private ServerItem Selected => List.SelectedItem as ServerItem;
-        private void Track(ServerItem it) { _items.Add(it); it.StatusChanged += () => { if (Selected == it) UpdateHero(); }; }
+        private void Track(ServerItem it) { _items.Add(it); Hook(it); }
 
         private void UpdateButtons()
         {
-            bool has = Selected != null;
+            var it = Selected; bool has = it != null;
             JoinBtn.IsEnabled = has; EditBtn.IsEnabled = has; RemoveBtn.IsEnabled = has;
+            EditBtn.Visibility = _tab == Tab.Saved ? Visibility.Visible : Visibility.Collapsed;
+            RemoveBtn.Visibility = _tab == Tab.Public ? Visibility.Collapsed : Visibility.Visible;
+            SaveBtn.Visibility = _tab == Tab.Saved ? Visibility.Collapsed : Visibility.Visible;
+            SaveBtn.IsEnabled = has && !IsSaved(it);
             UpdateHero();
-            EmptyHint.Visibility = _items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            UpdateCounts();
+            EmptyHint.Text = EmptyText();
+            EmptyHint.Visibility = Current.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        private void List_SelectionChanged(object sender, SelectionChangedEventArgs e) { UpdateButtons(); }
+        private void List_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            UpdateButtons();
+            var it = Selected;
+            if (it != null && it.Punch) OpenPath(it, err => { if (err == null) Ping(it); else it.SetStatus(it.Address, "Could not open the connection: " + err, tag: "Unreachable", tagBrush: B("Muted"), dim: true); });
+        }
 
         private void UpdateHero()
         {
             var it = Selected;
-            if (it == null) { HeroTitle.Text = _items.Count == 0 ? "Add your first server" : "Choose a server"; HeroStat.Text = "Pick one from the list to see who is playing."; HeroSignal.DataContext = null; return; }
+            if (it == null) { HeroTitle.Text = _tab == Tab.Saved && _items.Count == 0 ? "Add your first server" : "Choose a server"; HeroStat.Text = "Pick one from the list to see who is playing."; HeroSignal.DataContext = null; return; }
             HeroTitle.Text = it.Title;
             HeroStat.Text = (it.Summary.Length > 0 ? it.Summary : "Asking the server …") + (it.NeedsLong.Length > 0 ? ". " + it.NeedsLong : "");
             HeroSignal.DataContext = it;
@@ -323,20 +337,22 @@ namespace Conjunction.Launcher
         {
             ServerItem.ShowAddresses = !ServerItem.ShowAddresses; // never saved: every start is hidden again
             ShowAddrBtn.Content = ServerItem.ShowAddresses ? "Hide addresses" : "Show addresses";
-            foreach (var it in _items) it.Remask();
+            foreach (var it in _items.Concat(_recent).Concat(_public)) it.Remask();
             ScanInstall(); UpdateHero();
         }
 
         private void RefreshAll()
         {
             _nextRefresh = DateTime.UtcNow.AddSeconds(15);
-            foreach (var it in _items) Ping(it);
+            if (_tab == Tab.Public) RefreshPublic();
+            else foreach (var it in Current) Ping(it);
         }
 
         private async void Ping(ServerItem it)
         {
             string host; int port;
             if (!LaunchTicket.ParseAddress(it.Address, out host, out port)) { it.SetStatus("Not a valid address: " + it.Address, "This address is not valid. Edit the server to fix it.", tag: "Bad address", tagBrush: B("Bad"), dim: true); return; }
+            if (it.Punch && DateTime.UtcNow - it.PunchedUtc > TimeSpan.FromSeconds(25)) { if (it.Listing != null) ShowListed(it); else if (it.Status == null) it.SetStatus(it.Address + ", behind a home router", "Hosted behind a home router: select it to open the connection."); return; }
             if (it.Status == null) it.SetStatus(it.Address, "", tag: "Checking", tagBrush: B("Muted"));
             System.Net.IPEndPoint ep;
             try { ep = await ServerNet.Resolve(host, port); }
@@ -404,7 +420,7 @@ namespace Conjunction.Launcher
         {
             var it = _editing ?? new ServerItem();
             it.Name = EdName.Text.Trim(); if (!(_keepAddr && EdAddr.Text.Trim().Length == 0)) it.Address = EdAddr.Text.Trim(); it.Password = EdPass.Password.Replace("\r", "").Replace("\n", "");
-            if (_editing == null) { Track(it); List.SelectedItem = it; }
+            if (_editing == null) { Track(it); ShowSaved(); List.SelectedItem = it; }
             it.Refresh();
             EditOverlay.Visibility = Visibility.Collapsed;
             Save(); UpdateButtons(); Ping(it);
@@ -414,7 +430,8 @@ namespace Conjunction.Launcher
 
         private void Remove_Click(object sender, RoutedEventArgs e)
         {
-            var it = Selected; if (it == null) return;
+            var it = Selected; if (it == null || _tab == Tab.Public) return;
+            if (_tab == Tab.Recent) { _recent.Remove(it); Save(); UpdateButtons(); return; }
             if (MessageBox.Show(this, "Remove " + it.Title + " from your list?\nYour progress on that server is kept by the server.", "Remove server",
                     MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
             _items.Remove(it); Save(); UpdateButtons();
@@ -450,6 +467,15 @@ namespace Conjunction.Launcher
             string host; int port;
             if (!LaunchTicket.ParseAddress(it.Address, out host, out port)) { JoinFail(it.Mask("Not a valid address: " + it.Address)); return; }
 
+            if (it.Punch)
+            {
+                JoinStatus.Text = "Opening the connection through your router …";
+                var opened = new TaskCompletionSource<string>();
+                OpenPath(it, err => opened.TrySetResult(err));
+                string perr = await opened.Task;
+                if (seq != _joinSeq) return;
+                if (perr != null) { JoinFail("Could not reach this server through its home router: " + perr + " Some home networks block this; the host can use playit.gg instead."); return; }
+            }
             JoinStatus.Text = "Asking the server for its mod list …";
             System.Net.IPEndPoint ep;
             try { ep = await ServerNet.Resolve(host, port); }
@@ -705,7 +731,7 @@ namespace Conjunction.Launcher
             string server = LaunchTicket.FormatAddress(host, port);
             var t = new LaunchTicket
             {
-                Token = LaunchTicket.NewToken(), Server = server, Name = NameBox.Text.Trim(), Password = it.Password,
+                Token = LaunchTicket.NewToken(), Server = server, Name = NameBox.Text.Trim(), Password = it.Password, Key = it.Key, Punch = it.Punch,
                 ExpiresUnix = LaunchTicket.NowUnix() + (long)LaunchTicket.Lifetime.TotalSeconds,
             };
             try
@@ -723,6 +749,7 @@ namespace Conjunction.Launcher
                 });
             }
             catch (Exception e) { JoinFail("Could not start KSP: " + e.Message); return; }
+            AddRecent(it);
             Save();
             LaunchBtn.Visibility = Visibility.Collapsed;
             JoinStatus.Text = "KSP is starting. When the main menu appears, press Enter Universe to join " + it.Title + ".";

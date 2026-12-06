@@ -184,7 +184,17 @@ namespace Conjunction
             var id = _identity.Identity;
             if (id == null) { Debug.LogError("[Conjunction] Not connecting: " + _identity.LoadError); return; }
             if (_knownServers == null) _knownServers = KnownServers.ForProfile(_profile);
-            _session.Connect(_host, port, _install, id, _password, _knownServers);
+            ClientSession.PunchPlan punch = null;
+            var t = LaunchGate.Ticket;
+            byte[] key = t != null && string.Equals(_host, LaunchGate.Host, StringComparison.OrdinalIgnoreCase) && port == LaunchGate.Port ? t.KeyBytes() : null;
+            if (key != null)
+            {
+                // The launcher knows this server's key (public list, proven): pin it before the first connect. A key remembered
+                // earlier is left alone: if it differs, the key exchange refuses with the "different identity" message.
+                if (_knownServers.Check(_host, port, key) == KnownServers.Result.New) _knownServers.Remember(_host, port, key);
+                if (t.Punch) punch = new ClientSession.PunchPlan { ListUrl = PublicList.DefaultUrl, ServerKey = key };
+            }
+            _session.Connect(_host, port, _install, id, _password, _knownServers, punch);
         }
 
         // ---- Enter Universe (main menu Start Game, LaunchGate) ----

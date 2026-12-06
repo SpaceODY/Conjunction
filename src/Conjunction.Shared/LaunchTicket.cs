@@ -20,6 +20,17 @@ namespace Conjunction.Shared
 
         public string Token = "", Server = "", Name = "", Password = "";
         public long ExpiresUnix;
+        /// <summary>The server's identity key (base64), when the launcher knows it (public list, or saved from it): the game pins it
+        /// before the first connect, so a different server at that address is refused. Empty: trust on first use.</summary>
+        public string Key = "";
+        /// <summary>The server is listed with NAT punch-through: the game asks the public list to open the path first (needs Key).</summary>
+        public bool Punch;
+
+        /// <summary>Key as 32 bytes, or null when absent or malformed.</summary>
+        public byte[] KeyBytes()
+        {
+            try { var b = Convert.FromBase64String(Key ?? ""); return b.Length == 32 ? b : null; } catch (Exception) { return null; }
+        }
 
         public static string PathIn(string kspDir) { return Path.Combine(kspDir, "GameData", "Conjunction", "PluginData", FileName); }
 
@@ -39,7 +50,8 @@ namespace Conjunction.Shared
         public string Write()
         {
             return "token=" + Clean(Token) + "\nserver=" + Clean(Server) + "\nname=" + Clean(Name) + "\npassword=" + Clean(Password)
-                 + "\nexpires=" + ExpiresUnix + "\n";
+                 + "\nexpires=" + ExpiresUnix + "\n"
+                 + (Clean(Key).Length > 0 ? "key=" + Clean(Key) + "\n" : "") + (Punch ? "punch=1\n" : "");
         }
 
         public static LaunchTicket Read(string text)
@@ -58,6 +70,8 @@ namespace Conjunction.Shared
                     case "name": t.Name = v.Trim(); break;
                     case "password": t.Password = v; break;
                     case "expires": long.TryParse(v.Trim(), out t.ExpiresUnix); break;
+                    case "key": t.Key = v.Trim(); break;
+                    case "punch": t.Punch = v.Trim() == "1"; break;
                 }
             }
             return t;

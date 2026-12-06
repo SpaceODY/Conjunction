@@ -17,6 +17,7 @@ namespace Conjunction.Server
         private SecureLayer _layer;
         private byte[] _serverSeed, _serverPub;
         public string ServerFingerprint => Crypto.Fingerprint(_serverPub);
+        public byte[] ServerPublicKey => (byte[])_serverPub?.Clone();
         public SecureLayer Layer => _layer;
         private string ServerKeyPath => Path.Combine(_dir, "server-identity.key");
 

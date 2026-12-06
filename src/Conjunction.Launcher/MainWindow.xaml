@@ -88,9 +88,15 @@
         </Grid.RowDefinitions>
 
         <Grid Margin="0,0,0,20">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <TextBlock Text="Servers" FontFamily="{StaticResource Display}" FontSize="34" FontWeight="Light" VerticalAlignment="Bottom"/>
-          <Button Grid.Column="1" Style="{StaticResource Primary}" Click="Add_Click" VerticalAlignment="Bottom" Padding="16,9"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" Style="{StaticResource Icon}"/><TextBlock Text="Add server"/></StackPanel></Button>
+          <!-- which list: the public list, the player's own, or the ones joined lately (MainWindow.Public.cs) -->
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="36,0,16,1">
+            <RadioButton x:Name="TabPublic" Style="{StaticResource Tab}" GroupName="ServerTabs" Checked="Tab_Checked"><TextBlock><Run Text="Public"/><Run x:Name="PublicCount" Foreground="{StaticResource Muted}"/></TextBlock></RadioButton>
+            <RadioButton x:Name="TabSaved" Style="{StaticResource Tab}" GroupName="ServerTabs" Checked="Tab_Checked"><TextBlock><Run Text="Saved"/><Run x:Name="SavedCount" Foreground="{StaticResource Muted}"/></TextBlock></RadioButton>
+            <RadioButton x:Name="TabRecent" Style="{StaticResource Tab}" GroupName="ServerTabs" Checked="Tab_Checked"><TextBlock><Run Text="Recent"/><Run x:Name="RecentCount" Foreground="{StaticResource Muted}"/></TextBlock></RadioButton>
+          </StackPanel>
+          <Button Grid.Column="2" Style="{StaticResource Primary}" Click="Add_Click" VerticalAlignment="Bottom" Padding="16,9"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" Style="{StaticResource Icon}"/><TextBlock Text="Add server"/></StackPanel></Button>
         </Grid>
 
         <Border Grid.Row="1" Background="{StaticResource Glass}" CornerRadius="{StaticResource R}" Padding="8">
@@ -145,6 +151,7 @@
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
           <Button x:Name="EditBtn" Style="{StaticResource GlassButton}" Click="Edit_Click" Margin="0,0,8,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE70F;" Style="{StaticResource Icon}"/><TextBlock Text="Edit"/></StackPanel></Button>
+          <Button x:Name="SaveBtn" Style="{StaticResource GlassButton}" Click="SaveServer_Click" Margin="0,0,8,0" ToolTip="Keep this server in your Saved list"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE734;" Style="{StaticResource Icon}"/><TextBlock Text="Save"/></StackPanel></Button>
           <Button x:Name="RemoveBtn" Style="{StaticResource GlassButton}" Click="Remove_Click" Margin="0,0,8,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74D;" Style="{StaticResource Icon}"/><TextBlock Text="Remove"/></StackPanel></Button>
           <Button Style="{StaticResource GlassButton}" Click="Refresh_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72C;" Style="{StaticResource Icon}"/><TextBlock Text="Refresh"/></StackPanel></Button>
           <Button x:Name="ShowAddrBtn" Content="Show addresses" Style="{StaticResource Link}" Margin="12,0,0,0" VerticalAlignment="Center" Click="ShowAddresses_Click"
