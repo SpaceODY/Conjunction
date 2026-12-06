@@ -170,9 +170,22 @@ There are no release downloads yet (see Status). Full steps: [Player Guide](docs
 
 ## Playing
 
-- Press **F8** to open the Conjunction window, at the main menu or in game.
-- **Connect:** type the server address, your player name and, if the server has one, its password, then press
-  *Connect*. The window shows the clock sync and ping, the other players, and a feed of events.
+### In-game UI
+
+- Open the Conjunction window with its **toolbar button** (its light shows the connection: green connected, amber
+  connecting, red lost) or **F8**, at the main menu or in game.
+- **Tabs:** Players, Vessel, Nation, Race, Mods, Log, Options, and an opt-in Diagnostics tab. Connecting is meant to
+  go through the launcher (see Planned); until then the Connect tab shows only in developer mode (`dev = True` in
+  `settings.cfg`).
+- **Status strip:** ping, who simulates a close approach, and a red banner if the connection is lost.
+- **Report an issue** (Log tab): writes a scrubbed diagnostics zip and opens a prefilled GitHub bug form.
+- **Data folder:** settings, window layout and reports live in `%APPDATA%\Conjunction\client` (Linux
+  `~/.config/conjunction/client`, macOS `~/Library/Application Support/Conjunction/client`), so they survive mod updates.
+- **Nothing sensitive on screen:** server addresses, passwords and secrets are never shown in-game, so streaming or
+  sharing a screenshot is safe.
+
+### Session
+
 - **Enter universe:** loads the server's universe in place of a local save.
 - **Nation:** on first join, choose a nation to join, or found one with a name and colour. You cannot change it
   yourself later.
@@ -334,7 +347,7 @@ Found a security problem? Please open an issue that says *security* without the 
 ## Reporting bugs and requesting mod support
 
 Use the [issue templates](../../issues/new/choose):
-- **Bug report:** what happened, steps to reproduce, the Conjunction version (shown in the F8 window), your other mods,
+- **Bug report:** what happened, steps to reproduce, the Conjunction version (shown in the Conjunction window), or the zip from *Report an issue*, your other mods,
   and `KSP.log` (lines with `[Conjunction]` matter most). Server hosts, please add the server log.
 - **Mod support request:** the mod, its version and link, and what goes wrong in multiplayer.
 
