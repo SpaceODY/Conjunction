@@ -334,7 +334,10 @@
   }
 
   // ------------------------------------------------------------------ console
-  async function runCommand(line) {
+  // Commands run one after another, so each one's output lands under its own line.
+  let consoleChain = Promise.resolve();
+  function runCommand(line) { consoleChain = consoleChain.then(() => runOne(line)); }
+  async function runOne(line) {
     const out = $("console-out");
     out.append(h("div", { class: "cmd", text: "> " + line }));
     if (/^(stop|exit|quit)$/i.test(line.trim())) {
