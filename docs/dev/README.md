@@ -1,6 +1,6 @@
 # Developer Docs
 
-*Describes Conjunction 0.11.x, network protocol 16.*
+*Describes Conjunction 0.12.x, network protocol 17.*
 
 > **Subject to change.** Conjunction is in beta. The approaches described here (physics authority, contact handling,
 > time and ghosts, the network protocol, vessel and mod sync) are still evolving and may change substantially between

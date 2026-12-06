@@ -1,7 +1,7 @@
 # Privacy
 
 *Plain-English notice for Conjunction, a free multiplayer mod for Kerbal Space Program. It is not legal advice.
-Last updated 2026-12-06 for Conjunction 0.11.*
+Last updated 2026-12-06 for Conjunction 0.12.*
 
 Conjunction has no accounts, no analytics and no tracking. SpaceODY does not run game servers and does not receive
 your game data. What there is to know is below: what stays on your PC, what a server you join sees, and the few

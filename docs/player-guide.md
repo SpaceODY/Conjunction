@@ -1,6 +1,6 @@
 # Player Guide
 
-*Describes Conjunction 0.11.x. Items marked **Planned** or **In testing** are not in the current build;
+*Describes Conjunction 0.12.x. Items marked **Planned** or **In testing** are not in the current build;
 see [status.md](status.md).*
 
 > **Beta.** Conjunction is pre-release. Expect changes between versions, and a server's universe may need to be reset

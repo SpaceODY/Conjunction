@@ -1,6 +1,6 @@
 # Getting started
 
-*For players. Describes the Conjunction launcher 0.11.x on Windows. About 15 minutes, most of it copying KSP.*
+*For players. Describes the Conjunction launcher 0.12.x on Windows. About 15 minutes, most of it copying KSP.*
 
 > **In testing:** this guide follows the launcher that ships with the first beta release. Until that release is out,
 > the launcher has to be built from source ([building.md](dev/building.md)).

@@ -1,6 +1,6 @@
 # Feature status
 
-*Describes Conjunction 0.11.x (network protocol 16). Update this table first when a feature lands.*
+*Describes Conjunction 0.12.x (network protocol 17). Update this table first when a feature lands.*
 
 | State | Meaning |
 |---|---|

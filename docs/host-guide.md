@@ -1,6 +1,6 @@
 # Server Host Guide
 
-*Describes the Conjunction server 0.11.x (network protocol 16). Items marked **Planned** or **In testing** are not in
+*Describes the Conjunction server 0.12.x (network protocol 17). Items marked **Planned** or **In testing** are not in
 the current build; see [status.md](status.md).*
 
 > **Beta.** Conjunction is pre-release. Expect changes between versions, and a server's universe may need to be reset

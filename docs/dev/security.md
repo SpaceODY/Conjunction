@@ -1,6 +1,6 @@
 # Identity and encryption
 
-*Describes Conjunction 0.11.x, network protocol 16. Subject to change: see [the Developer Docs notice](README.md).*
+*Describes Conjunction 0.12.x, network protocol 17. Subject to change: see [the Developer Docs notice](README.md).*
 
 How a player proves who they are, how the server proves who it is, and how traffic is protected. The wire format is in
 [protocol.md](protocol.md#handshake); the wider trust model is in [security-model.md](security-model.md).

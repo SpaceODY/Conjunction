@@ -1,6 +1,6 @@
 # Security model
 
-*Describes Conjunction 0.11.x. Subject to change: see [the Developer Docs notice](README.md).*
+*Describes Conjunction 0.12.x. Subject to change: see [the Developer Docs notice](README.md).*
 
 This page describes the design at a high level. It is not an audit, and it leaves out specific limits that would only
 help an attacker.
