@@ -21,6 +21,8 @@ namespace Conjunction.Server
         {
             public int Id; public string Name; public string Scene = ""; public NetPeer Peer; public HelloInfo Hello; public string Warning;
             public string Key = ""; internal Admission Admit; // 16: the player's public key (base64) and how they were let in
+            public Dictionary<int, double> Near = new Dictionary<int, double>(); public long NearUs; public int BubbleSent = -1; // bubbles
+            public long BadStates; // security: states refused for NaN / impossible numbers
             public bool InUniverse; public Guid Controlling; public int DelegateTo; // DelegateTo: player id simulating my vessel, 0 = me
             public double ByteTokens = ServerHost.BytesBurst, MsgTokens = ServerHost.MsgsBurst; public long BudgetUs, EnterUs = long.MinValue / 2, DigestUs = long.MinValue / 2; public int Dropped; // security
             public double[] Gains = new double[3]; public long GainSinceUs = MonoClock.NowUs; // security: gains this 10 min
@@ -94,7 +96,17 @@ namespace Conjunction.Server
 
         public ServerConfig Config { get; private set; }
         public Universe Universe { get; private set; }
-        public Action<string> Log = delegate { };
+        // Security: names from players (vessels, nations) go into the console, command-output.txt and the admin page's log;
+        // control characters (terminal escapes, fake new lines) are shown as '?' so a log line cannot be forged.
+        private Action<string> _log = delegate { };
+        public Action<string> Log { get { var l = _log; return line => l(CleanLog(line)); } set { _log = value ?? delegate { }; } }
+        public static string CleanLog(string s)
+        {
+            if (s == null) return "";
+            char[] a = null;
+            for (int i = 0; i < s.Length; i++) if (char.IsControl(s[i]) || s[i] == (char)0x2028 || s[i] == (char)0x2029) { if (a == null) a = s.ToCharArray(); a[i] = '?'; }
+            return a == null ? s : new string(a);
+        }
         /// <summary>Added to the monotonic clock to form server time. Tests use it to prove offsets are really estimated.</summary>
         public long TimeShiftUs;
         public int Port => _net != null ? _net.LocalPort : 0;
@@ -389,6 +401,7 @@ namespace Conjunction.Server
                 else if (now >= _nextBackupUs) { _nextBackupUs = now + Config.BackupMinutes * 60000000L; Backup(); }
             }
 
+            if (now >= _nextBubbleUs) { _nextBubbleUs = now + BubbleIntervalUs; try { PlanBubbles(now); } catch (Exception e) { Log("ERROR planning bubbles: " + e.Message); } }
             if (now >= _nextRosterUs && _conns.Count > 0)
             {
                 _nextRosterUs = now + RosterIntervalUs;
@@ -416,7 +429,7 @@ namespace Conjunction.Server
                 case MsgType.Perf:
                 {
                     float p = r.GetFloat();
-                    if (!float.IsNaN(p) && p >= 0 && p < 10000) c.Perf = p;
+                    if (!float.IsNaN(p) && p >= 0 && p <= 100) c.Perf = p; // security: the client's score is at most ~75 (50 physics + 24 frames)
                     break;
                 }
 
@@ -521,6 +534,28 @@ namespace Conjunction.Server
                     OnSettingsSchema(c, b);
                     break;
                 }
+                case MsgType.Facility:
+                {
+                    if (!c.InUniverse) break;
+                    int seq = r.GetInt(); string fid = r.GetString(80); float level = r.GetFloat(); double paid = r.GetDouble();
+                    if (seq <= SeqOf(c.Name)) break;
+                    _progressSeqs[c.Name] = seq; // processed (also when refused below), so the client's ack moves on
+                    // security: a plain "Folder/Name" id, a level in 0..1, a plausible price
+                    if (!FacilityId(fid) || float.IsNaN(level) || level < 0f || level > 1f || double.IsNaN(paid) || paid < 0 || paid > 10000000) break;
+                    var np = ProgressOf(c.Name);
+                    float had; np.Facilities.TryGetValue(fid, out had);
+                    if (level <= had + 1e-4f)
+                    {
+                        np.Funds += paid; // upgraded twice at the same moment (or already had it): the second one is paid back
+                        SendFeedTo(c, fid.Substring(fid.LastIndexOf('/') + 1) + " was already upgraded by your nation: " + paid.ToString("F0") + " funds refunded");
+                        Log(c.Name + " upgraded " + fid + " again: refunded " + paid.ToString("F0"));
+                    }
+                    else if (np.Facilities.Count >= 64 && !np.Facilities.ContainsKey(fid)) break;
+                    else { np.Facilities[fid] = level; Log(c.Name + " upgraded " + fid + " to " + level.ToString("F2") + " for " + NationKey(c.Name)); }
+                    _universeDirty = true;
+                    BroadcastProgress(c.Name);
+                    break;
+                }
                 case MsgType.PlayerScenario:
                 {
                     if (!c.InUniverse) break;
@@ -542,10 +577,12 @@ namespace Conjunction.Server
                 }
                 case MsgType.VesselRules:
                 {
+                    if (!c.InUniverse) break; // security
                     var id = Wire.GetGuid(r); var rules = Perm.GetRules(r);
                     VesselRecord rec;
                     if (!_vessels.TryGetValue(id, out rec)) break;
-                    if (!string.Equals(rec.Owner, c.Name, StringComparison.OrdinalIgnoreCase) && rec.Owner.Length > 0)
+                    // security: an ownerless vessel is not anyone's to re-rule
+                    if (!string.Equals(rec.Owner, c.Name, StringComparison.OrdinalIgnoreCase) || rec.Owner.Length == 0)
                     { _permRefusals++; SendFeedTo(c, "Only " + rec.Owner + " can change who may use " + rec.Blob.Name); break; }
                     ApplyRules(id, rec, rules, c.Name);
                     break;
@@ -697,6 +734,19 @@ namespace Conjunction.Server
                     }
                     break;
                 }
+                case MsgType.Near:
+                {
+                    if (!c.InUniverse || c.Controlling == Guid.Empty) break;
+                    int n = r.GetByte(); if (n > 64) break; // security: bounded
+                    c.Near.Clear(); c.NearUs = MonoClock.NowUs;
+                    for (int i = 0; i < n; i++)
+                    {
+                        var g = Wire.GetGuid(r); float d = r.GetFloat();
+                        if (float.IsNaN(d) || d < 0 || d > 2000 || g == Guid.Empty) continue;
+                        foreach (var o in _conns.Values) if (o != c && o.InUniverse && o.Controlling == g) c.Near[o.Id] = d;
+                    }
+                    break;
+                }
                 case MsgType.Delegate:
                 {
                     // Only the pilot can hand the simulation of their vessel to someone, and only to a player in the universe.
@@ -749,6 +799,8 @@ namespace Conjunction.Server
                     VesselRecord srec; _vessels.TryGetValue(sid, out srec);
                     if (owner == null && srec != null && srec.Custodian == c.Id && LevelOf(c.Name, sid) >= Access.Interact) ok = true;
                     if (!ok) break;
+                    // Security: a state with NaN or impossible numbers is not passed on (it would break every receiver).
+                    if (data[0] == (byte)MsgType.State) { var chk = VesselState.Read(new NetDataReader(data, 1, data.Length)); if (!chk.Sane()) { c.BadStates++; break; } }
                     // Security: a hidden vessel's motion goes only to players who may see it.
                     foreach (var other in _conns.Values)
                         if (other.InUniverse && other != c && (srec == null || Visible(other, srec))) other.Peer.Send(data, DeliveryMethod.Sequenced);
@@ -938,6 +990,13 @@ namespace Conjunction.Server
         private readonly Dictionary<string, int> _progressSeqs = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private int SeqOf(string player) { int s; return _progressSeqs.TryGetValue(player, out s) ? s : 0; }
 
+        private static bool FacilityId(string id)
+        {
+            if (string.IsNullOrEmpty(id) || id.Length > 80 || id.IndexOf('/') <= 0 || id.EndsWith("/")) return false;
+            foreach (char ch in id) if (!(char.IsLetterOrDigit(ch) || ch == '/' || ch == '_' || ch == '-')) return false;
+            return true;
+        }
+
         private string NationKey(string player) { string n = NationOf(player); return n.Length > 0 ? n : "~" + player; }
 
         /// <summary>The progression a player shares: their nation's, or a solo one ("~name") while they have no nation.</summary>
@@ -958,6 +1017,7 @@ namespace Conjunction.Server
             _writer.Put(n.Funds); _writer.Put(n.Science); _writer.Put(n.Reputation); _writer.Put(SeqOf(c.Name));
             _writer.Put(n.Techs.Count); foreach (var t in n.Techs) _writer.Put(t);
             _writer.Put(n.Progress.Count); foreach (var p in n.Progress) _writer.Put(p);
+            _writer.Put(n.Facilities.Count); foreach (var f in n.Facilities) { _writer.Put(f.Key); _writer.Put(f.Value); }
             c.Peer.Send(_writer, DeliveryMethod.ReliableOrdered);
         }
 
@@ -973,7 +1033,7 @@ namespace Conjunction.Server
         {
             Universe.Firsts.Clear();
             int n = 0;
-            foreach (var nat in Universe.Nations.Values) { nat.Funds = double.NaN; nat.Techs.Clear(); nat.Progress.Clear(); n++; }
+            foreach (var nat in Universe.Nations.Values) { nat.Funds = double.NaN; nat.Techs.Clear(); nat.Progress.Clear(); nat.Facilities.Clear(); n++; }
             SaveUniverse(); SendBoard(null);
             foreach (var c in _conns.Values) if (c.InUniverse) SendProgress(c);
             Log("Race reset: board cleared, " + n + " nations back to the start");

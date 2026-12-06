@@ -261,6 +261,10 @@ namespace Conjunction
             {
                 var fp = FindPart(v, c.Part); int eq = c.Name.IndexOf('=');
                 if (fp == null || eq <= 0) { Debug.LogWarning("[Conjunction] Field command dropped: " + c.Name); return; }
+                // Security: only a field the part window shows in flight (a hostile pilot could otherwise set any KSPField).
+                object fh = c.Module < 0 ? (object)fp : (c.Module < fp.Modules.Count ? fp.Modules[c.Module] : null);
+                BaseField bf = fh == null ? null : (c.Module < 0 ? fp.Fields : fp.Modules[c.Module].Fields)[c.Name.Substring(0, eq)];
+                if (bf == null || !bf.guiActive) { Debug.LogWarning("[Conjunction] Field command refused (not a part-window field): " + c.Name); return; }
                 bool done = SetField(fp, c.Module, c.Name.Substring(0, eq), c.Name.Substring(eq + 1));
                 Debug.Log("[Conjunction] " + v.vesselName + ": pilot set " + c.Name + " on " + fp.partInfo.name + (done ? "" : " (no change)"));
                 return;

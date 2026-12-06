@@ -272,6 +272,8 @@ namespace Conjunction
             if (iFly && !following && _inheritSim == 0 && (_work.Count > 0 || _mine.Count > 0 || (_step % 10) == 0)) SendState(active, active, ut, true);
             if (Guest) SendControls(active);
             if (Following) PilotActions.FlushFields();
+            if (iFly && (_step % 25) == 0) ReportNear(active, me);
+            TrackSettle(active);
             if (iFly) DecideDelegation(active, me, activeSim);
 
             if (Time.realtimeSinceStartup >= _nextReport) { _nextReport = Time.realtimeSinceStartup + 2f; Report(active); }
@@ -489,37 +491,25 @@ namespace Conjunction
                 // not become a guest myself. Seen 2026-12-05: p2 simulated p3, then joined p1; p3's ship, still simulated on
                 // p2's machine with p2's own ship on rails there, was handed back with a broken orbit (pe -600 km).
                 if (Hosts(me)) return;
-                Puppet best = null; int bestPlayer = me; double bestDist = 0; bool bestChain = false;
-                foreach (var p in _puppets.Values)
-                {
-                    if (!p.Placed || p.Surface != surface || p.Id == active.id) continue;
-                    if (Ghosts.IsGhost(p.Id)) continue; // another time group: no bubble until a sync (M5)
-                    // A puppet whose pilot is already a guest belongs to an existing bubble: join that bubble's simulator,
-                    // whatever its speed (roles never switch during contact). Otherwise its pilot simulates it, and the
-                    // faster of us two simulates. Without this a player next to a guest but far from the simulator kept its
-                    // own physics beside a ship simulated elsewhere: two authorities for one contact ("chain", 2026-12-05).
-                    int del = _session.DelegateOf(p.Id);
-                    // A pilot who already simulates guests is a bubble too: join it whatever its speed (it will not join me).
-                    bool chain = del != 0 || Hosts(_session.ControllerOf(p.Id));
-                    int who = del != 0 ? del : _session.ControllerOf(p.Id);
-                    if (who == 0 || who == me) continue;
-                    if (chain ? false : (bestChain || !_session.SimulatesBefore(who, bestPlayer))) continue;
-                    if (chain && NearestOf(who, active, false) > ChainLimit * 0.8) continue; // would leave again at once
-                    var pv = FlightGlobals.FindVessel(p.Id);
-                    if (pv == null) continue;
-                    // Not while the two already overlap (same launch pad): they would start inside each other.
-                    if (p.Distance > JoinDistance || p.Distance < Radius(active) + Radius(pv) + 2f) continue;
-                    if (chain && bestChain && p.Distance >= bestDist) continue;
-                    best = p; bestPlayer = who; bestDist = p.Distance; bestChain = chain;
-                }
+                // Server-decided bubbles (2026-12-06, BubblePlanner): the server groups the pilots from everyone's distance
+                // reports and names the PC that simulates my ship. Before, each PC chose on its own and a long line of ships
+                // split by luck into bubbles with seams between them.
+                int target = _session.BubbleTarget;
+                if (target <= 0 || target == me || !_session.Players.ContainsKey(target)) return;
                 // Not again right after a hand-back: positions of the other ship are re-anchored then and can read short for a
                 // moment (seen: 343 m read as 67 m), which made two planes at 350 m/s hand over and back four times in 3 s.
-                if (best != null && Time.realtimeSinceStartup - _lastHandBack < RejoinDelay) best = null;
-                if (best != null)
+                if (Time.realtimeSinceStartup - _lastHandBack < RejoinDelay) return;
+                double near = NearestOf(target, active, true);
+                if (near == double.MaxValue || near > ChainLimit * 0.8) return; // their bubble is not placed here yet
+                // Not while I overlap another ship (same launch pad): the two would start inside each other.
+                foreach (var p in _puppets.Values)
                 {
-                    Debug.Log("[Conjunction] Close approach (" + bestDist.ToString("F0") + " m" + (bestChain ? ", a guest of theirs" : "") + "): handing simulation of my vessel to player " + bestPlayer);
-                    _session.SendDelegate(active.id, bestPlayer);
+                    if (!p.Placed || p.Id == active.id || p.Distance > 60) continue;
+                    var pv = FlightGlobals.FindVessel(p.Id);
+                    if (pv != null && p.Distance < Radius(active) + Radius(pv) + 2f) return;
                 }
+                Debug.Log("[Conjunction] Close approach (" + near.ToString("F0") + " m): the server puts my vessel in player " + target + "'s simulation");
+                _session.SendDelegate(active.id, target);
             }
             else if (currentSim != me)
             {
@@ -528,7 +518,10 @@ namespace Conjunction
                 // Their bubble = their own vessels and their other guests: I stay while one of those is near, but never
                 // further than ChainLimit from their own (beyond it their machine would pack my ship).
                 double nearest = NearestOf(currentSim, active, true), own = NearestOf(currentSim, active, false);
-                bool leave = nearest > LeaveDistance || (own != double.MaxValue && own > ChainLimit);
+                // The server decides (BubbleTarget); I still leave on my own when their ship is so far that their machine
+                // would pack mine. A guest whose part of the chain broke off but is still in contact stays (server rule).
+                int target = _session.BubbleTarget;
+                bool leave = (target >= 0 && target != currentSim) || (own != double.MaxValue && own > ChainLimit) || (target < 0 && nearest > LeaveDistance);
                 if (own == double.MaxValue && nearest != double.MaxValue) nearest = double.MaxValue; // no vessel of their own: see below
                 if (nearest == double.MaxValue)
                 {
@@ -539,11 +532,38 @@ namespace Conjunction
                 }
                 if (leave)
                 {
-                    Debug.Log("[Conjunction] " + (nearest == double.MaxValue ? "The simulating player stopped sending my vessel" : "Separated (" + nearest.ToString("F0") + " m)") + ": simulating my own vessel again");
+                    string why = nearest == double.MaxValue ? "The simulating player stopped sending my vessel" : (target >= 0 && target != currentSim ? "The server ends my place in this bubble" : "Separated") + " (" + nearest.ToString("F0") + " m)";
+                    Debug.Log("[Conjunction] " + why + ": simulating my own vessel again");
                     _session.SendDelegate(active.id, 0);
                     if (HandBack != null) HandBack(active.id);
                 }
             }
+        }
+
+        // Server-decided bubbles: twice a second, the distances from my ship to the other pilots' ships within 1 km, in the
+        // same mode as mine (surface / orbit) and not ghosts. The server only uses a distance both pilots report.
+        private readonly List<KeyValuePair<Guid, float>> _near = new List<KeyValuePair<Guid, float>>();
+        private void ReportNear(Vessel active, int me)
+        {
+            _near.Clear();
+            if (!active.packed || Following)
+            {
+                bool surface = IsSurface(active); Vector3d at = active.vesselTransform.position;
+                var all = FlightGlobals.Vessels;
+                for (int i = 0; i < all.Count; i++)
+                {
+                    var v = all[i];
+                    if (v == null || v == active || !v.loaded) continue;
+                    int pilot = _session.ControllerOf(v.id);
+                    if (pilot == 0 || pilot == me || Ghosts.IsGhost(v.id)) continue;
+                    Puppet p;
+                    if (_puppets.TryGetValue(v.id, out p) ? (!p.Placed || p.Surface != surface) : IsSurface(v) != surface) continue;
+                    double d = ((Vector3d)v.vesselTransform.position - at).magnitude;
+                    if (d <= ChainLimit) _near.Add(new KeyValuePair<Guid, float>(v.id, (float)d));
+                }
+                _near.Sort((x, y) => x.Value.CompareTo(y.Value));
+            }
+            _session.SendNear(_near);
         }
 
         /// <summary>
@@ -559,6 +579,9 @@ namespace Conjunction
         private readonly Dictionary<Guid, float> _anchorFree = new Dictionary<Guid, float>();
         public static int AnchorRefusals; private float _anchorLog;
 
+        // The anchor only keeps a ship that is ALREADY on rails here on rails; it never packs a ship that is physical (still
+        // settling on its legs). Tried 2026-12-06: also waiting 10 s of stillness in the pilot's states before anchoring let a
+        // parked plane go physical on load again and move 3.7 m (landed test 2/3): reverted.
         public bool Anchored(Vessel v)
         {
             if (v == null || !_session.InUniverse || v.isEVA) return false;
@@ -892,7 +915,7 @@ namespace Conjunction
             bool normalTime = TimeWarp.CurrentRateIndex == 0 && !FlightDriver.Pause;
             // A jump puts my ship on rails for a moment (no thrust, rotation lost), so it is only for real gaps: a pause, a
             // loading hitch, a warp. Small and drifting gaps are closed by the side that is AHEAD running slower (below).
-            if (normalTime && ahead > JumpGap && ahead <= 120 && Time.realtimeSinceStartup > _nextJump && CanJump(active))
+            if (normalTime && ahead > JumpGap && ahead <= 120 && Time.realtimeSinceStartup > _nextJump && CanJumpLogged(active, ahead))
             {
                 _nextJump = Time.realtimeSinceStartup + 3f;
                 JumpForward(active, utNow + ahead, aheadPlayer);
@@ -914,12 +937,78 @@ namespace Conjunction
         }
 
         private readonly HashSet<int> _guestPilots = new HashSet<int>();
-
-        public static bool CanJump(Vessel a)
+        private string _jumpRefused;
+        private bool CanJumpLogged(Vessel a, double seconds)
         {
-            if (a.LandedOrSplashed || a.situation == Vessel.Situations.PRELAUNCH) return true; // fixed to the ground: only the clock moves
-            if (a.situation != Vessel.Situations.ORBITING && a.situation != Vessel.Situations.ESCAPING) return false; // not while flying or falling
-            return a.altitude > a.mainBody.atmosphereDepth;
+            string why = JumpRefusal(a, seconds);
+            if (why != _jumpRefused && why != null) Debug.Log("[Conjunction] Time sync held: " + why + " (" + seconds.ToString("F1") + " s behind; the player ahead runs slower meanwhile)");
+            _jumpRefused = why;
+            return why == null;
+        }
+
+        /// <summary>
+        /// May my ship skip <paramref name="seconds"/> on rails (a time sync)? It moves with no control for that long, so
+        /// only when nothing can go wrong (2026-12-06: a lander near a base 90 s ahead must not be warped into the
+        /// ground): standing still on the ground, or coasting (no engine running) on a path that stays clear of the atmosphere
+        /// and of the terrain, with a margin, for the whole jump. Otherwise null is not returned: the reason is.
+        /// </summary>
+        public static string JumpRefusal(Vessel a, double seconds)
+        {
+            if (a.LandedOrSplashed || a.situation == Vessel.Situations.PRELAUNCH)
+                return a.id != _stillId || Time.realtimeSinceStartup - _stillSince < SettleTime ? "still settling on the ground" : null; // fixed to the ground: only the clock moves
+            if (a.situation != Vessel.Situations.ORBITING && a.situation != Vessel.Situations.ESCAPING) return "flying or falling";
+            var body = a.mainBody;
+            if (a.altitude <= body.atmosphereDepth) return "in the atmosphere";
+            if (EnginesRunning(a)) return "an engine is running";
+            // The path for the whole jump: above the atmosphere and at least 500 m over the terrain under it.
+            double now = Planetarium.GetUniversalTime(), span = Math.Max(1.0, seconds);
+            int n = (int)Math.Min(400, Math.Max(10, span / 2));
+            double spin = body.rotates && body.rotationPeriod > 0 ? 360.0 / body.rotationPeriod : 0;
+            for (int i = 1; i <= n; i++)
+            {
+                double t = span * i / n;
+                Vector3d pos = a.orbit.getPositionAtUT(now + t);
+                double alt = body.GetAltitude(pos);
+                if (alt <= body.atmosphereDepth) return "its path enters the atmosphere";
+                if (body.pqsController != null && alt < body.pqsController.radiusMax - body.Radius + 500)
+                {
+                    double lat = body.GetLatitude(pos), lon = body.GetLongitude(pos) - spin * t;
+                    double ground = body.TerrainAltitude(lat, lon, false);
+                    if (alt - ground < 500) return "its path passes " + Math.Max(0, alt - ground).ToString("F0") + " m over the ground";
+                }
+            }
+            return null;
+        }
+
+        // Settled = landed, under 0.2 m/s, hardly turning and no part moving against the rest (legs, suspension, wheels)
+        // for SettleTime without a break (2026-12-06: a lander on suspension legs is "landed" the moment it touches).
+        private const float SettleTime = 3f;
+        private static Guid _stillId; private static float _stillSince;
+        private static void TrackSettle(Vessel a)
+        {
+            float now = Time.realtimeSinceStartup;
+            bool still = (a.LandedOrSplashed || a.situation == Vessel.Situations.PRELAUNCH) && a.srfSpeed < 0.2 && a.angularVelocity.magnitude < 0.05f;
+            if (still && !a.packed)
+            {
+                Vector3 vv = a.rb_velocity;
+                for (int i = 0; i < a.parts.Count && still; i++) { var rb = a.parts[i].rb; if (rb != null && (rb.velocity - vv).sqrMagnitude > 0.01f) still = false; }
+            }
+            if (a.id != _stillId) { _stillId = a.id; _stillSince = float.MaxValue; }
+            if (!still) _stillSince = float.MaxValue;
+            else if (_stillSince == float.MaxValue) _stillSince = now;
+        }
+
+        public static bool CanJump(Vessel a, double seconds) { return JumpRefusal(a, seconds) == null; }
+
+        private static bool EnginesRunning(Vessel a)
+        {
+            if (a.isEVA) return false;
+            for (int i = 0; i < a.parts.Count; i++)
+            {
+                var ms = a.parts[i].Modules;
+                for (int k = 0; k < ms.Count; k++) { var e = ms[k] as ModuleEngines; if (e != null && e.EngineIgnited && e.finalThrust > 0.01f) return true; }
+            }
+            return false;
         }
 
         public void JumpForward(Vessel active, double targetUt, int toPlayer)

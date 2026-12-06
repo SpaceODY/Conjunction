@@ -80,7 +80,7 @@ namespace Conjunction.Server
             string cmdFile = System.IO.Path.Combine(dataDir, "commands.txt"), outFile = System.IO.Path.Combine(dataDir, "command-output.txt");
             try { System.IO.File.Delete(cmdFile); System.IO.File.WriteAllText(outFile, ""); } catch (Exception) { }
             int fileLines = 0; long nextFilePoll = 0;
-            Action<string> say = line => { Console.WriteLine(line); try { System.IO.File.AppendAllText(outFile, line + "\n"); } catch (Exception) { } };
+            Action<string> say = line => { line = ServerHost.CleanLog(line); Console.WriteLine(line); try { System.IO.File.AppendAllText(outFile, line + "\n"); } catch (Exception) { } };
             var plainLog = host.Log;
             host.Log = line => { plainLog(line); try { System.IO.File.AppendAllText(outFile, line + "\n"); } catch (Exception) { } };
 

@@ -116,6 +116,15 @@ namespace Conjunction.Shared
             return seq;
         }
 
+        public int SendFacility(string id, float level, double paid)
+        {
+            if (!CanSend || !InUniverse) return 0;
+            int seq = ++_progressSeq;
+            _writer.Reset(); _writer.Put((byte)MsgType.Facility); _writer.Put(seq); _writer.Put(id ?? ""); _writer.Put(level); _writer.Put(paid);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+            return seq;
+        }
+
         public void SendAchieved(string path, double ut, byte kind = 0)
         {
             if (!CanSend || !InUniverse) return;
@@ -392,7 +401,7 @@ namespace Conjunction.Shared
         {
             VesselMeta.Clear();
             SnapshotVessels.Clear(); VesselEvents.Clear(); Controllers.Clear(); States.Clear(); Delegates.Clear(); Inputs.Clear(); Commands.Clear(); Custodians.Clear();
-            SnapshotPending = false; SnapshotReady = false; InUniverse = false;
+            SnapshotPending = false; SnapshotReady = false; InUniverse = false; BubbleTarget = -1;
         }
 
         private bool CanSend => State == SessionState.Connected && _server != null;
@@ -466,6 +475,19 @@ namespace Conjunction.Shared
         }
 
         /// <summary>Ask the server to let another player's machine simulate the vessel I am flying (0 = take it back).</summary>
+        /// <summary>Server-decided bubbles: whose PC should simulate my ship (0 = mine; -1 = the server has not said yet).</summary>
+        public int BubbleTarget = -1;
+
+        /// <summary>Distances from my ship to the other pilots' ships within 1 km (nearest first, at most 64).</summary>
+        public void SendNear(IList<KeyValuePair<Guid, float>> near)
+        {
+            if (!CanSend || !InUniverse) return;
+            int n = Math.Min(64, near.Count);
+            _writer.Reset(); _writer.Put((byte)MsgType.Near); _writer.Put((byte)n);
+            for (int i = 0; i < n; i++) { Wire.PutGuid(_writer, near[i].Key); _writer.Put(near[i].Value); }
+            _server.Send(_writer, DeliveryMethod.Sequenced);
+        }
+
         public void SendDelegate(Guid vessel, int toPlayer)
         {
             if (!CanSend || !InUniverse) return;
@@ -647,6 +669,7 @@ namespace Conjunction.Shared
                 {
                     if (!InUniverse) break;
                     var st = VesselState.Read(r);
+                    if (!st.Sane()) break; // security: a hostile sender's NaN / 1e300 never reaches the game
                     ReceivedState rs;
                     if (!States.TryGetValue(st.Vessel, out rs)) { rs = new ReceivedState(); States[st.Vessel] = rs; }
                     if (rs.Count > 0 && st.UT < rs.State.UT && st.ServerUs < rs.State.ServerUs) break; // older than what we have
@@ -726,9 +749,12 @@ namespace Conjunction.Shared
                     p.Mode = r.GetString(16); p.Funds = r.GetDouble(); p.Science = r.GetFloat(); p.Reputation = r.GetFloat(); p.AckSeq = r.GetInt();
                     p.Techs.Clear(); int n = r.GetInt(); for (int i = 0; i < n; i++) p.Techs.Add(r.GetString(64));
                     p.Progress.Clear(); n = r.GetInt(); for (int i = 0; i < n; i++) p.Progress.Add(r.GetString(130));
+                    p.Facilities.Clear();
+                    if (r.AvailableBytes >= 4) { n = r.GetInt(); for (int i = 0; i < n && i < 64; i++) { string id = r.GetString(80); p.Facilities[id] = r.GetFloat(); } }
                     p.Received = true; ProgressVersion++;
                     break;
                 }
+                case MsgType.BubbleTarget: BubbleTarget = r.GetInt(); break;
                 case MsgType.Board:
                 {
                     Board.Clear();

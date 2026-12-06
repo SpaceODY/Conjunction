@@ -19,6 +19,8 @@ namespace Conjunction.Server
         public int BackupKeep { get; set; } = 12;
         /// <summary>M8: a client sending this many malformed messages is disconnected (0 = never).</summary>
         public int MaxBadMessages { get; set; } = 200;
+        /// <summary>Most ships in one contact bubble (simulated by one PC). Larger groups split into bubbles side by side.</summary>
+        public int BubbleMax { get; set; } = 8;
         /// <summary>security: players must type this to join ("" = open server). Set it whenever the address is public (playit.gg).</summary>
         public string Password { get; set; } = "";
         /// <summary>M7: "career" (default), "science" or "sandbox". Progression is per nation.</summary>
@@ -146,6 +148,8 @@ namespace Conjunction.Server
         public float Reputation { get; set; }
         public List<string> Techs { get; set; } = new List<string>();
         public List<string> Progress { get; set; } = new List<string>();
+        // Space Center buildings: id ("SpaceCenter/AstronautComplex") -> normalised level 0..1, shared by the nation.
+        public Dictionary<string, float> Facilities { get; set; } = new Dictionary<string, float>();
     }
 
     /// <summary>Everything the server persists. Grows with each milestone.</summary>

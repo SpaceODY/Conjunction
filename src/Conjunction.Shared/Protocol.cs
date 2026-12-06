@@ -10,8 +10,8 @@ namespace Conjunction.Shared
 {
     public static class Protocol
     {
-        public const ushort Version = 16; // 16: key-pair identity, encrypted sessions (Security.cs)
-        public const string ModVersion = "0.11.0";
+        public const ushort Version = 17; // 16: key-pair identity, encrypted sessions (Security.cs); 17: facilities, bubbles
+        public const string ModVersion = "0.12.0";
         /// <summary>M8: stock scenarios that belong to one player's game and must survive re-entry (built fresh each time).
         /// DeployedScience: Breaking Ground clusters, which report science in the background.</summary>
         public static readonly string[] PlayerScenarios = { "DeployedScience" };
@@ -69,6 +69,11 @@ namespace Conjunction.Shared
         Poses = 37,         // both, sequenced: PoseSet. From whoever may send State for that vessel; relayed untouched.
         PlayerScenario = 38, // both reliable: name, deflated SCENARIO node. A player's own game state kept by the server
                             // (Protocol.PlayerScenarios); sent back on entering.
+        Facility = 50,      // C->S reliable: seq, facility id ("SpaceCenter/AstronautComplex"), new level (0..1), funds paid.
+                            // The nation keeps the highest level; an upgrade it already has is refunded. Sent back in Progress.
+        // ---- Server-decided bubbles (2026-12-06, BubblePlanner) ----
+        Near = 51,          // C->S sequenced: n (byte, <= 64) x (guid, float metres): other pilots' ships within 1 km of mine
+        BubbleTarget = 52,  // S->C reliable: player id whose PC should simulate my ship (0 = my own)
         // ---- M10: game settings from the web admin (GameSettings.cs) ----
         GameSettings = 39,   // S->C reliable: preset, wantSchema, n x (node, field, value). In the snapshot and on every change.
         SettingsSchema = 40  // C->S reliable: int length + deflated JSON (SettingsSchema), only when asked
@@ -182,6 +187,22 @@ namespace Conjunction.Shared
             if (HasAnchor) { Wire.PutGuid(w, Anchor); w.Put(Rx); w.Put(Ry); w.Put(Rz); w.Put(RVx); w.Put(RVy); w.Put(RVz); }
             if ((Flags & FlagEngines) != 0) w.PutBytesWithLength(Engines ?? new byte[0]);
         }
+
+        /// <summary>Security: finite and physically possible numbers only (a NaN or 1e300 position would break every receiver).</summary>
+        public bool Sane()
+        {
+            if (!Fin(UT) || !Fin(Px) || !Fin(Py) || !Fin(Pz) || !Fin(Vx) || !Fin(Vy) || !Fin(Vz)) return false;
+            if (!Fin(Fx) || !Fin(Fy) || !Fin(Fz) || !Fin(Ux) || !Fin(Uy) || !Fin(Uz)) return false;
+            double f = Fx * Fx + Fy * Fy + Fz * Fz, u = Ux * Ux + Uy * Uy + Uz * Uz;
+            if (f < 0.25 || f > 4 || u < 0.25 || u > 4) return false;   // unit vectors, with slack
+            if (Vx * Vx + Vy * Vy + Vz * Vz > 1e12) return false;        // 1000 km/s
+            if (Surface) { if (Math.Abs(Px) > 90.5 || Math.Abs(Py) > 1e6 || Math.Abs(Pz) > 1e9) return false; }
+            else if (Px * Px + Py * Py + Pz * Pz > 1e28) return false;   // 1e14 m: beyond any stock orbit
+            if (HasAnchor && (!Fin(Rx) || !Fin(Ry) || !Fin(Rz) || !Fin(RVx) || !Fin(RVy) || !Fin(RVz)
+                || Rx * Rx + Ry * Ry + Rz * Rz > 1e14 || RVx * RVx + RVy * RVy + RVz * RVz > 1e12)) return false;
+            return true;
+        }
+        private static bool Fin(double x) => !double.IsNaN(x) && !double.IsInfinity(x);
 
         /// <summary>Reads everything after the message-type byte.</summary>
         public static VesselState Read(NetDataReader r)
@@ -354,6 +375,7 @@ namespace Conjunction.Shared
         public int AckSeq;               // my Currency/Tech messages up to this seq are included
         public readonly List<string> Techs = new List<string>();
         public readonly List<string> Progress = new List<string>(); // "c:Kerbin/Orbit" completed, "r:Kerbin" reached
+        public readonly Dictionary<string, float> Facilities = new Dictionary<string, float>(); // id -> normalised level (0..1)
         public bool Received;
     }
 

@@ -14,7 +14,8 @@ namespace Conjunction
     ///    count: R4); a researched node is sent as a Tech transaction (the server refunds a node researched twice);
     ///  - the server's totals for my nation are applied here, plus my own deltas it has not processed yet (seq / ack), so
     ///    nothing flickers back.
-    /// Not yet shared: contracts, facility levels, strategies, science subjects (each member keeps their own; their payouts and
+    /// Space Center building levels are shared per nation too (highest level wins; a double upgrade is refunded).
+    /// Not yet shared: contracts, strategies, science subjects (each member keeps their own; their payouts and
     /// costs do flow through the shared funds / science). A milestone a nation member completed while I was in the universe
     /// can pay out again here (only milestones known at entry are marked done).
     /// </summary>
@@ -49,6 +50,8 @@ namespace Conjunction
             GameEvents.OnScienceChanged.Add(OnScience);
             GameEvents.OnReputationChanged.Add(OnRep);
             GameEvents.OnTechnologyResearched.Add(OnTech);
+            GameEvents.OnKSCFacilityUpgrading.Add(OnFacilityUpgrading);
+            GameEvents.OnKSCFacilityUpgraded.Add(OnFacilityUpgraded);
             GameEvents.onGameSceneLoadRequested.Add(OnSceneRequest);
         }
 
@@ -136,6 +139,13 @@ namespace Conjunction
                 var r = Scenario("Reputation", scenes); r.AddValue("rep", p.Reputation.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
                 Put(game, new ProtoScenarioModule(r));
             }
+            // Space Center buildings: the nation's levels (a fresh game starts every building at level 1)
+            if (game.Mode == Game.Modes.CAREER && p.Facilities.Count > 0)
+            {
+                var uf = Scenario("ScenarioUpgradeableFacilities", scenes);
+                foreach (var kv in p.Facilities) uf.AddNode(kv.Key).AddValue("lvl", kv.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+                Put(game, new ProtoScenarioModule(uf));
+            }
             Debug.Log("[Conjunction] Nation progress: " + game.Mode + ", funds " + p.Funds.ToString("F0") + ", science " + p.Science.ToString("F1") + ", " + p.Techs.Count + " techs, " + p.Progress.Count + " milestones");
         }
 
@@ -222,6 +232,7 @@ namespace Conjunction
                     if (p.Seq == 0) break; _pending[i] = p;
                 }
             while (_unsentTech.Count > 0 && _session.SendTech(_unsentTech[0].Key, _unsentTech[0].Value) != 0) _unsentTech.RemoveAt(0);
+            while (_unsentFacility.Count > 0 && _session.SendFacility(_unsentFacility[0].Key, _unsentFacility[0].Value.Key, _unsentFacility[0].Value.Value) != 0) _unsentFacility.RemoveAt(0);
             if (_session.ProgressVersion == _appliedVersion) return;
             _appliedVersion = _session.ProgressVersion;
             Apply();
@@ -258,9 +269,47 @@ namespace Conjunction
                     if (unlocked > 0) { ResearchAndDevelopment.RefreshTechTreeUI(); Debug.Log("[Conjunction] " + unlocked + " tech node(s) researched by my nation unlocked here"); }
                 }
                 if (Reputation.Instance != null) _rep = Reputation.Instance.reputation;
+                ApplyFacilities(s);
             }
             catch (Exception e) { Debug.LogError("[Conjunction] Applying nation progress failed: " + e); }
             finally { _applying = false; }
+        }
+
+        // ---- Space Center buildings (per nation) ----
+        private readonly Dictionary<string, double> _upgradeCost = new Dictionary<string, double>();
+        private readonly List<KeyValuePair<string, KeyValuePair<float, double>>> _unsentFacility = new List<KeyValuePair<string, KeyValuePair<float, double>>>();
+
+        private void OnFacilityUpgrading(Upgradeables.UpgradeableFacility f, int level)
+        {
+            if (_applying || f == null || string.IsNullOrEmpty(f.id)) return;
+            try { _upgradeCost[f.id] = f.GetUpgradeCost(); } catch (Exception) { }
+        }
+
+        private void OnFacilityUpgraded(Upgradeables.UpgradeableFacility f, int level)
+        {
+            if (_applying || f == null || string.IsNullOrEmpty(f.id) || UniverseSync.Current == null || !UniverseSync.Current.Active) return;
+            double paid; if (!_upgradeCost.TryGetValue(f.id, out paid)) paid = 0; _upgradeCost.Remove(f.id);
+            float norm = f.GetNormLevel();
+            Debug.Log("[Conjunction] I upgraded " + f.id + " to level " + (level + 1) + " (" + norm.ToString("F2") + ") for " + paid.ToString("F0"));
+            if (_session.SendFacility(f.id, norm, paid) == 0) _unsentFacility.Add(new KeyValuePair<string, KeyValuePair<float, double>>(f.id, new KeyValuePair<float, double>(norm, paid)));
+        }
+
+        /// <summary>My nation's building levels, here: raise any building that is below them (never lower one).</summary>
+        private void ApplyFacilities(NationProgress s)
+        {
+            var sc = ScenarioUpgradeableFacilities.Instance;
+            if (sc == null || ScenarioUpgradeableFacilities.protoUpgradeables == null || s.Facilities.Count == 0) return;
+            foreach (var kv in s.Facilities)
+            {
+                ScenarioUpgradeableFacilities.ProtoUpgradeable pu;
+                if (!ScenarioUpgradeableFacilities.protoUpgradeables.TryGetValue(kv.Key, out pu) || pu == null) continue;
+                if (pu.GetLevel() >= kv.Value - 1e-4f) continue;
+                int count = Math.Max(1, pu.GetLevelCount());
+                int lvl = Mathf.Clamp(Mathf.RoundToInt(kv.Value * (count - 1)), 0, count - 1);
+                if (pu.configNode != null) pu.configNode.SetValue("lvl", kv.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture), true);
+                if (pu.facilityRefs != null) foreach (var f in pu.facilityRefs) if (f != null) f.SetLevel(lvl);
+                Debug.Log("[Conjunction] " + kv.Key + " raised to level " + (lvl + 1) + " (my nation upgraded it)");
+            }
         }
 
         /// <summary>For the harness: "funds=.. science=.. rep=.. techs=a,b".</summary>
@@ -271,7 +320,11 @@ namespace Conjunction
             sb.Append(" funds=").Append(Funding.Instance != null ? Funding.Instance.Funds.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) : "-");
             sb.Append(" science=").Append(ResearchAndDevelopment.Instance != null ? ResearchAndDevelopment.Instance.Science.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) : "-");
             sb.Append(" rep=").Append(Reputation.Instance != null ? Reputation.Instance.reputation.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) : "-");
-            sb.Append(" pending=").Append(_pending.Count).Append(" techs=");
+            sb.Append(" pending=").Append(_pending.Count).Append(" fac=");
+            if (ScenarioUpgradeableFacilities.protoUpgradeables != null)
+                foreach (var kv in ScenarioUpgradeableFacilities.protoUpgradeables)
+                    if (kv.Value != null && kv.Value.GetLevel() > 0.001f) sb.Append(kv.Key.Substring(kv.Key.LastIndexOf('/') + 1)).Append(':').Append(kv.Value.GetLevel().ToString("F2", System.Globalization.CultureInfo.InvariantCulture)).Append(',');
+            sb.Append(" techs=");
             if (ResearchAndDevelopment.Instance != null)
                 foreach (var t in _session.MyProgress.Techs) if (ResearchAndDevelopment.GetTechnologyState(t) == RDTech.State.Available) sb.Append(t).Append(',');
             return sb.ToString();

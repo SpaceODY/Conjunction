@@ -510,7 +510,8 @@ namespace Conjunction
             {
                 var a = FlightGlobals.ActiveVessel;
                 if (a == null) return "No vessel";
-                if (!BubbleSync.CanJump(a)) return "Cannot sync while flying in an atmosphere or falling: get to orbit or land first";
+                string why = BubbleSync.JumpRefusal(a, target - my);
+                if (why != null) return "Cannot sync now (" + why + "): your ship would skip " + KSPUtil.PrintTime(target - my, 3, false) + " with no control. Land and stop, or coast on a safe orbit, then sync";
             }
             MoveClockTo(target, player);
             _session.SendTimeReport(target); _nextTimeReport = Time.realtimeSinceStartup + TimeReportInterval;
