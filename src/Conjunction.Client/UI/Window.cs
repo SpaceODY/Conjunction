@@ -16,6 +16,9 @@ namespace Conjunction
         private enum Tab { Connect, Players, Mods, Log, Options, Diagnostics }
 
         private const float W = 520, H = 440;
+        // flight: the stock altimeter with its vertical-speed dial spans about the centre ±165 and the top 85 px at UI scale 1
+        // (1280x720 screenshot, ui.md "In-flight window"); the navball starts about 180 px above the bottom
+        private const float HFlight = 330, FlightTop = 92, AltHalfW = 170, NavballH = 190;
         private readonly int _windowId = "Conjunction.Main".GetHashCode();
         private readonly int _stripId = "Conjunction.Strip".GetHashCode();
         private Rect _window = new Rect(80, 80, W, H);
@@ -108,9 +111,14 @@ namespace Conjunction
             {
                 // first open without ui.cfg: top-right, clear of the navball (at first open, not first OnGUI: the screen size settles late)
                 if (!_placed) { _window.x = sw - W - 70; _window.y = 50; _placed = true; }
-                _window = GUILayout.Window(_windowId, _window, DrawWindow, "Conjunction " + Protocol.ModVersion, GUILayout.Width(W), GUILayout.Height(H));
+                bool flight = HighLogic.LoadedSceneIsFlight;
+                float h = flight ? Mathf.Clamp(sh - NavballH - FlightTop, 220, HFlight) : H;   // in flight: shorter, clear of the altimeter and the navball
+                _window.height = h;
+                _window = GUILayout.Window(_windowId, _window, DrawWindow, "Conjunction " + Protocol.ModVersion, GUILayout.Width(W), GUILayout.Height(h));
                 _window.x = Mathf.Clamp(_window.x, 0, Mathf.Max(0, sw - _window.width));
                 _window.y = Mathf.Clamp(_window.y, 0, Mathf.Max(0, sh - 40));
+                // the altimeter / vertical-speed dial, top centre (scaled with the game's UI scale like this window): keep below it
+                if (flight && _window.y < FlightTop && _window.x < sw / 2 + AltHalfW && _window.xMax > sw / 2 - AltHalfW) _window.y = FlightTop;
                 over = _window.Contains(Event.current.mousePosition);
             }
             if (ChatGUI(sw, sh)) over = true;

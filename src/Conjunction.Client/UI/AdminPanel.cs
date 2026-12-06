@@ -44,11 +44,14 @@ namespace Conjunction
         /// <summary>Every frame from ConjunctionAddon.Update.</summary>
         public static void Update()
         {
+            // the despawn event does not come when the scene changes under the building (seen: KSC reload, then launch): the
+            // stock screen's own instance decides
+            var adm = KSP.UI.Screens.Administration.Instance;
+            if (_inAdmin && (adm == null || HighLogic.LoadedScene != GameScenes.SPACECENTER) && Time.frameCount > _openAt + 10) { _inAdmin = false; _tab = null; }
             if (_dlg != null && (!On || !_inAdmin || _builtFor != Session.MyNation)) Close();
-            if (_dlg == null && _inAdmin && On && _openAt >= 0 && Time.frameCount >= _openAt) Open();
+            if (_dlg == null && _inAdmin && adm != null && On && _openAt >= 0 && Time.frameCount >= _openAt) Open();
             if (_dlg == null) return;
             // it sits in the strategy-detail panel's idle space: out of the way while a strategy is selected there
-            var adm = KSP.UI.Screens.Administration.Instance;
             bool show = adm == null || adm.SelectedWrapper == null;
             if (_dlg.gameObject.activeSelf != show) { _dlg.gameObject.SetActive(show); StockIdleText(!show); }
             var tab = ReturnTab();
