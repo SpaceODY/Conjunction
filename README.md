@@ -4,9 +4,8 @@
 together in one shared game on a server: launch side by side, meet up in orbit, dock your ships, and build stations and
 bases together. Each player can still time-warp on their own.
 
-> **Status: in development, not yet released.** The `dev` branch is ongoing work and may be broken at any moment.
-> `main` only gets builds that have been tested and packaged, and releases are made from `main`.
-> Bug reports and mod-support requests are welcome in [Issues](../../issues).
+> **Status: beta.** Download the latest release from [Releases](../../releases). The `dev` branch is ongoing work and may
+> be broken at any moment; `main` holds the released code. Bug reports and mod-support requests are welcome in [Issues](../../issues).
 >
 > **Beta:** Conjunction is pre-release. Expect changes between versions, and a server's universe may need to be reset
 > when you update. How it works underneath (physics authority, contact, time, the network protocol) is still
