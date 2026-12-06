@@ -32,7 +32,11 @@ namespace Conjunction.Launcher
             InitializeComponent();
             ServerItem.Lit = B("Text"); ServerItem.Unlit = new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF));
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
-            _settingsPath = Settings.PathFor(Writable(exeDir) ? exeDir : AppDataDir());
+            // Settings live in %APPDATA%\Conjunction, never beside the exe or in KSP, so an update or a new KSP folder keeps them.
+            // An older ConjunctionLauncher.json beside the exe is moved there once. --settings <file>: dev shots only.
+            var args = Environment.GetCommandLineArgs(); int si = Array.IndexOf(args, "--settings");
+            _settingsPath = si > 0 && si + 1 < args.Length ? Path.GetFullPath(args[si + 1]) : Path.Combine(AppDataDir(), "launcher.json");
+            if (si < 0) MigrateSettings(Settings.PathFor(exeDir), _settingsPath);
             _settings = Settings.Load(_settingsPath);
             foreach (var s in _settings.Servers) Track(s);
             List.ItemsSource = _items;
@@ -105,10 +109,15 @@ namespace Conjunction.Launcher
             Directory.CreateDirectory(d); return d;
         }
 
-        private static bool Writable(string dir)
+        private static void MigrateSettings(string old, string now)
         {
-            try { string p = Path.Combine(dir, ".conj-write-test"); File.WriteAllText(p, ""); File.Delete(p); return true; }
-            catch (Exception) { return false; }
+            try
+            {
+                if (!File.Exists(old) || File.Exists(now)) return;
+                File.Copy(old, now);
+                File.Move(old, old + ".moved"); // kept for reference; the launcher no longer reads it
+            }
+            catch (Exception) { }
         }
 
         private static bool IsKspDir(string d) { return !string.IsNullOrEmpty(d) && File.Exists(Path.Combine(d, "KSP_x64.exe")); }
@@ -125,8 +134,9 @@ namespace Conjunction.Launcher
         private void ScanInstall()
         {
             try { UpdateCacheLink(); } catch (Exception) { }
-            KspDirText.Text = _kspDir.Length > 0 ? _kspDir : "";
-            KspDirText.ToolTip = _kspDir;
+            // the full path carries the Windows user name: only the folder's own name unless addresses are shown
+            KspDirText.Text = _kspDir.Length == 0 ? "" : ServerItem.ShowAddresses ? _kspDir : "…\\" + Path.GetFileName(_kspDir.TrimEnd('\\', '/'));
+            KspDirText.ToolTip = ServerItem.ShowAddresses ? _kspDir : null;
             if (_kspDir.Length == 0)
             {
                 KspVer.Text = "No KSP folder"; ConjVer.Text = "";
@@ -265,6 +275,14 @@ namespace Conjunction.Launcher
         private void NameBox_TextChanged(object sender, TextChangedEventArgs e) { if (_settings != null) { _settings.PlayerName = NameBox.Text.Trim(); Save(); } }
         private void Refresh_Click(object sender, RoutedEventArgs e) { RefreshAll(); ScanInstall(); }
 
+        private void ShowAddresses_Click(object sender, RoutedEventArgs e)
+        {
+            ServerItem.ShowAddresses = !ServerItem.ShowAddresses; // never saved: every start is hidden again
+            ShowAddrBtn.Content = ServerItem.ShowAddresses ? "Hide addresses" : "Show addresses";
+            foreach (var it in _items) it.Remask();
+            ScanInstall(); UpdateHero();
+        }
+
         private void RefreshAll()
         {
             _nextRefresh = DateTime.UtcNow.AddSeconds(15);
@@ -322,22 +340,26 @@ namespace Conjunction.Launcher
         {
             _editing = it;
             EditTitle.Text = it == null ? "Add server" : "Edit server";
-            EdName.Text = it?.Name ?? ""; EdAddr.Text = it?.Address ?? ""; EdPass.Password = it?.Password ?? "";
+            EdName.Text = it?.Name ?? ""; EdPass.Password = it?.Password ?? "";
+            _keepAddr = it != null && !ServerItem.ShowAddresses; // streamer-safe: an existing address is not put on screen
+            EdAddr.Text = _keepAddr ? "" : it?.Address ?? "";
+            EdAddrHint.Text = _keepAddr ? "Hidden. Leave it empty to keep the address, or type a new one." : "Host name or IP, with :port unless it is 7654.";
             EditOverlay.Visibility = Visibility.Visible;
             EdAddr_TextChanged(null, null);
             (it == null ? EdName : EdAddr).Focus();
         }
 
+        private bool _keepAddr;
         private void EdAddr_TextChanged(object sender, TextChangedEventArgs e)
         {
             string h; int p;
-            EdSave.IsEnabled = LaunchTicket.ParseAddress(EdAddr.Text, out h, out p);
+            EdSave.IsEnabled = (_keepAddr && EdAddr.Text.Trim().Length == 0) || LaunchTicket.ParseAddress(EdAddr.Text, out h, out p);
         }
 
         private void EdSave_Click(object sender, RoutedEventArgs e)
         {
             var it = _editing ?? new ServerItem();
-            it.Name = EdName.Text.Trim(); it.Address = EdAddr.Text.Trim(); it.Password = EdPass.Password.Replace("\r", "").Replace("\n", "");
+            it.Name = EdName.Text.Trim(); if (!(_keepAddr && EdAddr.Text.Trim().Length == 0)) it.Address = EdAddr.Text.Trim(); it.Password = EdPass.Password.Replace("\r", "").Replace("\n", "");
             if (_editing == null) { Track(it); List.SelectedItem = it; }
             it.Refresh();
             EditOverlay.Visibility = Visibility.Collapsed;
@@ -382,12 +404,12 @@ namespace Conjunction.Launcher
             if (_kspDir.Length == 0) { JoinFail("Choose your Conjunction KSP folder first (Change folder, bottom left)."); return; }
             if (KspRunning()) { JoinFail("KSP from this folder is already running. Quit it first; the launcher starts it for you."); return; }
             string host; int port;
-            if (!LaunchTicket.ParseAddress(it.Address, out host, out port)) { JoinFail("Not a valid address: " + it.Address); return; }
+            if (!LaunchTicket.ParseAddress(it.Address, out host, out port)) { JoinFail(it.Mask("Not a valid address: " + it.Address)); return; }
 
             JoinStatus.Text = "Asking the server for its mod list …";
             System.Net.IPEndPoint ep;
             try { ep = await ServerNet.Resolve(host, port); }
-            catch (Exception) { if (seq == _joinSeq) JoinFail("The address " + host + " was not found."); return; }
+            catch (Exception) { if (seq == _joinSeq) JoinFail(it.Mask("The address " + host + " was not found.")); return; }
             if (seq != _joinSeq) return;
             _net.FetchModPack(ep, (pack, err) =>
             {

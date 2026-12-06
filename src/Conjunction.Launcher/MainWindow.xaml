@@ -144,6 +144,8 @@
           <Button x:Name="EditBtn" Style="{StaticResource GlassButton}" Click="Edit_Click" Margin="0,0,8,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE70F;" Style="{StaticResource Icon}"/><TextBlock Text="Edit"/></StackPanel></Button>
           <Button x:Name="RemoveBtn" Style="{StaticResource GlassButton}" Click="Remove_Click" Margin="0,0,8,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74D;" Style="{StaticResource Icon}"/><TextBlock Text="Remove"/></StackPanel></Button>
           <Button Style="{StaticResource GlassButton}" Click="Refresh_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72C;" Style="{StaticResource Icon}"/><TextBlock Text="Refresh"/></StackPanel></Button>
+          <Button x:Name="ShowAddrBtn" Content="Show addresses" Style="{StaticResource Link}" Margin="12,0,0,0" VerticalAlignment="Center" Click="ShowAddresses_Click"
+                  ToolTip="Server addresses and your KSP folder are hidden so you can stream or share your screen safely."/>
         </StackPanel>
 
         <!-- the chosen server, large, over the photo -->
@@ -174,7 +176,7 @@
           <TextBlock Text="Any name you like, shown in your list." Foreground="{StaticResource Muted}" FontSize="12.5" Margin="0,0,0,16"/>
           <TextBlock Text="Address" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,0,0,6"/>
           <TextBox x:Name="EdAddr" MaxLength="200" Margin="0,0,0,4" TextChanged="EdAddr_TextChanged"/>
-          <TextBlock Text="Host name or IP, with :port unless it is 7654." Foreground="{StaticResource Muted}" FontSize="12.5" Margin="0,0,0,16"/>
+          <TextBlock x:Name="EdAddrHint" Text="Host name or IP, with :port unless it is 7654." Foreground="{StaticResource Muted}" FontSize="12.5" Margin="0,0,0,16"/>
           <TextBlock Text="Password" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,0,0,6"/>
           <PasswordBox x:Name="EdPass" MaxLength="64" Margin="0,0,0,4"/>
           <TextBlock Text="Only if the server has one. Kept on this PC." Foreground="{StaticResource Muted}" FontSize="12.5" Margin="0,0,0,24"/>

@@ -481,6 +481,8 @@ namespace Conjunction.Launcher.Sync
             if (parts.Length >= 2 && parts[0].Equals("GameData", StringComparison.OrdinalIgnoreCase)
                 && (parts[1].Equals("Squad", StringComparison.OrdinalIgnoreCase) || parts[1].Equals("SquadExpansion", StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidDataException(m + " would write into KSP's own files (" + target + "). Not installed.");
+            if (parts[1].Equals("Conjunction", StringComparison.OrdinalIgnoreCase))   // Conjunction's own folder (plugin, its PluginData): never touched by a sync
+                throw new InvalidDataException(m + " would write into Conjunction's own folder (" + target + "). Not installed.");
             if (parts[0].Equals("ConjunctionLauncher", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException(m + ": unsafe path " + target + ".");
         }

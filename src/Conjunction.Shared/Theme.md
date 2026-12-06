@@ -67,3 +67,12 @@ Buttons must stay legible over every wallpaper, so none are bare outlines on the
 - The selected row keeps its 3 px accent bar on the left edge.
 - Check results use glyphs, not dots: blocked E711 in bad, warning E7BA in warn, matches E73E in ok (Segoe Fluent Icons).
 - The web admin's Status pill follows the same rule: a word ("Running", "Stopped"), no dot.
+
+## Mod lists (added by the launcher, 2026-12-06: no pillar of mods)
+- Summary lines, not one line per mod: "12 mods ready" / "12 mods synced" (Good, check E73E), "3 mods not yet tested
+  with Conjunction" (Accent, info E946). Status words match the web admin: ok, required, untested, newer, visual, block.
+- A mod gets its own line only for a real problem: blocked, missing, wrong version, missing DLC (Bad, E711), failed
+  download or checksum. Extras not on the server's list: one Warn line with up to 3 names "and N more".
+- Everything else sits behind a "Show all" / "Show less" link (Link style, bottom left of the dialog).
+- Install confirm: "N mods to download, X MB, from host1, host2" + "N mods only another server uses will come out".
+- While installing: one status line (latest step); the full log is behind Show all.

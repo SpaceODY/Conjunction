@@ -188,8 +188,10 @@ There are no release downloads yet (see Status). Full steps: [Player Guide](docs
     **Install mods** fetches them for you (see *How mod sync works* below).
   - When everything matches, KSP starts. At the main menu, **Enter Universe** (it replaces *Start Game*) joins that
     server and drops you at its Space Center.
-- Your server list and name are kept in `ConjunctionLauncher.json` next to the launcher. Passwords are stored there and
-  are never put on KSP's command line.
+- Your server list and name are kept in `%APPDATA%\Conjunction\launcher.json`, outside the launcher and KSP folders, so
+  updating either never loses them. Passwords are stored there and are never put on KSP's command line.
+- Streamer-safe: server addresses and your KSP folder path are hidden on screen until you press **Show addresses**
+  (hidden again at every start). Editing a server does not show its address either; leave the field empty to keep it.
 
 
 ### In-game UI

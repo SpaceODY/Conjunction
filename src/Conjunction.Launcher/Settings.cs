@@ -14,8 +14,11 @@ namespace Conjunction.Launcher
         public string Address { get; set; } = "";
         public string Password { get; set; } = "";
 
-        public string Title => Name.Length > 0 ? Name : Address;
-        public string Line2 { get; private set; } = "";
+        // Streamer-safe: addresses stay hidden on screen until the player presses Show addresses.
+        public static bool ShowAddresses;
+        public string Title => Name.Length > 0 ? Name : ShowAddresses ? Address : "Unnamed server";
+        private string _line2 = "", _summary = "";
+        public string Line2 => Mask(_line2);
         public string Players { get; private set; } = "";
         public string PingText { get; private set; } = "";
         /// <summary>Short status word on the right ("Offline", "Password", "Update needed"); empty when all is normal.</summary>
@@ -29,7 +32,17 @@ namespace Conjunction.Launcher
         public double RowOpacity { get; private set; } = 1;
         public ServerPing.Status Status { get; private set; }
 
-        public string Summary { get; private set; } = "";
+        public string Summary => Mask(_summary);
+
+        /// <summary>The text with this server's address (and its host name alone) replaced, unless addresses are shown.</summary>
+        public string Mask(string text)
+        {
+            if (ShowAddresses || string.IsNullOrEmpty(text) || Address.Length == 0) return text ?? "";
+            text = text.Replace(Address, "address hidden");
+            int c = Address.LastIndexOf(':'); string host = c > 0 && Address.IndexOf(':') == c ? Address.Substring(0, c) : Address;
+            return host.Length > 0 ? text.Replace(host, "address hidden") : text;
+        }
+        public void Remask() { Changed(nameof(Title)); Changed(nameof(Line2)); StatusChanged?.Invoke(); }
         /// <summary>Paid expansions the server's modpack lists ("Needs Making History"); empty when none or not known yet.</summary>
         public string Needs { get; private set; } = "";
         public Brush NeedsBrush { get; private set; } = Brushes.Gray;
@@ -50,7 +63,7 @@ namespace Conjunction.Launcher
         /// <summary>ms &lt; 0: no answer (no bars). dim: the server is unreachable, so the whole row steps back.</summary>
         public void SetStatus(string line2, string summary, ServerPing.Status st = null, int ms = -1, string tag = "", Brush tagBrush = null, bool dim = false)
         {
-            Line2 = line2; Summary = summary; Status = st; Tag = tag ?? ""; TagBrush = tagBrush ?? Brushes.Gray;
+            _line2 = line2 ?? ""; _summary = summary ?? ""; Status = st; Tag = tag ?? ""; TagBrush = tagBrush ?? Brushes.Gray;
             Players = st != null ? st.Players + "/" + st.MaxPlayers + " players" : "";
             PingText = st != null && ms >= 0 ? ms + " ms" : "";
             int n = st != null ? BarsFor(ms) : 0;
