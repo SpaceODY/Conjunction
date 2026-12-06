@@ -182,3 +182,15 @@ export function reservedName(name) {
   s = s.replace(/[^a-z0-9]/g, "").replace(/0/g, "o");
   return s.includes("official") || s.includes("spaceody");
 }
+
+/** Shields-style SVG badge for the official server status (no external service, no script). */
+export function statusBadge(st) {
+  const on = st.servers.filter(x => x.online), players = on.reduce((a, x) => a + x.players, 0), max = on.reduce((a, x) => a + x.max, 0);
+  const [msg, color] = st.state === "online" ? [`online · ${players}/${max} players`, "#2e9e4f"] : st.state === "offline" ? ["offline", "#9f3a38"] : ["coming soon", "#3b6fb6"];
+  const label = "official demo server", w = s => Math.round(s.length * 6.6 + 12), lw = w(label), mw = w(msg);
+  const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${lw + mw}" height="20" role="img" aria-label="${esc(label)}: ${esc(msg)}"><title>${esc(label)}: ${esc(msg)}</title>` +
+    `<rect width="${lw}" height="20" fill="#555"/><rect x="${lw}" width="${mw}" height="20" fill="${color}"/>` +
+    `<g fill="#fff" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11" text-anchor="middle">` +
+    `<text x="${lw / 2}" y="14">${esc(label)}</text><text x="${lw + mw / 2}" y="14">${esc(msg)}</text></g></svg>`;
+}

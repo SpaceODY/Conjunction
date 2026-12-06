@@ -5,9 +5,10 @@
 //          GET /v1/punch/listen (WebSocket) - a punch-through server waiting for join requests (signed query)
 //          POST /v1/punch    - a player asking a punch-through server to open its side
 //          GET /v1/official  - SpaceODY-signed list of official server keys (Shared/OfficialServers.cs)
+//          GET /v1/official/status (JSON) and /v1/official/badge.svg - is SpaceODY's official demo server up?
 //          /v1/admin/...     - operator only, Authorization: Bearer <ADMIN_TOKEN secret>
 import { DurableObject } from "cloudflare:workers";
-import { parseAnnounce, parseRemove, parsePunch, parseOfficial, verifyEd25519, b64ToBytes, ipTag, isNonPublicIp, ipv4, LIMITS } from "./core.js";
+import { parseAnnounce, parseRemove, parsePunch, parseOfficial, statusBadge, verifyEd25519, b64ToBytes, ipTag, isNonPublicIp, ipv4, LIMITS } from "./core.js";
 import { RegistryCore } from "./registry.js";
 
 const TEXT = { "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff", "cache-control": "no-store" };
@@ -47,6 +48,7 @@ export class Registry extends DurableObject {
   adminList() { return this.core.adminList(); }
   official() { const o = this.core.official(); return o ? o.text : null; }
   setOfficial(o) { return this.core.setOfficial(o); }
+  officialStatus() { return this.core.officialStatus(); }
 }
 
 async function readBody(req, max) {
@@ -75,6 +77,14 @@ export default {
         const now = Date.now();
         if (!listCache || now - listCacheAt > 15000) { listCache = await reg.list(); listCacheAt = now; }
         return new Response(listCache, { headers: { ...TEXT, "cache-control": "public, max-age=15" } });
+      }
+      if (req.method === "GET" && (url.pathname === "/v1/official/status" || url.pathname === "/v1/official/badge.svg")) {
+        const st = await reg.officialStatus();
+        if (url.pathname.endsWith(".svg"))
+          return new Response(statusBadge(st), { headers: { "content-type": "image/svg+xml; charset=utf-8", "x-content-type-options": "nosniff",
+            "cache-control": "public, max-age=60", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" } });
+        return new Response(JSON.stringify(st), { headers: { "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff",
+          "cache-control": "public, max-age=30", "access-control-allow-origin": "*" } });
       }
       if (req.method === "GET" && url.pathname === "/v1/official") {
         const t = await reg.official();

@@ -5,6 +5,8 @@
 > **In testing:** the server and the **Official** badge are being set up for the first beta. Until then this page
 > describes the plan.
 
+![Official demo server status](https://conjunction-list.spaceody.workers.dev/v1/official/badge.svg)
+
 Want to try Conjunction without a friend or a server of your own? SpaceODY runs one public server that anyone can
 join. Look for it in the launcher's public server list.
 
@@ -16,6 +18,15 @@ join. Look for it in the launcher's public server list.
 - **Up to 12 players** at a time. If it is full, try again later.
 - **The world resets every week**, on Monday at 10:00 UTC (4 AM US Central). Players on the server get a warning
   10 minutes before. Anything you build there is temporary: it's a place to try things out, not to keep a career.
+
+## Is it up right now?
+
+The badge at the top of this page is live. It shows **online** (with the number of players), **offline**, or
+**coming soon** if the server hasn't launched yet. The launcher shows the same status on its official demo server card.
+If it says offline, nothing is wrong with your Conjunction: the server is down for now, so try again later or pick
+another server from the public list.
+
+> **In testing:** the status badge and the launcher card.
 
 ## How to tell it's really ours
 

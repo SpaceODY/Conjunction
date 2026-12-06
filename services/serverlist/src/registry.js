@@ -36,6 +36,23 @@ export class RegistryCore {
     if (!r.length || (!anyAge && r[0].expires < this.now())) return null;
     return { text: r[0].text, keys: new Set(r[0].keys ? r[0].keys.split(",") : []), expires: r[0].expires };
   }
+  /** Public status of SpaceODY's official servers (docs badge, launcher card). state: online | offline | none (no list yet). */
+  officialStatus() {
+    const o = this.official(true), now = this.now(), cut = now - RULES.expireS;
+    if (!o || !o.keys.size) return { state: "none", servers: [] };
+    const labels = {};
+    for (const line of o.text.split("\n")) { const p = line.split(" "); if (p[0] === "server") labels[p[1]] = p.slice(2).join(" "); }
+    const servers = [];
+    for (const key of o.keys) {
+      const r = this.rows(`SELECT signed, host, port, last_seen FROM servers WHERE key = ? AND last_seen >= ?`, key, cut);
+      if (!r.length) { servers.push({ label: labels[key] || "Official server", online: false }); continue; }
+      const L = r[0].signed.split("\n");
+      servers.push({ label: labels[key] || "Official server", online: true, name: L[4], players: Number(L[5]), max: Number(L[6]),
+        mode: L[7], version: L[8], address: r[0].host + ":" + r[0].port, seenS: now - r[0].last_seen });
+    }
+    return { state: servers.some(x => x.online) ? "online" : "offline", servers };
+  }
+
   /** Operator only: replace the official list. Older lists (by issued time) are refused, so a stale copy cannot roll it back. */
   setOfficial(o) {
     const cur = this.rows(`SELECT issued FROM official WHERE id = 1`);
