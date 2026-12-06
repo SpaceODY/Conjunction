@@ -31,7 +31,9 @@
 | Feature | State | Notes |
 |---|---|---|
 | In-game Conjunction window (F8) | Available | |
-| Redesigned in-game window with tabs and toolbar button | In testing | |
+| Redesigned in-game window with tabs and toolbar button | In testing | Players, Mods, Log, Options |
+| Multiplayer in KSP's own screens | In testing | Main menu (Enter Universe, Return to Launcher), Administration building panel and nation popup, Sync beside time warp, vessel access in the part menu and Tracking Station, notices in the message app, Report an Issue in the Esc menu |
+| Privacy and your data (in-game) | In testing | Lists and deletes what Conjunction keeps on your PC |
 | Chat (Global and Nation tabs) | In testing | Not moderated by SpaceODY; offline swear-word filter (on by default, can be turned off), local mute, admin mute/kick, host blocklist |
 | Conjunction launcher: server list, mod check, start KSP | In testing | Will become the only way to start Conjunction |
 | Mod install through CKAN from the launcher | In testing | |

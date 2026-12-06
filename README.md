@@ -281,11 +281,11 @@ There are no release downloads yet (see Status). Full steps: [Getting started](d
 - **Enter universe:** loads the server's universe in place of a local save.
 - **Nation:** on first join, choose a nation to join, or found one with a name and colour. You cannot change it
   yourself later.
-- **Players list:** shows each player's nation and how far ahead or behind your time they are (Sync itself is the
-  button beside the time-warp arrows).
+- **Players list** (window, Players tab): each player's nation and how far ahead or behind your time they are (Sync
+  itself is the button beside the time-warp arrows).
 - **Permissions:** in KSP's own menus, not the window: right-click the vessel in flight or its row in the Tracking
   Station (see [Vessel and astronaut permissions](#vessel-and-astronaut-permissions)).
-- **Space race:** the board of firsts per nation.
+- **Space race:** the board of firsts per nation, in the Administration building.
 - **Esc menu:** *Restart Flight* replaces *Revert Flight* (see Features).
 
 ---

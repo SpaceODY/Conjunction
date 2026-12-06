@@ -124,18 +124,23 @@ KSP starts. It takes a while the first time. The launcher hides while KSP runs a
 
 1. The main menu shows your server's name, players online and ping under the KSP logo. Press **Enter Universe**
    (it replaces *Start Game*). You join the server you picked in the launcher and land in its Space Center. There are no local saves in Conjunction: the universe lives on the server.
-2. **The first time on a server**, you either **found a nation** (pick a name and a colour) or **join one** a friend
-   already founded. Funds, science and the tech tree are shared within a nation. Only the server's owner can move you
-   to another nation later, so agree with your friends first.
-3. Press **F8** to open the Conjunction window: who is online, their ping,
-   how far ahead or behind you they are in time, and the **Sync** button.
+   **Return to Launcher** (in place of *Quit*) closes KSP and brings the launcher back.
+
+   ![The main menu with Enter Universe and the server line](img/ingame-main-menu.jpg)
+
+2. **The first time on a server**, a *Choose your nation* popup appears at the Space Center: **found a nation** (pick
+   a name and a colour) or **join one** a friend already founded. Funds, science and the tech tree are shared within a
+   nation. Only the server's owner can move you to another nation later, so agree with your friends first. *Later*
+   puts it off; the choice is also in the Administration building.
+3. Press **`** to chat. The **Sync** button beside the time-warp control lists the other players and how far ahead or
+   behind you they are. The Conjunction window (toolbar button or **F8**) shows who is online and holds your options.
 
 That is it. Build something and fly. The [Player guide](player-guide.md) explains what is different from single-player:
 your own clock and ghosts, flying near other players, permissions on vessels, and *Restart Flight* in place of
 *Revert*.
 
-> **In testing:** a redesigned Conjunction window with tabs (Players, Vessel, Nation, Race, Mods, Log, Options) and the
-> toolbar button. F8 opens it in every version.
+[Where things are](player-guide.md#where-things-are) in the Player guide lists where Conjunction put each feature in
+KSP's own screens.
 
 ---
 
@@ -156,5 +161,5 @@ your own clock and ghosts, flying near other players, permissions on vessels, an
 Still stuck? Open a [bug report](https://github.com/SpaceODY/Conjunction/issues/new/choose) and follow
 [Reporting a problem](player-guide.md#9-reporting-a-problem) in the Player guide.
 
-> **In testing:** *Report an issue* on the Log tab of the new Conjunction window saves a log file with names,
-> addresses, paths and passwords removed, ready to attach to the bug report.
+**Esc → Report an Issue...** (in flight or at the Space Center) saves a diagnostics zip with names, addresses, paths
+and passwords removed, ready to attach to the bug report, and opens the prefilled form.

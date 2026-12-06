@@ -47,29 +47,72 @@ who runs the physics), so never add it to a KSP you play single-player saves on.
 
 ## 2. Start the game
 
-Start KSP from your Conjunction copy. If Harmony or ModuleManager is missing, Conjunction says which one and does not
-connect.
+Start Conjunction from the **Conjunction launcher**: pick a server, let it check your mods, and it starts KSP for you
+([Getting started](getting-started.md) shows each step). If Harmony or ModuleManager is missing, Conjunction says which
+one and does not connect. KSP started any other way (the plain exe, Steam) shows *Please start KSP from the Conjunction
+launcher*.
 
-> **In testing:** with the launcher, KSP started any other way (the plain exe, Steam) shows *Please start KSP from
-> the Conjunction launcher*. The main menu's *Start Game* becomes **Enter Universe**, which joins the server you
-> picked in the launcher.
+> **In testing:** the launcher and the main menu below are on the development branch, not in a release yet.
+
+![The Conjunction main menu: server name, players online and ping under the KSP logo, then Enter Universe](img/ingame-main-menu.jpg)
+*The main menu. The server's address is never shown, only its name.*
+
+The main menu has no Conjunction panel. Under the KSP logo you see the server you picked: its **name**, **players
+online / maximum** and your **ping**. The buttons below it:
+
+- **Enter Universe** (in place of *Start Game*): joins that server and loads its universe at the Space Center.
+- **Settings** and **Credits**: KSP's own.
+- **Return to Launcher** (in place of *Quit*): closes KSP; the launcher comes back so you can pick another server.
+
+The store and community buttons of the stock menu are hidden.
 
 ## 3. Join a server
 
-1. At the main menu press **F8** to open the Conjunction window.
-2. Type the server address (the host gives you this; it may be a name, an IP address, or a playit.gg address), the
-   port (default **7654**), your player name, and the server password if it has one.
-3. Press **Connect**. The window shows your ping, the other players, and a feed of events.
-4. Press **Enter universe**. The server's universe loads in place of a local save. There are no local saves in
-   Conjunction.
+1. In the launcher, pick the server and press **Join server**; when your mods match, press **Start KSP**.
+2. At the main menu press **Enter Universe**. The server's universe loads in place of a local save. There are no
+   local saves in Conjunction.
 
-If the server refuses you, the window says why: different Conjunction version, KSP version, DLC or parts; name taken;
-wrong password; server full; kicked or banned; or the server's identity changed (see *Your identity*).
+If the server refuses you, Conjunction says why in a popup: different Conjunction version, KSP version, DLC or parts;
+name taken; wrong password; server full; kicked or banned; or the server's identity changed (see *Your identity*).
 
 If your connection drops, you stay in flight. Conjunction reconnects by itself and repairs any differences.
 
-> **In testing:** a redesigned window with tabs (Players, Mods, Log, Options) and a toolbar button. F8 still opens
-> it. Nations, the online roster and the space race move to the Administration building (see [5. Nations](#5-nations)).
+### Where things are
+
+Conjunction puts most of what it adds into KSP's own screens:
+
+| What | Where |
+|---|---|
+| Your nation, players online, space race | **Administration building** ([5. Nations](#5-nations)) |
+| Sync to another player's time | The **Sync** button beside the time-warp control ([6. Time, ghosts and Sync](#6-time-ghosts-and-sync)) |
+| Who may recover, terminate or fly a vessel | Right-click the vessel ([8. Permissions](#8-permissions)) |
+| Space-race firsts, nation news, server notices | KSP's **message app** (the envelope on the toolbar) |
+| Chat | The **`** key ([10. Content from other players](#10-content-from-other-players)) |
+| Report an issue | **Esc** menu → *Report an Issue...* ([9. Reporting a problem](#9-reporting-a-problem)) |
+
+**The Conjunction window** (toolbar button or **F8**) holds what fits nowhere else:
+
+- **Players:** everyone online with their nation, where they are (Space Center, flying, ...) and how far ahead or
+  behind you they are in time, and the **Chat** button.
+- **Mods:** whether Harmony and ModuleManager are present, and what this install has.
+- **Log:** joins, leaves and syncs.
+- **Options:** window size (on top of KSP's own UI scale), the status strip (ping, who simulates a close approach, a
+  red banner if the connection drops), [your identity](#4-your-identity), **Privacy and your data**, and **Disconnect**.
+
+![The Conjunction window's Players tab at the Space Center](img/ingame-window-players.jpg)
+*The Players tab. Player2 is 1 hour ahead, so their changed vessels are ghosts until you Sync.*
+
+The toolbar button's light shows the connection: green connected, amber connecting, red lost.
+
+### Privacy and your data
+
+**Options → Privacy and your data** lists everything Conjunction keeps on this PC and in which folder (folder names
+only, never your Windows user path, a key or a password), and how long issue reports are kept. **Delete my local
+Conjunction data** removes your identity key, known server keys, settings, window layout and chat choices (and, if
+you tick them, your identity backups and reports) after a confirmation. Without an exported backup a deleted identity
+cannot be recovered. Servers keep their own copy of your account; see [PRIVACY.md](../PRIVACY.md).
+
+![Options, Privacy and your data: what Conjunction keeps on this PC](img/ingame-privacy.jpg)
 
 ## 4. Your identity
 
@@ -115,13 +158,24 @@ nation yourself afterwards; only the server owner can move you.
 The choice pops up the first time you reach the Space Center without a nation (*Later* puts it off). Your nation,
 everyone online and the space-race board are in the **Administration building**, in the panel on the right of the
 strategy screen; when you select a strategy its details take that place, and the *Multiplayer* tab under it brings the
-panel back.
+panel back. Its three pages: **Nation** (members and your nation's firsts), **Players** (everyone online, their nation,
+where they are and their time gap) and **Space race**.
+
+![The nation choice popup at the Space Center](img/ingame-nation-choice.jpg)
+*Choose your nation: join one (with its member count) or found one with a name and colour. Each asks you to confirm.*
+
+![The Multiplayer panel in the Administration building](img/ingame-admin-panel.jpg)
+*The Administration building's right-hand panel shows Conjunction's Nation, Players and Space race pages.*
 
 - **Progress is per nation.** Funds, science, reputation and the tech tree are shared by everyone in your nation.
   Research a node and your nation-mates have it too.
 - **Space-race board:** milestones such as first orbit or first Mun landing are credited to the first nation to reach
   them, and everyone sees a feed line.
 - Vessels and orbit lines are coloured by nation.
+- **News arrives in KSP's message app** (the envelope on the toolbar): space-race firsts, nations founded or joined,
+  refunds, warnings and the server admin's notices. Warnings and admin notices also show briefly on screen.
+
+![A server notice in KSP's message app](img/ingame-notices.jpg)
 
 ## 6. Time, ghosts and Sync
 
@@ -130,8 +184,14 @@ pulled back.
 
 - A vessel flown by someone at a different time, or changed in your future, is a **ghost**. It is drawn and labelled
   with the time gap, but it has no collisions, and you cannot dock with it, board it or switch to it.
-- **Sync** (the button beside KSP's time-warp arrows; in flight right of the clock) jumps your clock forward to another player's time. Their ghosts become real for you.
+- **Sync** (the button beside KSP's time-warp arrows; in flight right of the clock) jumps your clock forward to another
+  player's time. Their ghosts become real for you. Press it for a list of the other players, nearest first in flight,
+  each with how far ahead or behind you they are. Players more than 2 minutes ahead have a button; pressing it asks
+  you to confirm the jump. Sync never jumps by itself. Its tooltip says how many players are ahead of you.
   Sync advances your own flights too, so check your manoeuvre nodes first.
+
+![The Sync button beside the time-warp control and its list of players](img/ingame-sync.jpg)
+*Sync at the Space Center: Player2 is an hour ahead.*
 - Players within about **2 minutes** of each other are kept in sync automatically.
 - A ghost moving under physics (in atmosphere, sub-orbital, rolling on the ground) cannot be shown at your time, so you
   see it only after you sync.
@@ -167,8 +227,18 @@ Every vessel has an owner and a nation. Access levels, each including the ones b
 - The default is **your nation: Fly**, **everyone else: Track**.
 - **Recover** and **Terminate** have their own setting: *Only me*, *My nation* or *Anyone*. Defaults: Recover = My nation
   (a nation-mate can recover your landed ship), Terminate = Only me.
-- To change them, right-click the vessel's command part in flight (group *Vessel access*) or right-click its row in the
-  Tracking Station. Only the owner can change them; everyone else sees the current values there.
+- To change them, right-click the vessel's command part in flight: the part menu has a *Vessel access* group with
+  **Recover** and **Terminate** (click to cycle *Only me*, *My nation*, *Anyone*) and **Who may use it...**. In the
+  Tracking Station, right-click the vessel's row in the list. Only the owner can change them; everyone else sees the
+  owner, the nation and their own level.
+- **Who may use it...** opens the access dialog: Recover and Terminate, and one row per group (Everyone, each nation)
+  with *default*, *Hidden*, *Can see*, *Dock-board* or *Can fly*. The current choice is shown in bold green.
+
+![The Vessel access group in a command part's menu](img/ingame-vessel-access-menu.jpg)
+*Right-click a command part: Vessel access.*
+
+![The vessel access dialog](img/ingame-vessel-access-dialog.jpg)
+*The access dialog for the owner. Other players see the same rows as labels only.*
 - The server enforces these, not your game.
 - A hidden vessel can still be found by flying within physics range of it, and physical acts like ramming or grabbing
   it with the Klaw are never blocked.
@@ -176,9 +246,13 @@ Every vessel has an owner and a nation. Access levels, each including the ones b
 
 ## 9. Reporting a problem
 
-The quickest way: press **Esc** in flight or at the Space Center and choose **Report an Issue...**. Conjunction saves a
+The quickest way: press **Esc** in flight or at the Space Center and choose **Report an Issue...** (under
+*Settings*). Type one line about what went wrong and press **Save report and open GitHub**. Conjunction saves a
 diagnostics zip (names, addresses, paths and passwords removed) and opens a prefilled GitHub bug form; you attach the
-zip and press Submit. Nothing is sent by itself.
+zip and press Submit. Nothing is sent by itself. The game keeps running while the dialog is open (it never pauses in
+multiplayer), but your keys do not reach the ship while you type.
+
+![Report an Issue in the Esc menu](img/ingame-esc-report.jpg)
 
 Or open an issue with the [issue templates](https://github.com/SpaceODY/Conjunction/issues/new/choose):
 
@@ -205,8 +279,13 @@ Server names, player names, nation names, vessel names and chat are all written 
   Server admins can mute and kick. To report a server on the public server
   list that breaks the law, use the [private report form](https://github.com/SpaceODY/Conjunction/security/advisories/new).
 
-**Chat.** Press **`** (or **Chat** on the Players tab). **Global** is everyone on the server, **Nation** your nation's
-members. The first time, a notice explains that chat is not moderated. **Options** in the chat window: hide swear
-words (on by default), show new messages on screen while the chat is closed, and the players you muted. Chat is not
-saved by your game or by the server.
+**Chat.** Press **`** (or **Chat** on the Players tab of the Conjunction window). **Global** is everyone on the server,
+**Nation** your nation's members. Type and press **Enter** to send; **Esc** leaves the text box. While you type, your
+keys do not reach the ship or the game. The first time, a notice explains that chat is not moderated. Click a name to
+mute that player for yourself. **Options** in the chat window: hide swear words (on by default), show new messages on
+screen while the chat is closed, and the players you muted (unmute them there). Chat is not saved by your game or by
+the server. Lines are at most 200 characters, and the server limits how fast you can send.
+
+![The chat window with Global and Nation tabs](img/ingame-chat.jpg)
+*Chat at the Space Center. Hidden swear words show as asterisks.*
 
