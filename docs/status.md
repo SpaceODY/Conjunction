@@ -54,6 +54,9 @@
 
 ## Mod support
 
+Mod support is best effort. Stock KSP is always tested first, and a mod that works today is not guaranteed to keep
+working. See *What to expect* in the [README](../README.md#what-to-expect).
+
 | Mod | State |
 |---|---|
 | Stock KSP 1.12.5, Making History, Breaking Ground | Available |

@@ -276,6 +276,10 @@ function homeBody() {
     <section class="beta">
       <p><b>Beta.</b> Conjunction is pre-release. Expect changes between versions, and a server's universe may need to be
       reset when you update. <a href="docs/status.html">See what works today</a>.</p>
+      <p id="what-to-expect"><b>What to expect.</b> Conjunction is a hobby project, made by SpaceODY in spare time. Stock KSP comes first: it
+      is what gets built, tested and fixed first. Mod support comes second and is best effort, so a mod that works today
+      may break with an update, and some mods may never work. Updates come when they come, with no promise to keep the
+      project going. If that sounds good to you, welcome aboard.</p>
     </section>
 `;
 }

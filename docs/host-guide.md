@@ -241,6 +241,9 @@ Type these in the server console, in the web admin Console tab, or append them t
 
 ## 9. Mods and the modpack
 
+Mod support is best effort. Stock KSP is always tested first, and a mod that works today is not guaranteed to keep
+working. See *What to expect* in the [README](../README.md#what-to-expect).
+
 **Today:** every player's KSP version, DLC and part set (after ModuleManager patches) are compared with the reference
 install when they join. `PartsCheck` decides whether a difference is refused, warned about, or ignored. Players install
 mods themselves.

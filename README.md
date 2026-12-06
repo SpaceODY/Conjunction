@@ -12,6 +12,13 @@ bases together. Each player can still time-warp on their own.
 > when you update. How it works underneath (physics authority, contact, time, the network protocol) is still
 > evolving and may change substantially.
 
+### What to expect
+
+Conjunction is a hobby project, made by SpaceODY in spare time. Stock KSP comes first: it is
+what gets built, tested and fixed first. Mod support comes second and is best effort, so a mod that works today may
+break with an update, and some mods may never work. Updates come when they come, with no promise to keep the project
+going. If that sounds good to you, welcome aboard.
+
 ## Documentation
 
 Read it online at **[spaceody.github.io/Conjunction](https://spaceody.github.io/Conjunction/)**, or in the files below.
@@ -551,6 +558,9 @@ Found a security problem? Report it privately with GitHub's [private report form
 ---
 
 ## Reporting bugs and requesting mod support
+
+Mod support is best effort: stock KSP is always tested first, and a mod that works today is not guaranteed to keep
+working (see [What to expect](#what-to-expect)).
 
 Use the [issue templates](../../issues/new/choose):
 - **Bug report:** what happened, steps to reproduce, the Conjunction version (shown in the Conjunction window), or the zip from *Report an issue*, your other mods,
