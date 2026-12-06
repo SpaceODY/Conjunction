@@ -126,6 +126,6 @@ Vessel data is the vessel's KSP `ConfigNode` text, deflate-compressed, with a si
 
 - `Protocol.Version` (a `ushort`) must change with **any** change to the wire format or to the meaning of a message.
   Client and server must match exactly; there is no negotiation.
-- `Protocol.ModVersion` is the Conjunction release version (`0.12.0`), shown to players.
+- `Protocol.ModVersion` is the Conjunction release version (`0.12.0-b`; "-b" = beta, dropped for official releases), shown to players.
 - A protocol bump means the server must be updated together with the clients. Say so in the release notes.
 - New message types take the next free number. Never reuse a number.

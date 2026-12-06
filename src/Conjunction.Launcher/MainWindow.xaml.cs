@@ -232,8 +232,7 @@ namespace Conjunction.Launcher
 
         private static string Version()
         {
-            var v = typeof(MainWindow).Assembly.GetName().Version;
-            return v.Major + "." + v.Minor + "." + v.Build;
+            return Protocol.ModVersion; // = the csproj <Version> (unit test), with "-b" for a beta
         }
 
         // Theme.md: the newest photo whose release is not after this version (a photo with no release counts as the oldest).
