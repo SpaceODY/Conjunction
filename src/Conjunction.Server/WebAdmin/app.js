@@ -146,6 +146,14 @@
     catch (e) { if (e.message !== "signed out") toast(e.message, true); return null; }
   }
 
+  // Forget a player (privacy request): their record goes; what they built stays, owned by nobody.
+  async function forget(name, vessels) {
+    const v = await ask("Forget " + name + "?",
+      "This deletes their name, identity key, last address and PC fingerprint from this server, and their progress with it. " +
+      (vessels ? "Their " + vessels + " vessel" + (vessels === 1 ? "" : "s") + " and their astronauts stay in the universe, owned by nobody. " : "Their astronauts stay in the universe, owned by nobody. ") +
+      "If they join again they start as a new player. Bans, server logs and backups are not changed. This cannot be undone.", null, "Forget " + name, true);
+    if (v) await act("/api/players/forget", { name }, "Forgot " + name);
+  }
   function ask(title, text, fields, confirmText, danger) {
     return new Promise((resolve) => {
       const inputs = (fields || []).map((f) => h("label", null, f.label, h("input", { type: f.type || "text", value: f.value || "", placeholder: f.placeholder || "" })));
@@ -223,7 +231,8 @@
         h("td", { class: "mono", text: fmtUT(k.universeTime) }), h("td", { text: fmtDate(k.firstSeen) }), h("td", { text: fmtDate(k.lastSeen) }),
         h("td", { class: "actions" },
           h("button", { class: "small", onclick: () => moveNation(k.name) }, "Nation"), " ",
-          h("button", { class: "small danger", onclick: () => ban(k.name, { address: k.lastAddress, addressKind: k.addressKind, hasMachine: k.hasMachine }) }, "Ban"))));
+          h("button", { class: "small danger", onclick: () => ban(k.name, { address: k.lastAddress, addressKind: k.addressKind, hasMachine: k.hasMachine }) }, "Ban"), " ",
+          h("button", { class: "small danger", disabled: k.online, title: k.online ? "Kick them first" : "", onclick: () => forget(k.name, k.vessels) }, "Forget"))));
       const bans = p.bans.bans.map((b) => h("tr", null,
         h("td", { text: b.name }),
         h("td", null, h("span", { class: "pill " + (b.kick ? "warn" : "bad"), text: b.kick ? "kicked" : "banned" })),
@@ -333,8 +342,14 @@
           const { input, f } = inputs[k];
           values[k] = f.type === "bool" ? input.checked : f.type === "number" ? Number(input.value) : f.type === "list" ? input.value.split("\n").map((x) => x.trim()).filter(Boolean) : input.value;
         }
+        const pub = inputs.Public;
+        const body = { values };
+        if (pub && values.Public && !pub.f.value) {
+          if (!(await confirmListPublic(values.PublicAddress))) return;
+          body.confirmPublic = true;
+        }
         try {
-          const r = await api("/api/settings", { values });
+          const r = await api("/api/settings", body);
           toast(r.changed.length ? "Saved: " + r.changed.join(", ") + (r.restart.length ? ". Restart the server for " + r.restart.join(", ") + "." : "") : "Nothing changed");
           el.replaceChildren(); await refresh();
         } catch (e) { toast(e.message, true); }
@@ -616,7 +631,9 @@
       const [lo, hi, st] = START_RANGE[k];
       const i = h("input", { type: "number", step: st, min: lo, max: hi, value: gameState.start[k], class: "num", "aria-label": label, title: lo + " to " + hi });
       i.addEventListener("input", () => { gameState.start[k] = Number(i.value); gameDirty(); });
-      return h("div", { class: "game-row" }, h("div", { class: "game-label" }, h("b", { text: label }), h("span", { class: "muted small", text: "What each nation starts with." })), h("div", { class: "game-control" }, i), h("div"));
+      const def = g.startDefaults && g.startDefaults[k] != null ? Number(g.startDefaults[k]) : null;
+      return h("div", { class: "game-row" }, h("div", { class: "game-label" }, h("b", { text: label }), h("span", { class: "muted small", text: "What each nation starts with." })), h("div", { class: "game-control" }, i),
+        h("div", { class: "game-meta muted small", text: def != null ? "Default: " + fmtNum(def) : "" }));
     };
     const changed = Object.keys(gameState.values).length;
     const head = h("div", { class: "card" },
@@ -626,7 +643,7 @@
         h("div", { class: "row" }, h("label", { class: "row" }, h("span", { class: "muted", text: "Preset" }), preset),
           h("button", { class: "primary", id: "game-save", disabled: !gameState.dirty, onclick: saveGame }, "Save"))),
       h("p", { class: "notice", id: "game-note", hidden: !gameState.dirty, text: "Not saved yet. Players in the universe get the new rules as soon as you save." }),
-      !g.reported ? h("p", { class: "hint", text: "Default values" + (g.modsListed ? " and your mods' settings" : "") + " show up after the first player joins: their game tells the server. Until then, anything you leave alone follows the preset." }) : null,
+      !g.reported && g.modsListed ? h("p", { class: "hint", text: "Your mods' settings show up after the first player joins: their game tells the server. Until then, the mods keep their own defaults." }) : null,
       h("p", { class: "hint", text: "Players cannot change these in their game. Game mode is under Settings." }));
     const basic = by("basic");
     const basicCard = h("div", { class: "card" }, h("h2", { text: "Basic" }),
@@ -882,11 +899,78 @@
   }
   function showApp(pw) { $("login").hidden = true; $("app").hidden = false; select(tab); loop(); loadUpdate().catch(() => {}); passwordCheck(pw); }
 
+  // Host privacy notice: once at the first sign-in (before the password prompt), and from "About and privacy" any time.
+  const PRIVACY_URL = "https://github.com/SpaceODY/Conjunction/blob/dev/PRIVACY.md";
+  function bullets(items) { return h("ul", { class: "notice-list" }, items.map((t) => h("li", { text: t }))); }
+  function privacyNotice(first, then) {
+    const ok = h("button", { class: "primary", type: "submit" }, first ? "I understand" : "Close");
+    const form = h("form", { method: "dialog", class: "privacy" },
+      h("h2", { text: first ? "Before you start: your players' data" : "About and privacy" }),
+      first ? null : h("p", { class: "muted", text: "Conjunction " + ($("side-ver").textContent || "server") + ". Not affiliated with Squad or Take-Two Interactive; it ships no Kerbal Space Program files." }),
+      h("p", { text: "To run the game, this server keeps the following in its data folder on this computer:" }),
+      bullets([
+        "Player names, their nations and game progress, and the universe with its vessels.",
+        "Each player's identity: a public key and a check value that proves it is the same player again. Never a readable password.",
+        "The internet (IP) address each player last joined from, and a machine fingerprint: a salted hash of their PC, not its details.",
+        "Bans and ban history, with the names, addresses and fingerprints a ban covers.",
+        "Server logs and backups, which also contain names and addresses.",
+      ]),
+      h("p", { text: "The server sends none of this anywhere else. Only if you turn on List publicly does it send a short listing, which that switch describes first." }),
+      h("h3", { text: "This is your responsibility" }),
+      h("p", { text: "As the host you decide what is kept, and you look after it. Tell your players what this server keeps, keep the data folder and backups private, and remove a player's data when they ask you to." }),
+      h("h3", { text: "Opening this page to other machines" }),
+      h("p", { text: "This page normally opens only on this computer (127.0.0.1). If you make it reachable over your network or a VPN such as Tailscale (AdminBind), anyone who can reach it and knows the admin password can see all of the above. Set your own password first." }),
+      h("p", { class: "credit small" }, "Full details: ", h("a", { href: PRIVACY_URL, target: "_blank", rel: "noopener noreferrer", text: "privacy notice (PRIVACY.md)" }),
+        ". Mod search and mod sync are powered by ", h("a", { href: "https://github.com/KSP-CKAN/CKAN", target: "_blank", rel: "noopener noreferrer", text: "CKAN" }), "'s open mod index."),
+      h("div", { class: "row end" }, ok));
+    const d = h("dialog", { class: "wide" }, form);
+    document.body.append(d);
+    d.addEventListener("close", () => { d.remove(); if (then) then(); });
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (first) { try { await api("/api/privacy/seen", {}); } catch (err) { /* shown again next time */ } }
+      d.close();
+    });
+    d.addEventListener("cancel", (e) => { if (first) e.preventDefault(); }); // the first time it needs the button
+    d.showModal(); ok.focus();
+  }
+
+  // "List publicly": a second, specific notice. Resolves true only when the host ticks the box and confirms.
+  function confirmListPublic(address) {
+    return new Promise((resolve) => {
+      const a = String(address || "").trim().toLowerCase();
+      const home = a === "auto" || a === "punch";
+      const tick = h("input", { type: "checkbox" });
+      const go = h("button", { class: "primary", type: "submit", disabled: true }, "List publicly");
+      const no = h("button", { type: "button" }, "Cancel");
+      tick.addEventListener("change", () => { go.disabled = !tick.checked; });
+      const form = h("form", { method: "dialog", class: "privacy" },
+        h("h2", { text: "List this server publicly?" }),
+        h("p", { text: "Anyone on the internet will be able to see, in the public server list and in every player's launcher:" }),
+        bullets(["The address and port players join, set by PublicAddress.", "The server's name, player count and limit, and game mode.",
+          "Whether it needs a join password, the Conjunction version, and the required mods.", "The server's public key, which proves the listing is really this server."]),
+        home ? h("p", { class: "notice", text: "PublicAddress is \"" + a + "\", so the listing shows your home internet address to everyone, and every player who joins learns it too. A playit.gg or domain address hides it and is the safer choice." })
+          : h("p", { class: "muted", text: "A playit.gg address or your own domain keeps your home internet address out of the list. \"auto\" and \"punch\" would show it." }),
+        h("p", { class: "muted", text: "The list runs on Cloudflare, which processes each listing (including the address it comes from) to serve it. The listing is removed when the server stops or you turn this off." }),
+        h("p", { class: "credit small" }, "Details: ", h("a", { href: PRIVACY_URL, target: "_blank", rel: "noopener noreferrer", text: "privacy notice (PRIVACY.md)" }), "."),
+        h("label", { class: "check" }, tick, "I understand what the listing shows to everyone."),
+        h("div", { class: "row end" }, no, go));
+      const d = h("dialog", { class: "wide" }, form);
+      document.body.append(d);
+      let yes = false;
+      d.addEventListener("close", () => { d.remove(); resolve(yes); });
+      no.addEventListener("click", () => d.close());
+      form.addEventListener("submit", (e) => { e.preventDefault(); yes = tick.checked; d.close(); });
+      d.showModal(); no.focus();
+    });
+  }
+
   // Default password "admin": suggest a change at sign-in, never force it. Exposed beyond this machine: a banner too.
   function passwordCheck(pw) {
     const b = $("pw-banner");
     b.hidden = !(pw && pw.isDefault && pw.exposed) || sessionStorage.getItem("pw-banner") === "off";
-    if (pw && pw.ask) setTimeout(passwordPrompt, 300);
+    const prompt = () => { if (pw && pw.ask) setTimeout(passwordPrompt, 300); };
+    if (pw && pw.privacyNotice) setTimeout(() => privacyNotice(true, prompt), 300); else prompt();
   }
   function passwordPrompt() {
     const nw = h("input", { type: "password", autocomplete: "new-password", "aria-label": "New password" });
@@ -924,6 +1008,7 @@
     $("pw-banner-off").addEventListener("click", () => { sessionStorage.setItem("pw-banner", "off"); $("pw-banner").hidden = true; });
     $("pw-banner-go").addEventListener("click", () => select("settings"));
     for (const b of document.querySelectorAll(".reveal-lines")) b.addEventListener("click", () => revealLines(b));
+    $("about").addEventListener("click", () => privacyNotice(false));
     $("logout").addEventListener("click", async () => { try { await api("/api/logout", {}); } catch (e) { /* signed out anyway */ } showLogin("Signed out."); });
     for (const b of $("tabs").children) b.addEventListener("click", () => select(b.dataset.tab));
     $("console-form").addEventListener("submit", (e) => { e.preventDefault(); const v = $("console-in").value.trim(); $("console-in").value = ""; if (v) runCommand(v); });

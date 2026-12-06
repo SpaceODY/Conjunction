@@ -42,6 +42,8 @@ namespace Conjunction.Server
         public bool AdminPasswordDefault { get; set; }
         /// <summary>The owner chose Skip on the "change your password" prompt: stop asking.</summary>
         public bool AdminPasswordSkipped { get; set; }
+        /// <summary>The host has read the web admin's privacy notice (shown once at the first sign-in; About keeps it).</summary>
+        public bool PrivacyNoticeSeen { get; set; }
         /// <summary>Extra host names the page answers to (for example a Tailscale MagicDNS name). localhost and AdminBind always work.</summary>
         public List<string> AdminHosts { get; set; } = new List<string>();
         /// <summary>A kicked player cannot rejoin for this long (their game reconnects by itself otherwise).</summary>

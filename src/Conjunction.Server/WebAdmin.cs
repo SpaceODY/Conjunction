@@ -434,6 +434,7 @@ namespace Conjunction.Server
                     if (r.Address.Length > 64) return Response.Error(400, "Address too long");
                     return Done(() => _host.Ban(r));
                 }
+                case "POST /api/players/forget": return Done(() => _host.ForgetPlayer(Str(b, "name"), "web admin"));
                 case "POST /api/players/unban": return Done(() => _host.Unban(Str(b, "id").Length > 0 ? Str(b, "id") : Str(b, "name"), "web admin"));
                 case "POST /api/players/nation": return Done(() => _host.JoinNation(Str(b, "name"), Str(b, "nation").Trim(), null, null, true));
                 case "POST /api/nations/race-reset": return Done(() => { _host.RaceReset(); return null; });
@@ -457,6 +458,8 @@ namespace Conjunction.Server
                 case "POST /api/backups/create":
                     return Main(() => { string to = _host.Backup(); return to == null ? (object)new { error = "Backup failed: see the log" } : new { ok = true, name = Path.GetFileName(to) }; });
                 case "POST /api/settings": return Main(() => ApplySettings(b));
+                case "POST /api/privacy/seen":
+                    return Done(() => { if (!_host.Config.PrivacyNoticeSeen) { _host.Config.PrivacyNoticeSeen = true; _host.SaveConfig(); } return null; });
                 case "POST /api/password/skip":
                     return Done(() => { _host.Config.AdminPasswordSkipped = true; _host.SaveConfig(); _host.Log("Web admin: kept the default password"); return null; });
                 case "POST /api/password":
@@ -622,14 +625,14 @@ namespace Conjunction.Server
         private object PasswordState()
         {
             var c = _host.Config;
-            return new { isDefault = c.AdminPasswordDefault, ask = c.AdminPasswordDefault && !c.AdminPasswordSkipped, exposed = !IsLoopback((c.AdminBind ?? "").Trim()) };
+            return new { isDefault = c.AdminPasswordDefault, ask = c.AdminPasswordDefault && !c.AdminPasswordSkipped, exposed = !IsLoopback((c.AdminBind ?? "").Trim()), privacyNotice = !c.PrivacyNoticeSeen };
         }
 
         private void OnMainQuiet(Action a) { _jobs.Enqueue(new Job { Work = () => { a(); return null; } }); }
 
         // ---------------------------------------------------------------- settings (config.json)
 
-        private static readonly HashSet<string> Hidden = new HashSet<string> { "AdminPassword", "AdminPasswordHash", "AdminWallpaper", "AdminPasswordDefault", "AdminPasswordSkipped" };
+        private static readonly HashSet<string> Hidden = new HashSet<string> { "AdminPassword", "AdminPasswordHash", "AdminWallpaper", "AdminPasswordDefault", "AdminPasswordSkipped", "PrivacyNoticeSeen" };
         private static readonly HashSet<string> NeedsRestart = new HashSet<string> { "Port", "AdminEnabled", "AdminBind", "AdminPort", "AdminHosts" };
 
         private object SettingsView()
@@ -675,6 +678,12 @@ namespace Conjunction.Server
             }
             string why = ValidateConfig(copy);
             if (why != null) return new { error = why };
+            // Listing publicly shows the server's address to everyone: only with the page's explicit confirmation.
+            var pub = typeof(ServerConfig).GetProperty("Public", BindingFlags.Public | BindingFlags.Instance);
+            JsonElement ack;
+            if (pub != null && pub.PropertyType == typeof(bool) && (bool)pub.GetValue(copy) && !(bool)pub.GetValue(_host.Config)
+                && !(b.TryGetProperty("confirmPublic", out ack) && ack.ValueKind == JsonValueKind.True))
+                return new { error = "Listing this server publicly needs confirming on the page first", confirm = "public" };
             foreach (var p in typeof(ServerConfig).GetProperties(BindingFlags.Public | BindingFlags.Instance))
                 if (!Hidden.Contains(p.Name)) p.SetValue(_host.Config, p.GetValue(copy));
             _host.SaveConfig();

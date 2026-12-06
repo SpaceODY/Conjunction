@@ -316,3 +316,11 @@ details.card.history[open] > summary h2::after { content: "  –"; }
 .credit { color: var(--muted); margin-top: 10px; }
 @media (max-width: 760px) { .side-credit { display: none; } }
 .mod-source p { max-width: 75ch; }
+dialog.wide { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
+form.privacy p, form.privacy li { line-height: 1.5; }
+form.privacy h3 { margin: 16px 0 4px; font-size: 15px; }
+.notice-list { margin: 4px 0 10px; padding-left: 20px; }
+.notice-list li { margin: 3px 0; }
+label.check { display: flex; gap: 8px; align-items: center; margin: 12px 0 4px; }
+label.check input { width: auto; margin: 0; }
+label.check { color: var(--text); font-size: 14px; }

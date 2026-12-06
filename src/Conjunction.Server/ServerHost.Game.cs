@@ -54,6 +54,8 @@ namespace Conjunction.Server
                 F("BypassEntryPurchaseAfterResearch", "bool", "Researched parts are free", "Locked by Conjunction: a node your nation researched brings its parts."),
             } },
             new SettingsSchema.Node { Type = "GameParameters+AdvancedParams", Title = "Advanced", Section = "advanced", Order = 2, Fields = {
+                F("EnableKerbalExperience", "bool", "Astronaut experience", "Astronauts gain experience and level up, which unlocks their skills."),
+                F("ImmediateLevelUp", "bool", "Level up at once", "Astronauts level up as soon as they earn the experience, without returning to Kerbin."),
                 F("AllowNegativeCurrency", "bool", "Allow negative funds", "Spending can go below zero.", mode: 14),
                 F("PressurePartLimits", "bool", "Parts break under pressure", "Parts are destroyed above their pressure limit."),
                 F("GPartLimits", "bool", "Parts break under G forces", "Parts are destroyed above their G limit."),
@@ -191,6 +193,7 @@ namespace Conjunction.Server
             {
                 mode = Config.GameMode, preset = Game.Preset, presets = GameSettings.Presets.Where(p => p != "Custom").ToList(), changed = Game.Values.Count, nodes,
                 start = new { funds = Config.StartFunds, science = Config.StartScience, reputation = Config.StartReputation },
+                startDefaults = new { funds = DefaultOf("Career", "StartingFunds"), science = DefaultOf("Career", "StartingScience"), reputation = DefaultOf("Career", "StartingReputation") },
                 reported = ReportedSchema != null, modsListed = ModPackPublished
             };
         }
