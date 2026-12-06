@@ -67,7 +67,6 @@ namespace Conjunction
 
         public void Draw(bool connected)
         {
-            GUILayout.Label("<b>Your identity</b>");
             if (_id == null)
             {
                 GUILayout.Label("<color=red>" + (_loadError.Length > 0 ? _loadError : "No identity loaded.") + "</color>");
