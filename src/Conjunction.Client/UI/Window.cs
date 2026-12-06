@@ -13,7 +13,7 @@ namespace Conjunction
     /// </summary>
     public partial class ConjunctionAddon
     {
-        private enum Tab { Connect, Players, Nation, Race, Mods, Log, Options, Diagnostics }
+        private enum Tab { Connect, Players, Mods, Log, Options, Diagnostics }
 
         private const float W = 520, H = 440;
         private readonly int _windowId = "Conjunction.Main".GetHashCode();
@@ -155,8 +155,6 @@ namespace Conjunction
                 {
                     case Tab.Connect: DrawConnect(); break;
                     case Tab.Players: DrawPlayers(); break;
-                    case Tab.Nation: DrawNation(); break;
-                    case Tab.Race: DrawRace(); break;
                     case Tab.Mods: DrawMods(); break;
                     case Tab.Log: DrawLog(); break;
                     case Tab.Options: DrawOptions(); break;
@@ -182,8 +180,6 @@ namespace Conjunction
             else
             {
                 l.Add(Tab.Players);
-                l.Add(Tab.Nation);
-                l.Add(Tab.Race);
             }
             l.Add(Tab.Mods);
             l.Add(Tab.Log);
@@ -197,7 +193,6 @@ namespace Conjunction
             switch (t)
             {
                 case Tab.Players: return "Players (" + _session.Players.Count + ")";
-                case Tab.Nation: return _session.MyNation.Length == 0 ? UiStyle.C(UiStyle.Warn, "Nation !") : "Nation";
                 case Tab.Mods: return Requirements.Ok ? "Mods" : UiStyle.C(UiStyle.Bad, "Mods !");
                 case Tab.Log: return _session.Feed.Count > _logSeen && _tab != Tab.Log ? "Log •" : "Log";
                 case Tab.Diagnostics: return "Diag";

@@ -68,8 +68,8 @@ wrong password; server full; kicked or banned; or the server's identity changed 
 
 If your connection drops, you stay in flight. Conjunction reconnects by itself and repairs any differences.
 
-> **In testing:** a redesigned window with tabs (Players, Vessel, Nation, Race, Mods, Log, Options) and a toolbar
-> button. F8 still opens it.
+> **In testing:** a redesigned window with tabs (Players, Mods, Log, Options) and a toolbar button. F8 still opens
+> it. Nations, the online roster and the space race move to the Administration building (see [5. Nations](#5-nations)).
 
 ## 4. Your identity
 
@@ -111,6 +111,11 @@ All traffic between you and the server is **encrypted**.
 
 On your first join you either **found a nation** (name and colour) or **join an existing one**. You cannot change
 nation yourself afterwards; only the server owner can move you.
+
+The choice pops up the first time you reach the Space Center without a nation (*Later* puts it off). Your nation,
+everyone online and the space-race board are in the **Administration building**, in the panel on the right of the
+strategy screen; when you select a strategy its details take that place, and the *Multiplayer* tab under it brings the
+panel back.
 
 - **Progress is per nation.** Funds, science, reputation and the tech tree are shared by everyone in your nation.
   Research a node and your nation-mates have it too.

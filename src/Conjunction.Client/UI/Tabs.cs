@@ -58,6 +58,7 @@ namespace Conjunction
             }
 
             if (GUILayout.Button(_chatUnread > 0 ? "Chat (" + _chatUnread + " new)" : "Chat  (" + _chatKey + ")")) ToggleChat();
+            if (_session.MyNation.Length == 0 && GUILayout.Button(UiStyle.C(UiStyle.Warn, "Choose your nation ..."), GUILayout.Height(26))) NationChoice.Open();
             UiStyle.Section("Players online");
             GUILayout.BeginHorizontal();
             GUILayout.Label(UiStyle.C(UiStyle.Dim, "Name"), UiStyle.Cell, GUILayout.Width(130));
@@ -81,7 +82,7 @@ namespace Conjunction
                 GUILayout.EndHorizontal();
             }
             GUILayout.Space(6);
-            UiStyle.Hint("Players more than 2 minutes ahead of you show as \"ahead\"; their changed vessels are ghosts for you until you Sync (the button beside the time-warp arrows). Players behind you see yours as ghosts.");
+            UiStyle.Hint("Players more than 2 minutes ahead of you show as \"ahead\"; their changed vessels are ghosts for you until you Sync (the button beside the time-warp arrows). Players behind you see yours as ghosts. Nations and the space race: the Administration building.");
         }
 
         private static string GapText(bool me, double gap)
@@ -102,99 +103,6 @@ namespace Conjunction
                 case "FLIGHT": return "Flight";
                 case "TRACKSTATION": return "Tracking";
                 default: return scene ?? "";
-            }
-        }
-
-        // ---------- Nation ----------
-
-        private string _newNation = ""; private int _newColor;
-        private void DrawNation()
-        {
-            string mine = _session.MyNation;
-            if (mine.Length > 0)
-            {
-                NationInfo n; _session.Nations.TryGetValue(mine, out n);
-                UiStyle.Section(NationView.Tag(mine));
-                if (n != null) GUILayout.Label("Founded by " + n.Founder);
-                var members = new List<string>();
-                foreach (var kv in _session.PlayerNations) if (string.Equals(kv.Value, mine, StringComparison.OrdinalIgnoreCase)) members.Add(Online(kv.Key) ? UiStyle.C(UiStyle.Good, kv.Key) : kv.Key);
-                GUILayout.Label("Members: " + string.Join(", ", members.ToArray()), UiStyle.Small);
-                int firsts = 0; foreach (var f in _session.Board) if (string.Equals(f.Nation, mine, StringComparison.OrdinalIgnoreCase)) firsts++;
-                GUILayout.Label("Space-race firsts: " + firsts + " of " + _session.Board.Count);
-                UiStyle.Section("Other nations");
-                foreach (var o in _session.Nations.Values) if (!string.Equals(o.Name, mine, StringComparison.OrdinalIgnoreCase)) GUILayout.Label("  " + NationView.Tag(o.Name) + UiStyle.C(UiStyle.Dim, "  founded by " + o.Founder));
-                return;
-            }
-
-            GUILayout.Label(UiStyle.C(UiStyle.Warn, "Choose your nation. This is permanent: you cannot change it later."), UiStyle.Banner);
-            if (_session.Nations.Count > 0)
-            {
-                UiStyle.Section("Join a nation");
-                foreach (var n in _session.Nations.Values)
-                {
-                    GUILayout.BeginHorizontal();
-                    GUILayout.Label(NationView.Tag(n.Name) + UiStyle.C(UiStyle.Dim, "  founded by " + n.Founder), UiStyle.Cell);
-                    GUILayout.FlexibleSpace();
-                    string nm = n.Name;
-                    if (GUILayout.Button("Join", GUILayout.Width(60)))
-                        Confirm("Join " + nm, "Join " + nm + "? You share its career, funds and science, and you cannot change nation later.", "Join", () => _session.SendNationJoin(nm, "", ""));
-                    GUILayout.EndHorizontal();
-                }
-            }
-            UiStyle.Section("Found a new nation");
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Name", GUILayout.Width(50));
-            _newNation = GUILayout.TextField(_newNation, Protocol.MaxNameLength);
-            GUILayout.EndHorizontal();
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Colour", GUILayout.Width(50));
-            var pal = NationInfo.Palette;
-            for (int i = 0; i < pal.Length; i++)
-                if (GUILayout.Toggle(_newColor == i, UiStyle.C(pal[i], "■"), UiStyle.Swatch, GUILayout.Width(30), GUILayout.Height(26))) _newColor = i;
-            GUILayout.EndHorizontal();
-            string name = _newNation.Trim(); string col = pal[_newColor % pal.Length];
-            GUI.enabled = Hashing.IsValidName(name) && !_session.Nations.ContainsKey(name);
-            if (GUILayout.Button("Found " + (name.Length > 0 ? UiStyle.C(col, name) : "nation"), GUILayout.Height(26)))
-                Confirm("Found " + name, "Found the nation " + name + "? You join it, and you cannot change nation later.", "Found", () => _session.SendNationJoin(name, col, ""));
-            GUI.enabled = true;
-        }
-
-        private bool Online(string name) { foreach (var p in _session.Players.Values) if (string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) return true; return false; }
-
-        // ---------- Race ----------
-
-        private bool _raceMine;
-        private void DrawRace()
-        {
-            UiStyle.Section("Space race — firsts (" + _session.Board.Count + ")");
-            if (_session.MyNation.Length > 0)
-            {
-                GUILayout.BeginHorizontal();
-                _raceMine = GUILayout.Toggle(_raceMine, "Only my nation");
-                GUILayout.FlexibleSpace();
-                GUILayout.EndHorizontal();
-            }
-            if (_session.Board.Count == 0) { UiStyle.Hint("No firsts yet. The first nation to reach a milestone (first launch, first orbit, first Mun landing ...) takes it."); return; }
-            // grouped by body, in the order the firsts were taken
-            var groups = new List<string>(); var byBody = new Dictionary<string, List<RaceFirst>>();
-            foreach (var f in _session.Board)
-            {
-                if (_raceMine && !string.Equals(f.Nation, _session.MyNation, StringComparison.OrdinalIgnoreCase)) continue;
-                int i = f.Path.IndexOf('/'); string body = i > 0 ? f.Path.Substring(0, i) : "General";
-                if (!byBody.ContainsKey(body)) { byBody[body] = new List<RaceFirst>(); groups.Add(body); }
-                byBody[body].Add(f);
-            }
-            foreach (var g in groups)
-            {
-                GUILayout.Label(UiStyle.B(g), UiStyle.Cell);
-                foreach (var f in byBody[g])
-                {
-                    GUILayout.BeginHorizontal();
-                    GUILayout.Label("   " + RaceFirst.Title(f.Path), UiStyle.Cell, GUILayout.Width(230));
-                    GUILayout.Label(f.Nation.Length > 0 ? NationView.Tag(f.Nation) : "-", UiStyle.Cell, GUILayout.Width(110));
-                    GUILayout.Label(UiStyle.C(UiStyle.Dim, f.Player), UiStyle.Cell);
-                    GUILayout.EndHorizontal();
-                }
             }
         }
 

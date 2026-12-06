@@ -239,8 +239,13 @@ There are no release downloads yet (see Status). Full steps: [Getting started](d
 
 - Open the Conjunction window with its **toolbar button** (its light shows the connection: green connected, amber
   connecting, red lost) or **F8**, at the main menu or in game.
-- **Tabs:** Players, Nation, Race, Mods, Log, Options, and an opt-in Diagnostics tab. Connecting goes through
+- **Tabs:** Players, Mods, Log, Options, and an opt-in Diagnostics tab. Connecting goes through
   the launcher; the Connect tab shows only in developer mode (`dev = True` in `settings.cfg`).
+- **Administration building:** your nation (members, firsts), everyone online (nation, where they are, how far ahead
+  or behind in time) and the space-race board, in the panel on the right of the strategy screen. Selecting a strategy
+  shows its details there instead; the *Multiplayer* tab under it brings the panel back.
+- **Nation choice:** a player without a nation gets a *Choose your nation* popup on reaching the Space Center (join one,
+  or found one with a name and colour). *Later* puts it off; it is also in the Administration building.
 - **Status strip:** ping, who simulates a close approach, and a red banner if the connection is lost.
 - **Messages:** server notices (space-race firsts, nations founded or joined, refunds, warnings, kicks, the admin's
   `notice`) arrive in KSP's own message app (the envelope on the toolbar); warnings and admin notices also flash on screen.
