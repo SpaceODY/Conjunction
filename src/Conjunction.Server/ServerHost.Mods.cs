@@ -41,7 +41,16 @@ namespace Conjunction.Server
         {
             var b = ModCompat.FindBlocked(id);
             if (b != null) return ("block", "Does not work with Conjunction: " + b.Why + ".");
-            if (ModCompat.VisualOnly.Contains(id)) return ("visual", "Usually a look-only mod each player adds for themselves. Require it only if this server needs it.");
+            if (ModCompat.VisualOnly.Contains(id))
+            {
+                // SpaceODY's compatibility data (ModCompatData): the version a look-only mod was tested client-side on.
+                string t = ModCompat.TestedVersion(id), v = System.Text.RegularExpressions.Regex.Replace(version ?? "", "^[0-9]+:", "");
+                if (t != null && (v.Length == 0 || ModCompat.CompareVersions(v, t) <= 0))
+                    return ("visual", "Tested on " + t + ": works client-side; not every player needs it. Players can add it themselves in Personal mods. You can still list it, and the launcher then installs it for everyone, but it is not required.");
+                if (t != null)
+                    return ("visual", "Untested with " + v + "; " + t + " was tested to work client-side, so not every player needs it. You can still list it; the launcher then installs it for everyone.");
+                return ("visual", "Usually a look-only mod each player adds for themselves in Personal mods. Listing it makes the launcher install it for everyone; not every player needs it.");
+            }
             if (RequiredMods.Contains(id, StringComparer.OrdinalIgnoreCase)) return ("required", "Always required by Conjunction.");
             if (ModCompat.IsEveryPlayer(id))
                 return ("every", "Needed by every player: it " + ModCompat.EveryPlayer[id] + " for all ships near a player. The launcher installs it for everyone; players cannot bring it to a server that does not list it. Conjunction keeps its settings at the mod's defaults while connected.");

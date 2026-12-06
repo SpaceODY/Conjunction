@@ -317,6 +317,11 @@ comes from one of two places, and the launcher shows which on every download scr
 
 Servers and other players never send files: a server sends only mod names and versions.
 
+**Thanks to CKAN.** Conjunction's mod sync stands on the work of the CKAN team and the many volunteers who keep
+[CKAN-meta](https://github.com/KSP-CKAN/CKAN-meta) up to date: every mod's name, version, dependencies, download address
+and checksum come from them. See the [CKAN project](https://github.com/KSP-CKAN/CKAN).
+The launcher also shows each mod's authors as CKAN lists them. Mods belong to their authors: please support them.
+
 The launcher installs the mods a server requires by itself, using the public metadata of
 [CKAN](https://github.com/KSP-CKAN/CKAN), the Comprehensive Kerbal Archive Network. You do not need CKAN installed.
 

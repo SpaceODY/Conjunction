@@ -37,6 +37,14 @@ who runs the physics), so never add it to a KSP you play single-player saves on.
 3. Add only the mods the server uses. Every player must have the same gameplay mods as the server, or the server
    refuses the connection and says why.
 
+**Your own look-only mods.** Visual and sound mods (plumes, clouds, re-entry effects, engine sounds) are yours to add in
+the launcher's *Personal mods*, on any server; other players do not need them. The quick list there shows mods
+Conjunction knows are look-only, and *Tested client-side on X* for the ones tested in multiplayer. If CKAN offers a newer
+version than the tested one, you see *Untested with that version; verified working on X* and can install X instead.
+Anything not on the list gets a warning first: a mod that changes parts, vessels or physics can be refused by a server,
+and if your vessel uses its parts the server says which of your mods they come from. Ground colliders that mods add
+(Parallax rocks and trees) are turned off while you are connected, unless the server says every player has the same mod.
+
 > **Planned:** there are no release downloads yet. Until the first release, Conjunction has to be built from source
 > ([building.md](dev/building.md)).
 

@@ -482,7 +482,7 @@
               </TextBlock>
               <TextBlock Text="Credits" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,6"/>
               <TextBlock TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource Muted}" Margin="0,0,0,16"
-                         Text="Conjunction by SpaceODY, MIT license. Harmony (Andreas Pardeike, MIT) and ModuleManager (sarbian and contributors) are installed from CKAN. Earth photographs: NASA, public domain. Conjunction is a fan project, not affiliated with Squad, Private Division or Take-Two, and it ships no KSP files: expansions are copied only from your own KSP."/>
+                         Text="Conjunction by SpaceODY, MIT license. Harmony (Andreas Pardeike, MIT) and ModuleManager (sarbian and contributors) are installed from CKAN. Mod sync uses the open mod index kept by the CKAN team and its many volunteer contributors (github.com/KSP-CKAN); mod names, versions, authors and checksums come from them. Earth photographs: NASA, public domain. Conjunction is a fan project, not affiliated with Squad, Private Division or Take-Two, and it ships no KSP files: expansions are copied only from your own KSP."/>
               <TextBlock Text="While you play" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,6"/>
               <CheckBox x:Name="HideWhilePlayingBox" Content="Hide the launcher while KSP is running, and bring it back when KSP closes" FontSize="14" Margin="0,0,0,16"
                         Checked="HideWhilePlaying_Changed" Unchecked="HideWhilePlaying_Changed"/>

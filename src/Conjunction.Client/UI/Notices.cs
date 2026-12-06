@@ -46,7 +46,7 @@ namespace Conjunction
 
         private static void Post(MessageSystem ms, string line, FeedKind kind)
         {
-            string text = Mask(line), title; MessageSystemButton.MessageButtonColor color; MessageSystemButton.ButtonIcons icon;
+            string text = NameMods(Mask(line)), title; MessageSystemButton.MessageButtonColor color; MessageSystemButton.ButtonIcons icon;
             switch (kind)
             {
                 case FeedKind.Achievement: title = "Space race"; color = MessageSystemButton.MessageButtonColor.YELLOW; icon = MessageSystemButton.ButtonIcons.ACHIEVE;
@@ -62,6 +62,32 @@ namespace Conjunction
             if (kind == FeedKind.Alert || kind == FeedKind.Server)
                 ScreenMessages.PostScreenMessage(title + ": " + text, 8f, ScreenMessageStyle.UPPER_CENTER);
             Debug.Log("[Conjunction] Notice to the message app (" + kind + "): " + text);
+        }
+
+        private const string PartsMarker = "parts this server does not have (";
+        /// <summary>
+        /// A vessel refused for parts the server lacks: name the mods those parts come from on this PC (the part's GameData
+        /// folder), so a player sees which of their own mods the server does not have. The server only knows part names.
+        /// </summary>
+        public static string NameMods(string text)
+        {
+            int a = text.IndexOf(PartsMarker, StringComparison.Ordinal);
+            if (a < 0) return text;
+            int b = text.IndexOf(')', a + PartsMarker.Length);
+            if (b < 0) return text;
+            var mods = new List<string>();
+            foreach (var n in text.Substring(a + PartsMarker.Length, b - a - PartsMarker.Length).Split(','))
+            {
+                var info = PartLoader.getPartInfoByName(n.Trim().Replace('_', '.'));
+                string url = info?.partUrl ?? "";
+                int slash = url.IndexOf('/');
+                string mod = slash > 0 ? url.Substring(0, slash) : null;
+                if (mod != null && mod != "Squad" && mod != "SquadExpansion" && !mods.Contains(mod)) mods.Add(mod);
+            }
+            if (mods.Count == 0) return text;
+            return text + ". " + (mods.Count == 1 ? "Those parts come from your mod " + mods[0] + ", which this server does not use."
+                : "Those parts come from your mods " + string.Join(", ", mods.ToArray()) + ", which this server does not use.")
+                + " Remove " + (mods.Count == 1 ? "it" : "them") + " from Personal mods in the launcher to fly here.";
         }
     }
 }

@@ -279,8 +279,20 @@ Physics mods are needed by every player: the Mods tab labels them *Needed by eve
 who has it cannot join a server that does not list it. Its settings need no attention: Conjunction holds them at the mod's
 shipped values on every player's PC while connected.
 
-Visual-only mods such as Scatterer and EVE are each player's own choice once mod support for them lands
-([status.md](status.md#mod-support)).
+**Look-only mods (visual and sound) are each player's own choice.** Players add them in the launcher's *Personal mods*;
+other players and the server do not need them. The Mods tab says which ones Conjunction has tested this way and on
+which version, for example *Tested on 0.11.1: works client-side; not every player needs it* for Waterfall. You can still
+list one in your modpack: the launcher then installs it for every player, but nobody needs it to play with the others.
+A version newer than the tested one is marked *Untested*.
+
+Tested client-side so far: Waterfall 0.11.1, Stock Waterfall Effects 0.8.0, Firefly 1.0.6, Rocket Sound Enhancement
+0.9.13 with its default sound pack 1.3.1. This list comes from SpaceODY's signed compatibility file
+([official/README.md](../official/README.md#mod-compatibility-data)), so it can grow without a new server.
+
+**Ground colliders added by mods** (Parallax Continued's rocks and trees, for example) are turned off for every player
+while connected: a player without the mod has no rock there, so a crash against it would destroy a vessel that, for
+everyone else, hit nothing. Set `ModTerrainColliders` to `on` only when every player must install the same mod with
+the same collision settings.
 
 ## 10. Updates
 
