@@ -89,8 +89,8 @@ you by it, and a server remembers it, so pick one you will keep.
 4. **Password:** only if the server has one. It is kept on your PC.
 5. Press **Save server**.
 
-The server appears in the list with its player count and a signal meter for your connection. Addresses are hidden
-unless you press **Show addresses**, so the window is safe to show on stream.
+The server appears under the **Saved** tab with its player count and a signal meter for your connection. Addresses are hidden
+unless you press **Show addresses**, so the window is safe to show on stream. **Public** lists servers whose hosts chose to list them, and **Recent** shows the ones you joined lately.
 
 ![The launcher's server list with one server online](img/launcher-servers.jpg)
 
