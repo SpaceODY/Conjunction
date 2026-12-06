@@ -91,9 +91,13 @@ namespace Conjunction.Launcher
     internal sealed class Settings
     {
         public string PlayerName = "", KspDir = "";
-        public bool CloseOnLaunch = true;
+        /// <summary>Hide the launcher while KSP runs and bring it back when KSP closes (on by default).</summary>
+        public bool HideWhilePlaying = true;
         public int PrivacySeen;   // version of the privacy notice the player confirmed (0: never; shown before anything else)
         public bool SetupDone;    // first-run setup finished (a KSP just for Conjunction chosen and prepared)
+        /// <summary>Where Conjunction keeps the player's data: "user" (%APPDATA% / %LOCALAPPDATA%), "ksp" (inside the KSP folder,
+        /// GameData/Conjunction/PluginData), or "" before the player chose in the privacy step (then nothing is written).</summary>
+        public string Storage = "";
         public readonly List<ServerItem> Servers = new List<ServerItem>();
         public readonly List<ServerItem> Recent = new List<ServerItem>(); // last servers joined, newest first
         public const int MaxRecent = 8;
@@ -109,9 +113,11 @@ namespace Conjunction.Launcher
                 var root = MiniJson.Parse(File.ReadAllText(path));
                 s.PlayerName = MiniJson.Str(root, "playerName") ?? "";
                 s.KspDir = MiniJson.Str(root, "kspDir") ?? "";
-                s.CloseOnLaunch = (MiniJson.Str(root, "closeOnLaunch") ?? "true") == "true";
+                s.HideWhilePlaying = (MiniJson.Str(root, "hideWhilePlaying") ?? "true") == "true";
                 int.TryParse(MiniJson.Str(root, "privacySeen") ?? "0", out s.PrivacySeen);
                 s.SetupDone = MiniJson.Str(root, "setupDone") == "true";
+                s.Storage = MiniJson.Str(root, "storage") ?? "";
+                if (s.Storage != "user" && s.Storage != "ksp") s.Storage = s.PrivacySeen > 0 ? "user" : ""; // before the choice existed
                 ReadList(MiniJson.Arr(root, "servers"), s.Servers, int.MaxValue);
                 ReadList(MiniJson.Arr(root, "recent"), s.Recent, MaxRecent);
             }
@@ -150,8 +156,8 @@ namespace Conjunction.Launcher
             var list = WriteList(Servers);
             var root = new Dictionary<string, object>
             {
-                { "playerName", PlayerName }, { "kspDir", KspDir }, { "closeOnLaunch", CloseOnLaunch },
-                { "privacySeen", PrivacySeen }, { "setupDone", SetupDone }, { "servers", list }, { "recent", WriteList(Recent) },
+                { "playerName", PlayerName }, { "kspDir", KspDir }, { "hideWhilePlaying", HideWhilePlaying },
+                { "privacySeen", PrivacySeen }, { "setupDone", SetupDone }, { "storage", Storage }, { "servers", list }, { "recent", WriteList(Recent) },
             };
             File.WriteAllText(path, MiniJson.Write(root));
         }

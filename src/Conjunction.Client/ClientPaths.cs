@@ -28,12 +28,28 @@ namespace Conjunction
             }
         }
 
+        private static bool _storageRead;
+        /// <summary>The player chose in the launcher to keep Conjunction's data inside this KSP folder (PluginData/storage.cfg):
+        /// identity, known servers and client files then live in GameData/Conjunction/PluginData/UserData. Once, at load.</summary>
+        public static void ApplyStorageChoice()
+        {
+            if (_storageRead) return;
+            _storageRead = true;
+            try
+            {
+                string ksp = KSPUtil.ApplicationRootPath;
+                if (UserData.InKsp(ksp)) { UserData.KspFolderBase = UserData.KspBase(ksp); Debug.Log("[Conjunction] Data is kept in the KSP folder (GameData/Conjunction/PluginData/UserData)"); }
+            }
+            catch (Exception e) { Debug.LogError("[Conjunction] Could not read the storage choice: " + e.GetType().Name); }
+        }
+
         /// <summary>The folder, created on first use.</summary>
         public static string Root
         {
             get
             {
                 if (_root != null) return _root;
+                ApplyStorageChoice();
                 string home = Environment.GetEnvironmentVariable("HOME");
                 if (string.IsNullOrEmpty(home)) home = Environment.GetFolderPath(Environment.SpecialFolder.Personal);
                 string over = UserData.Override();
@@ -45,7 +61,7 @@ namespace Conjunction
         }
 
         /// <summary>Text for screens and logs (the real path holds the OS user name).</summary>
-        public static string Display => UserData.DisplayRoot(Os);
+        public static string Display => UserData.KspFolderBase != null ? "GameData/Conjunction/PluginData/UserData/client" : UserData.DisplayRoot(Os);
 
         public static string File(string name) { return Path.Combine(Root, name); }
 

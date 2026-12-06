@@ -21,7 +21,8 @@ namespace Conjunction.Launcher
         private readonly ObservableCollection<ServerItem> _items = new ObservableCollection<ServerItem>();
         private readonly ServerNet _net = new ServerNet();
         private readonly DispatcherTimer _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
-        private readonly string _settingsPath;
+        private string _settingsPath;
+        private bool _devSettings; // --settings <file>: dev shots, the path never moves
         private readonly Settings _settings;
         private string _kspDir = "";
         private DateTime _nextRefresh;
@@ -35,16 +36,25 @@ namespace Conjunction.Launcher
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             // Settings live in %APPDATA%\Conjunction, never beside the exe or in KSP, so an update or a new KSP folder keeps them.
             // An older ConjunctionLauncher.json beside the exe is moved there once. --settings <file>: dev shots only.
-            var args = Environment.GetCommandLineArgs(); int si = Array.IndexOf(args, "--settings");
-            _settingsPath = si > 0 && si + 1 < args.Length ? Path.GetFullPath(args[si + 1]) : Path.Combine(AppDataDir(), "launcher.json");
-            if (si < 0) MigrateSettings(Settings.PathFor(exeDir), _settingsPath);
+            // With the player's choice "keep my data in the KSP folder", they live in that KSP's GameData/Conjunction/PluginData
+            // instead; the launcher finds that KSP from its own folder or from --ksp (the Start menu shortcut carries it).
+            var args = Environment.GetCommandLineArgs(); int si = Array.IndexOf(args, "--settings"), ki = Array.IndexOf(args, "--ksp");
+            string kspArg = ki > 0 && ki + 1 < args.Length && IsKspDir(args[ki + 1]) ? Path.GetFullPath(args[ki + 1]) : null;
+            string kspHere = IsKspDir(exeDir) ? exeDir : kspArg;
+            _devSettings = si > 0 && si + 1 < args.Length;
+            if (_devSettings) _settingsPath = Path.GetFullPath(args[si + 1]);
+            else if (kspHere != null && UserData.InKsp(kspHere)) _settingsPath = KspSettingsPath(kspHere);
+            else { _settingsPath = Path.Combine(AppDataDir(), "launcher.json"); MigrateSettings(Settings.PathFor(exeDir), _settingsPath); }
             _settings = Settings.Load(_settingsPath);
+            if (!_devSettings && kspHere != null && UserData.InKsp(kspHere)) _settings.Storage = "ksp";
             foreach (var s in _settings.Servers) Track(s);
             foreach (var r in _settings.Recent) { Hook(r); _recent.Add(r); } // before anything can Save()
 
             // The launcher belongs in the KSP folder; a remembered folder is the fallback. (Before the name box: setting it saves.)
             if (IsKspDir(exeDir)) _kspDir = exeDir;
+            else if (kspArg != null) _kspDir = kspArg;
             else if (IsKspDir(_settings.KspDir)) _kspDir = _settings.KspDir;
+            UpdateCacheRoot();
             NameBox.Text = _settings.PlayerName;
             ScanInstall();
             InitTabs();
@@ -116,7 +126,7 @@ namespace Conjunction.Launcher
             int j = Array.IndexOf(a, "--join"); int row = j > 0 && j + 1 < a.Length ? int.Parse(a[j + 1]) : -1;
             bool edit = Array.IndexOf(a, "--edit") > 0;
             bool click = Array.IndexOf(a, "--click") > 0; // press the dialog's main button once (e.g. Install mods), shoot when done
-            _settings.CloseOnLaunch = false;
+            _devShot = true;
             WindowStartupLocation = WindowStartupLocation.Manual; Left = -4000; Top = 0; ShowActivated = false; ShowInTaskbar = false;
             var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) }; int step = 0;
             t.Tick += (s, e) =>
@@ -152,17 +162,18 @@ namespace Conjunction.Launcher
             t.Start();
         }
 
-        private static string AppDataDir()
-        {
-            string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Conjunction");
-            Directory.CreateDirectory(d); return d;
-        }
+        /// <summary>%APPDATA%\Conjunction. Not created here: nothing is written there unless the player chose it.</summary>
+        private static string AppDataDir() { return Path.Combine(DevUserFolder("CONJ_APPDATA") ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Conjunction"); }
+        /// <summary>Dev tests only: CONJ_APPDATA / CONJ_LOCALAPPDATA stand in for the user folders, so a test never touches real data.</summary>
+        private static string DevUserFolder(string env) { string v = Environment.GetEnvironmentVariable(env); return string.IsNullOrEmpty(v) ? null : v; }
+        private static string KspSettingsPath(string ksp) { return Path.Combine(UserData.PluginData(ksp), "launcher.json"); }
 
         private static void MigrateSettings(string old, string now)
         {
             try
             {
                 if (!File.Exists(old) || File.Exists(now)) return;
+                Directory.CreateDirectory(Path.GetDirectoryName(now));
                 File.Copy(old, now);
                 File.Move(old, old + ".moved"); // kept for reference; the launcher no longer reads it
             }
@@ -176,7 +187,15 @@ namespace Conjunction.Launcher
             _settings.Servers.Clear(); _settings.Servers.AddRange(_items);
             _settings.Recent.Clear(); _settings.Recent.AddRange(_recent);
             _settings.PlayerName = NameBox.Text.Trim(); _settings.KspDir = _kspDir;
-            try { _settings.Save(_settingsPath); } catch (Exception e) { MessageBox.Show(this, "Could not save the server list: " + e.Message, "Conjunction"); }
+            if (_settings.Storage.Length == 0 && !_devSettings) return; // nothing is written anywhere before the privacy choice
+            if (_settings.Storage == "ksp" && !_devSettings)
+            {
+                if (!IsKspDir(_kspDir)) return; // kept in memory until setup has a KSP folder
+                _settingsPath = KspSettingsPath(_kspDir);
+                try { if (!UserData.InKsp(_kspDir)) UserData.SetInKsp(_kspDir, true); } catch (Exception) { }
+            }
+            UpdateCacheRoot();
+            try { Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)); _settings.Save(_settingsPath); } catch (Exception e) { MessageBox.Show(this, "Could not save the server list: " + e.Message, "Conjunction"); }
         }
 
         // ---------------- install ----------------
@@ -741,7 +760,7 @@ namespace Conjunction.Launcher
                 File.WriteAllText(path, t.Write());
                 // CONJ_KSP_ARGS: dev tests only (extra KSP arguments, window started minimized without focus); players never set it
                 string dev = Environment.GetEnvironmentVariable("CONJ_KSP_ARGS");
-                Process.Start(new ProcessStartInfo
+                _ksp = Process.Start(new ProcessStartInfo
                 {
                     FileName = Path.Combine(_kspDir, "KSP_x64.exe"), WorkingDirectory = _kspDir, UseShellExecute = !string.IsNullOrEmpty(dev),
                     WindowStyle = string.IsNullOrEmpty(dev) ? ProcessWindowStyle.Normal : ProcessWindowStyle.Minimized,
@@ -755,12 +774,7 @@ namespace Conjunction.Launcher
             JoinStatus.Text = "KSP is starting. When the main menu appears, press Enter Universe to join " + it.Title + ".";
             JoinStatus.Foreground = B("Good");
             JoinCancel.Content = "Close";
-            if (_settings.CloseOnLaunch)
-            {
-                var close = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
-                close.Tick += (s, e) => { close.Stop(); Close(); };
-                close.Start();
-            }
+            WatchKsp();
         }
     }
 }

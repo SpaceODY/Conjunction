@@ -42,11 +42,89 @@ namespace Conjunction.Shared
             }
         }
 
-        /// <summary>CONJUNCTION_HOME replaces the Conjunction folder everywhere (tests, portable installs). Null when unset.</summary>
+        /// <summary>CONJUNCTION_HOME replaces the Conjunction folder everywhere (tests, portable installs); else the KSP-folder
+        /// choice (KspFolderBase). Null when neither: the OS user folder.</summary>
         public static string Override()
         {
             string o = Environment.GetEnvironmentVariable("CONJUNCTION_HOME");
-            return string.IsNullOrEmpty(o) ? null : o;
+            return string.IsNullOrEmpty(o) ? KspFolderBase : o;
+        }
+
+        // ---- the player's storage choice (launcher privacy step; KSP forum rule: no files outside the KSP folder without opt-in) ----
+
+        /// <summary>Set by the plugin at load when the player chose to keep Conjunction's data inside this KSP folder.</summary>
+        public static string KspFolderBase;
+
+        public const string StorageFile = "storage.cfg";
+        public static string PluginData(string kspRoot) { return Path.Combine(Path.Combine(Path.Combine(kspRoot, "GameData"), "Conjunction"), "PluginData"); }
+        /// <summary>The Conjunction folder (identity, known servers, client/) when kept inside the KSP folder.</summary>
+        public static string KspBase(string kspRoot) { return Path.Combine(PluginData(kspRoot), "UserData"); }
+
+        /// <summary>True when this KSP folder is marked "keep Conjunction's data here" (PluginData/storage.cfg, location=ksp).</summary>
+        public static bool InKsp(string kspRoot)
+        {
+            try
+            {
+                string f = Path.Combine(PluginData(kspRoot), StorageFile);
+                if (string.IsNullOrEmpty(kspRoot) || !File.Exists(f)) return false;
+                foreach (var line in File.ReadAllLines(f)) if (line.Trim() == "location=ksp") return true;
+            }
+            catch (Exception) { }
+            return false;
+        }
+
+        /// <summary>Marks (or unmarks) this KSP folder as the place for Conjunction's data.</summary>
+        public static void SetInKsp(string kspRoot, bool on)
+        {
+            string f = Path.Combine(PluginData(kspRoot), StorageFile);
+            if (on)
+            {
+                Directory.CreateDirectory(PluginData(kspRoot));
+                File.WriteAllText(f, "# Conjunction keeps its data in this KSP folder (GameData/Conjunction/PluginData), not the user folder.\nlocation=ksp\n");
+            }
+            else if (File.Exists(f)) File.Delete(f);
+        }
+
+        /// <summary>
+        /// Moves Conjunction's own player data between two Conjunction folders (user folder and KSP folder): the identity keys,
+        /// known server keys, the client folder, identity exports and imports. Anything else in the folder (a hosted server's data,
+        /// files the player put there) stays where it is. Never overwrites. Returns how many files moved.
+        /// </summary>
+        public static int MoveData(string fromBase, string toBase)
+        {
+            if (string.IsNullOrEmpty(fromBase) || !Directory.Exists(fromBase)) return 0;
+            int n = 0;
+            foreach (var pat in new[] { "identity*.cjid", "known_servers*.txt" })
+                foreach (var f in Directory.GetFiles(fromBase, pat))
+                {
+                    string dest = Path.Combine(toBase, Path.GetFileName(f));
+                    if (File.Exists(dest)) continue;
+                    Directory.CreateDirectory(toBase);
+                    File.Move(f, dest); n++;
+                }
+            foreach (var d in new[] { "client", "exports", "import" }) n += MoveTree(Path.Combine(fromBase, d), Path.Combine(toBase, d));
+            try { if (Directory.GetFileSystemEntries(fromBase).Length == 0) Directory.Delete(fromBase); } catch (Exception) { }
+            return n;
+        }
+
+        /// <summary>
+        /// Moves every file under from into to (subfolders kept). A file already in to is left and the old one kept, so nothing is
+        /// ever overwritten or lost. Removes from when it is empty afterwards. Returns how many files moved.
+        /// </summary>
+        public static int MoveTree(string from, string to)
+        {
+            if (string.IsNullOrEmpty(from) || !Directory.Exists(from)) return 0;
+            int n = 0;
+            foreach (var f in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+            {
+                string rel = f.Substring(from.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                string dest = Path.Combine(to, rel);
+                if (File.Exists(dest)) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                File.Move(f, dest); n++;
+            }
+            try { if (Directory.GetFiles(from, "*", SearchOption.AllDirectories).Length == 0) Directory.Delete(from, true); } catch (Exception) { }
+            return n;
         }
 
         /// <summary>

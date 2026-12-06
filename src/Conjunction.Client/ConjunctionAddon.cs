@@ -88,6 +88,7 @@ namespace Conjunction
             Instance = this;
             DontDestroyOnLoad(gameObject);
             ReadCommandLine();
+            ClientPaths.ApplyStorageChoice(); // before anything reads or writes the player's files
             ClientPaths.MigrateOnce(); // before settings and ui.cfg are read
             _session.Log = line => Debug.Log("[Conjunction] " + line);
             Requirements.Check();

@@ -21,9 +21,13 @@ namespace Conjunction.Launcher.Sync
         public int MaxLoadouts = 24;
 
         public readonly string Root;
+        /// <summary>The cache in the Windows user folder (the default).</summary>
+        public static string UserRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Conjunction", "cache");
+        /// <summary>Set by the launcher when the player keeps Conjunction's data inside the KSP folder; null = UserRoot.</summary>
+        public static string DefaultRoot;
         public LocalCache(string root = null)
         {
-            Root = root ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Conjunction", "cache");
+            Root = root ?? DefaultRoot ?? UserRoot;
         }
         public string Downloads => Path.Combine(Root, "downloads");
         public string MmCache => Path.Combine(Root, "mmcache");

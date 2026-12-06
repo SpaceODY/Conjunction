@@ -18,7 +18,7 @@ namespace Conjunction.Launcher
     public partial class MainWindow
     {
         /// <summary>Raise when the notice's content changes: everyone sees it once more.</summary>
-        private const int PrivacyVersion = 1;
+        private const int PrivacyVersion = 2; // 2: explicit Accept / Decline with the data location
 
         /// <summary>PRIVACY.md's "Summary for players", word for word (keep the two in step).</summary>
         private const string PrivacySummary =
@@ -53,15 +53,46 @@ namespace Conjunction.Launcher
             UpdateConjunction();
         }
 
+        /// <summary>The notice. First run (or a new notice version): an explicit Accept or Decline, nothing written before.
+        /// Later, from About: the same text with a single Close.</summary>
         private void ShowPrivacy()
         {
+            bool ask = _settings.PrivacySeen < PrivacyVersion;
             PrivacyBody.Text = PrivacySummary;
             PrivacyPoints.ItemsSource = PrivacyText.Select(t => new Line { Text = t, Glyph = "" }).ToList();
+            PrivacyWhere.Text = ask
+                ? "If you accept, the launcher keeps your settings and server list in your Windows user folder (%APPDATA%\\Conjunction), and its download cache in %LOCALAPPDATA%\\Conjunction. In game, Conjunction keeps your identity key and its own settings there too, so they survive reinstalling KSP. If you would rather keep everything inside the KSP folder, choose Decline."
+                : WhereText();
+            PrivacyMain.Visibility = Visibility.Visible; PrivacyDeclinePanel.Visibility = Visibility.Collapsed;
+            PrivacyAskButtons.Visibility = Visibility.Visible; PrivacyDeclineButtons.Visibility = Visibility.Collapsed;
+            PrivacyDecline.Visibility = ask ? Visibility.Visible : Visibility.Collapsed;
+            PrivacyOk.Content = ask ? "Accept" : "Close";
             PrivacyOverlay.Visibility = Visibility.Visible;
         }
 
         private void PrivacyOk_Click(object sender, RoutedEventArgs e)
         {
+            if (_settings.PrivacySeen < PrivacyVersion)
+            {
+                if (_settings.Storage.Length == 0) _settings.Storage = "user"; // a player who chose the KSP folder before keeps it
+                _settings.PrivacySeen = PrivacyVersion; Save();
+            }
+            PrivacyOverlay.Visibility = Visibility.Collapsed;
+            if (!_firstRunDone) FirstRun();
+        }
+
+        private void PrivacyDecline_Click(object sender, RoutedEventArgs e)
+        {
+            PrivacyMain.Visibility = Visibility.Collapsed; PrivacyDeclinePanel.Visibility = Visibility.Visible;
+            PrivacyAskButtons.Visibility = Visibility.Collapsed; PrivacyDeclineButtons.Visibility = Visibility.Visible;
+        }
+
+        private void PrivacyExit_Click(object sender, RoutedEventArgs e) { Close(); }
+
+        private void PrivacyKsp_Click(object sender, RoutedEventArgs e)
+        {
+            string err = SetStorage("ksp");
+            if (err != null) { MessageBox.Show(this, err, "Conjunction"); return; }
             _settings.PrivacySeen = PrivacyVersion; Save();
             PrivacyOverlay.Visibility = Visibility.Collapsed;
             if (!_firstRunDone) FirstRun();
@@ -218,7 +249,7 @@ namespace Conjunction.Launcher
             string note = "";
             if (SetupStartMenu.Visibility == Visibility.Visible && SetupStartMenu.IsChecked == true)
             {
-                string ie = SelfInstall.Install(Version());
+                string ie = SelfInstall.Install(Version(), ShortcutArgs());
                 note = ie != null ? " " + ie : " The launcher is in the Start menu as Conjunction.";
             }
             _settings.SetupDone = true; Save();
@@ -245,6 +276,8 @@ namespace Conjunction.Launcher
         {
             var c = _installed?.Find("Conjunction");
             AboutVersion.Text = "Launcher " + Version() + (c != null ? ", Conjunction " + c.Version + " in your KSP" : "");
+            ShowDataSection();
+            HideWhilePlayingBox.IsChecked = _settings.HideWhilePlaying;
             AboutOverlay.Visibility = Visibility.Visible;
         }
         private void AboutClose_Click(object sender, RoutedEventArgs e) { AboutOverlay.Visibility = Visibility.Collapsed; }

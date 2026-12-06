@@ -304,11 +304,26 @@
       <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="640" Padding="32,28" VerticalAlignment="Center" Margin="0,16">
         <Border.Effect><DropShadowEffect BlurRadius="60" ShadowDepth="20" Direction="270" Color="#03060A" Opacity="0.55"/></Border.Effect>
         <DockPanel>
-          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-            <Button x:Name="PrivacyOk" Content="I understand" Style="{StaticResource Primary}" Click="PrivacyOk_Click"/>
-          </StackPanel>
+          <Grid DockPanel.Dock="Bottom" Margin="0,20,0,0">
+            <StackPanel x:Name="PrivacyAskButtons" Orientation="Horizontal" HorizontalAlignment="Right">
+              <Button x:Name="PrivacyDecline" Content="Decline" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="PrivacyDecline_Click"/>
+              <Button x:Name="PrivacyOk" Content="Accept" Style="{StaticResource Primary}" Click="PrivacyOk_Click"/>
+            </StackPanel>
+            <StackPanel x:Name="PrivacyDeclineButtons" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="Collapsed">
+              <Button x:Name="PrivacyExit" Content="Exit" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="PrivacyExit_Click"/>
+              <Button x:Name="PrivacyKsp" Content="Keep my data in the KSP folder" Style="{StaticResource Primary}" Click="PrivacyKsp_Click"/>
+            </StackPanel>
+          </Grid>
           <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-          <StackPanel>
+          <Grid>
+          <StackPanel x:Name="PrivacyDeclinePanel" Visibility="Collapsed">
+            <TextBlock Text="Keep it all in the KSP folder?" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12"/>
+            <TextBlock TextWrapping="Wrap" FontSize="14.5" LineHeight="21" Margin="0,0,0,12"
+                       Text="To join a server, Conjunction needs a player name and an identity key on this PC, and the server you join sees what the notice describes. Without those it cannot play online."/>
+            <TextBlock TextWrapping="Wrap" FontSize="14.5" LineHeight="21"
+                       Text="What you can choose is where its files live. They can stay inside the KSP folder you use for Conjunction (GameData\Conjunction\PluginData) and nowhere else on your PC. Deleting that KSP folder then deletes them too, identity key included, so back it up first. You can change this later under About and privacy."/>
+          </StackPanel>
+          <StackPanel x:Name="PrivacyMain">
           <TextBlock Text="Before you start" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12"/>
           <TextBlock x:Name="PrivacyBody" TextWrapping="Wrap" FontSize="14.5" LineHeight="21" Margin="0,0,0,18"/>
           <TextBlock Text="About the launcher" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,4"/>
@@ -323,8 +338,11 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+          <TextBlock Text="Where your data is kept" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,16,0,4"/>
+          <TextBlock x:Name="PrivacyWhere" TextWrapping="Wrap" FontSize="14"/>
           <TextBlock Margin="0,16,0,0" FontSize="14"><Hyperlink NavigateUri="https://github.com/SpaceODY/Conjunction/blob/dev/PRIVACY.md" RequestNavigate="Link_Navigate" Foreground="{StaticResource Accent}">Read the full privacy notice</Hyperlink></TextBlock>
           </StackPanel>
+          </Grid>
           </ScrollViewer>
         </DockPanel>
       </Border>
@@ -431,6 +449,15 @@
               <TextBlock Text="Credits" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,6"/>
               <TextBlock TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource Muted}" Margin="0,0,0,16"
                          Text="Conjunction by SpaceODY, MIT license. Harmony (Andreas Pardeike, MIT) and ModuleManager (sarbian and contributors) are installed from CKAN. Earth photographs: NASA, public domain. Conjunction is a fan project, not affiliated with Squad, Private Division or Take-Two, and it ships no KSP files: expansions are copied only from your own KSP."/>
+              <TextBlock Text="While you play" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,6"/>
+              <CheckBox x:Name="HideWhilePlayingBox" Content="Hide the launcher while KSP is running, and bring it back when KSP closes" FontSize="14" Margin="0,0,0,16"
+                        Checked="HideWhilePlaying_Changed" Unchecked="HideWhilePlaying_Changed"/>
+              <TextBlock Text="Your data" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,6"/>
+              <TextBlock x:Name="DataWhere" TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource Muted}" Margin="0,0,0,8"/>
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                <Button x:Name="DataMoveBtn" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="DataMove_Click"/>
+                <Button Content="Open data folder" Style="{StaticResource Ghost}" Click="DataOpen_Click"/>
+              </StackPanel>
               <TextBlock Text="Uninstalling" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,6"/>
               <TextBlock TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource Muted}"
                          Text="Settings > Apps removes the launcher, its Start menu entry and nothing else. Your server list and settings (%APPDATA%\Conjunction) and your KSP folders stay until you delete them."/>

@@ -24,7 +24,7 @@ namespace Conjunction.Launcher
         public static bool IsInstalled => File.Exists(Exe);
 
         /// <summary>Copies this exe into place (replacing an older one), adds the shortcut and the Apps entry. Null on success.</summary>
-        public static string Install(string version)
+        public static string Install(string version, string args = "")
         {
             try
             {
@@ -35,7 +35,7 @@ namespace Conjunction.Launcher
                     File.Copy(Running, tmp, true);
                     if (File.Exists(Exe)) File.Replace(tmp, Exe, null); else File.Move(tmp, Exe);
                 }
-                MakeShortcut(Shortcut, Exe);
+                MakeShortcut(Shortcut, Exe, args);
                 using (var k = Registry.CurrentUser.CreateSubKey(UninstallKey))
                 {
                     k.SetValue("DisplayName", "Conjunction launcher");
@@ -70,7 +70,13 @@ namespace Conjunction.Launcher
             catch (Exception e) { return "Could not uninstall: " + e.Message; }
         }
 
-        private static void MakeShortcut(string lnk, string target)
+        /// <summary>Remakes the Start menu shortcut with new arguments (the KSP folder, when data lives there), if installed.</summary>
+        public static void UpdateShortcut(string args)
+        {
+            try { if (File.Exists(Shortcut) && IsInstalled) MakeShortcut(Shortcut, Exe, args); } catch (Exception) { }
+        }
+
+        private static void MakeShortcut(string lnk, string target, string args)
         {
             // WScript.Shell through late binding: no extra reference needed
             var t = Type.GetTypeFromProgID("WScript.Shell");
@@ -79,7 +85,7 @@ namespace Conjunction.Launcher
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(lnk));
                 dynamic sc = shell.CreateShortcut(lnk);
-                sc.TargetPath = target; sc.WorkingDirectory = Path.GetDirectoryName(target);
+                sc.TargetPath = target; sc.Arguments = args ?? ""; sc.WorkingDirectory = Path.GetDirectoryName(target);
                 sc.IconLocation = target + ",0"; sc.Description = "Conjunction: KSP multiplayer launcher";
                 sc.Save();
             }
