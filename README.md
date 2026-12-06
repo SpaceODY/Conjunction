@@ -386,6 +386,9 @@ paid or Patreon packs, come in through **Import folder** or **Import zip**: the 
 your own files into `GameData` (never `Squad` or `SquadExpansion`), never over a folder you installed by hand, and never
 downloads, uploads or shares them. The launcher does not decide what a server allows: each server checks your mods when
 you join.
+Engine-effect mods such as Waterfall draw other players' engine plumes too, since Conjunction sends each engine's
+throttle rather than its effects. With Firefly, other players' ships also show re-entry effects, worked out from how
+fast they are moving through the air.
 
 ## Hosting a server
 

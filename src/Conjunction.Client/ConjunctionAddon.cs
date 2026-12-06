@@ -103,7 +103,7 @@ namespace Conjunction
             Ghosts.Session = _session; Ghosts.Install();
             NationView.Session = _session;
             RaceBoard.Session = _session;
-            Permissions.Session = _session; SpawnLimits.Session = _session; TerrainPin.Session = _session; KjrPin.Session = _session; ModGroundColliders.Session = _session;
+            Permissions.Session = _session; SpawnLimits.Session = _session; TerrainPin.Session = _session; KjrPin.Session = _session; ModGroundColliders.Session = _session; FireflyFeed.Session = _session;
             try { TerrainPin.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Terrain detail hook failed: " + e); }
             try { SpawnLimits.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Launch limit hook failed (the server still checks): " + e); }
             try { Permissions.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Permission hooks failed (the rest works): " + e); }
@@ -179,7 +179,7 @@ namespace Conjunction
         /// <summary>Harness (conjui call LimitsProbe state|skip on|skip off): limits.md tests.</summary>
         private static string LimitsProbe(string what) => SpawnLimits.Probe(what ?? "state");
 
-        private void LateUpdate() { if (_universe != null) _universe.Servos.LateUpdate(); Guarded(ModGroundColliders.Update, "mod ground colliders"); }
+        private void LateUpdate() { if (_universe != null) _universe.Servos.LateUpdate(); Guarded(ModGroundColliders.Update, "mod ground colliders"); Guarded(FireflyFeed.Update, "Firefly feed"); }
 
         private void OnApplicationQuit() { _session.Disconnect(); }
         private void OnDestroy() { if (Instance == this) { UiDestroy(); _session.Disconnect(); Instance = null; } }
