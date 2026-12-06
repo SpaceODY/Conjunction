@@ -67,6 +67,8 @@
             <Button Content="Change folder" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="-6,4,0,0" Click="Folder_Click"/>
             <Button x:Name="ImportDlcBtn" Content="Import DLC" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="-6,0,0,0" Click="ImportDlc_Click"
                     ToolTip="Copy Making History and Breaking Ground from your own KSP (Steam, GOG or the KSP Store). Expansions are never downloaded."/>
+            <Button x:Name="PersonalBtn" Content="Personal mods" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="-6,0,0,0" Click="Personal_Click"
+                    ToolTip="Your own visual and sound mods (Scatterer, EVE, Waterfall …), kept on every server with your settings."/>
             <Button x:Name="ClearCacheBtn" Content="Clear download cache" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="-6,0,0,0" Click="ClearCache_Click"
                     ToolTip="Mod downloads and ModuleManager caches kept on this PC so switching servers is quick. Installed mods stay."/>
           </StackPanel>
@@ -214,6 +216,75 @@
             <Button x:Name="JoinCancel" Content="Cancel" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="JoinCancel_Click"/>
             <Button x:Name="LaunchBtn" Content="Start KSP" Style="{StaticResource Primary}" Click="Launch_Click"/>
           </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- personal mods: the player's own, kept on every server -->
+    <Grid x:Name="ModsOverlay" Background="#B3090D14" Visibility="Collapsed">
+      <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="680" Padding="28,24" VerticalAlignment="Center" MaxHeight="620">
+        <Border.Effect><DropShadowEffect BlurRadius="60" ShadowDepth="20" Direction="270" Color="#03060A" Opacity="0.55"/></Border.Effect>
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+          <TextBlock Text="Personal mods" FontFamily="{StaticResource Display}" FontSize="22" FontWeight="SemiBold"/>
+          <TextBlock Grid.Row="1" Margin="0,8,0,14" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="14"
+                     Text="Visual and sound mods you choose for yourself. They stay installed on every server, and your settings in them are never overwritten. Each server checks them when you join."/>
+          <StackPanel Grid.Row="2">
+            <TextBlock x:Name="MineHead" Text="On this KSP" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,0,0,6"/>
+            <ScrollViewer MaxHeight="132" VerticalScrollBarVisibility="Auto">
+              <ItemsControl x:Name="MineList">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Grid Margin="0,3">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontSize="14"/>
+                        <TextBlock Text="{Binding Detail}" Foreground="{StaticResource Muted}" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                      </StackPanel>
+                      <Button Grid.Column="1" Content="Remove" Style="{StaticResource Link}" Tag="{Binding Id}" Click="PersonalRemove_Click"/>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+            <TextBlock x:Name="MineEmpty" Text="None yet. Add one below, or import a mod you already have." Foreground="{StaticResource Muted}" FontSize="13.5"/>
+          </StackPanel>
+          <Grid Grid.Row="3" Margin="0,18,0,8">
+            <TextBox x:Name="ModSearch" TextChanged="ModSearch_TextChanged"/>
+            <TextBlock x:Name="ModSearchHint" Text="Search CKAN's mods" Foreground="{StaticResource Muted}" FontSize="14" IsHitTestVisible="False" VerticalAlignment="Center" Margin="12,0,0,0"/>
+          </Grid>
+          <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto" MinHeight="120">
+            <ItemsControl x:Name="ModResults">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid Margin="0,5">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                      <TextBlock Text="{Binding Name}" FontSize="14"/>
+                      <TextBlock Text="{Binding Detail}" Foreground="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="36"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="{Binding Action}" Style="{StaticResource Link}" Tag="{Binding Id}" IsEnabled="{Binding CanAdd}" VerticalAlignment="Center" Click="PersonalAdd_Click"/>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <TextBlock x:Name="ModsStatus" Grid.Row="5" Margin="0,12,0,0" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="13.5"/>
+          <Grid Grid.Row="6" Margin="0,18,0,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+              <Button x:Name="ImportFolderBtn" Content="Import folder" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="ImportFolder_Click"
+                      ToolTip="A mod you already have, such as a paid or Patreon pack: copied from your files, never downloaded or shared."/>
+              <Button x:Name="ImportZipBtn" Content="Import zip" Style="{StaticResource Ghost}" Click="ImportZip_Click"
+                      ToolTip="A mod you already have, such as a paid or Patreon pack: copied from your files, never downloaded or shared."/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+              <Button x:Name="ModsClose" Content="Close" Style="{StaticResource Ghost}" Click="ModsClose_Click"/>
+              <Button x:Name="ModsConfirm" Content="Download and install" Style="{StaticResource Primary}" Margin="8,0,0,0" Visibility="Collapsed" Click="ModsConfirm_Click"/>
+            </StackPanel>
+          </Grid>
         </Grid>
       </Border>
     </Grid>

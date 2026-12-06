@@ -82,6 +82,7 @@ namespace Conjunction.Launcher
                 {
                     if (row >= 0 && row < _items.Count) { List.SelectedIndex = row; StartJoin(_items[row]); }
                     else if (edit) OpenEditor(_items.Count > 0 ? _items[0] : null);
+                    else if (Array.IndexOf(a, "--mods") > 0) { int q = Array.IndexOf(a, "--mods"); if (q + 1 < a.Length && !a[q + 1].StartsWith("--")) ModSearch.Text = a[q + 1]; OpenPersonal(); }
                     else if (_items.Count > 0) List.SelectedIndex = 0;
                     return;
                 }
@@ -91,6 +92,7 @@ namespace Conjunction.Launcher
                     else { Launch_Click(null, null); return; }
                 }
                 if (click && step < 60 && !JoinCancel.IsEnabled) return;
+                if (ModsOverlay.Visibility == Visibility.Visible && (_catalog == null || ModResults.ItemsSource == null) && step < 60) return; // CKAN's list still loading
                 if (Array.IndexOf(a, "--showall") > 0 && step == 2 && ShowAllBtn.Visibility == Visibility.Visible) { ShowAll_Click(null, null); return; }
                 t.Stop();
                 var root = (FrameworkElement)Content;
@@ -451,6 +453,9 @@ namespace Conjunction.Launcher
             foreach (var f in untested) all.Add(new Line { Text = f.Text, Brush = B("Muted"), Glyph = "\uE946" });
             if (ready > 0) lines.Add(new Line { Text = Count(ready, "mod") + (_synced ? " synced" : " ready") + (ready == pack.Depends.Count ? ", everything the server lists." : "."), Brush = B("Good"), Glyph = "\uE73E" });
             if (untested.Count > 0) lines.Add(new Line { Text = Count(untested.Count, "mod") + " not yet tested with Conjunction. Most mods work; the host chose these.", Brush = B("Accent"), Glyph = "\uE946" });
+            var personal = found.Where(x => x.Status == "personal").ToList();
+            foreach (var f in personal) all.Add(new Line { Text = f.Text, Brush = B("Muted"), Glyph = "" });
+            if (personal.Count > 0) lines.Add(new Line { Text = Count(personal.Count, "personal mod") + " of yours come" + (personal.Count == 1 ? "s" : "") + " along. The server checks " + (personal.Count == 1 ? "it" : "them") + " when you join.", Brush = B("Muted"), Glyph = "" });
             _synced = false;
             ShowLines(lines, all);
             JoinStatus.Foreground = B("Muted");
@@ -485,7 +490,7 @@ namespace Conjunction.Launcher
             }
             _sync = null;
             // switching from another server: mods the launcher installed for it can come out (once per join)
-            var leftovers = _installed.Mods.Where(m => m.Source == "launcher" && pack.Find(m.Id) == null).ToList();
+            var leftovers = _installed.Mods.Where(m => m.Source == "launcher" && !m.Personal && pack.Find(m.Id) == null).ToList();
             if (leftovers.Count > 0 && !_tidied)
             {
                 JoinStatus.Text = "Your required mods match. " + leftovers.Count + " mod" + (leftovers.Count == 1 ? "" : "s") + " the launcher installed for another server can be removed (kept in its cache, so switching back is quick).";

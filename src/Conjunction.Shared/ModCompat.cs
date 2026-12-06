@@ -65,13 +65,15 @@ namespace Conjunction.Shared
         }
         public static bool IsDlc(string id) { return FindDlc(id) != null; }
 
-        /// <summary>Visual or interface-only mods: never part of the server's list, never refused.</summary>
+        /// <summary>
+        /// Popular visual or sound mods: suggestions for a player's personal mods, and the web admin's "visual" label. Not an
+        /// allowlist: the server decides on join whether any mod changes gameplay. (KER and MechJeb add parts: not here.)
+        /// </summary>
         public static readonly HashSet<string> VisualOnly = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "EnvironmentalVisualEnhancements", "EnvironmentalVisualEnhancements-HR", "Scatterer", "Scatterer-sunflare", "Scatterer-config",
-            "AstronomersVisualPack", "TUFX", "Deferred", "PlanetShine", "DistantObject", "TextureReplacer", "Chatterer",
-            "RocketSoundEnhancement", "Firefly", "HUDReplacer", "ZTheme", "KerbalEngineerRedux", "MechJeb2",
-            "EnvironmentalVisualEnhancements-Config", "EVE", "KER",
+            "Scatterer", "Scatterer-config", "Scatterer-sunflare", "EnvironmentalVisualEnhancements", "EnvironmentalVisualEnhancements-HR", "AstronomersVisualPack", "DistantObject", "Deferred", "TUFX",
+            "PlanetShine", "TextureReplacer", "Waterfall", "StockWaterfallEffects", "RocketSoundEnhancement",
+            "RocketSoundEnhancement-Config-Default", "Firefly", "Chatterer", "HUDReplacer", "ZTheme",
         };
 
         public static Blocked FindBlocked(string idOrFolder)
@@ -171,8 +173,13 @@ namespace Conjunction.Shared
                 if (m.Source == "dlc") continue; // part of KSP, not a mod
                 if (FindBlocked(m.Id) != null || (m.Folder.Length > 0 && FindBlocked(m.Folder) != null)) continue;
                 bool required = pack.Find(m.Id) != null;
-                bool visual = VisualOnly.Contains(m.Id) || (m.Folder.Length > 0 && VisualOnly.Contains(m.Folder));
-                if (!required && !visual)
+                if (!required && m.Personal)
+                {   // the player's own mod: the server checks on join whether it changes gameplay
+                    add(Level.Ok, m.Id, m.Name + (m.Version.Length > 0 ? " " + m.Version : "") + ": your own mod. The server checks it when you join.");
+                    f[f.Count - 1].Status = "personal";
+                    continue;
+                }
+                if (!required)
                 {
                     add(Level.Warn, m.Id, m.Id + " is installed but not on the server's list: if it adds parts or changes them, the server will refuse you.");
                     f[f.Count - 1].Status = "extra";
@@ -200,7 +207,12 @@ namespace Conjunction.Shared
     /// <summary>What a KSP folder has installed: KSP version and the mods in GameData (CKAN registry first, then folders).</summary>
     public sealed class InstalledMods
     {
-        public sealed class Mod { public string Id = "", Version = "", Folder = "", Source = ""; }
+        public sealed class Mod
+        {
+            public string Id = "", Version = "", Folder = "", Source = "";
+            public bool Personal;                         // the player's own mod (launcher Personal mods): kept across servers
+            public string Name => Id.StartsWith("import:", StringComparison.OrdinalIgnoreCase) ? Id.Substring(7) : Id;
+        }
         public string KspVersion = "";
         public readonly List<Mod> Mods = new List<Mod>();
 
@@ -232,7 +244,7 @@ namespace Conjunction.Shared
                     if (mods != null)
                         foreach (var kv in mods)
                         {
-                            var m = new Mod { Id = kv.Key, Source = "launcher", Version = MiniJson.Str(kv.Value, "version") ?? "" };
+                            var m = new Mod { Id = kv.Key, Source = "launcher", Version = MiniJson.Str(kv.Value, "version") ?? "", Personal = MiniJson.Str(kv.Value, "personal") == "true" };
                             var files = MiniJson.Arr(kv.Value, "files");
                             if (files != null)
                                 foreach (var o in files)

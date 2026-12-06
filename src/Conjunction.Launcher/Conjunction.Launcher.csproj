@@ -25,6 +25,7 @@
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Net.Http" />
+    <Reference Include="System.Windows.Forms" />
     <!-- ODY logo and the NASA wallpapers + credits: the same files as the web admin (Theme.md) -->
     <Resource Include="Assets/logo-192.png" />
     <Resource Include="Assets/ConjunctionLauncher.ico" />

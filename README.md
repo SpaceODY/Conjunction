@@ -267,6 +267,16 @@ play (Steam, GOG or the KSP Store, version 1.12), only reads that folder, and co
 `GameData/SquadExpansion/MakingHistory` and `Serenity` folders into your Conjunction KSP. It never overwrites or
 removes an expansion that is already there.
 
+**Personal mods (visual and sound mods you choose).** Scatterer, EVE, Distant Object, Deferred, TUFX, Waterfall,
+Rocket Sound Enhancement and the like are yours, not the server's. **Personal mods** in the launcher suggests popular
+visual mods and searches all of CKAN; what you add stays installed on every server, and switching servers never removes
+it. Config files you change (quality settings, profiles) are never overwritten: an update keeps your copy, and removing
+a mod keeps it in `ConjunctionLauncher/tweaks/` so adding the mod again puts it back. Mods you already have, such as
+paid or Patreon packs, come in through **Import folder** or **Import zip**: the launcher copies only mod folders from
+your own files into `GameData` (never `Squad` or `SquadExpansion`), never over a folder you installed by hand, and never
+downloads, uploads or shares them. The launcher does not decide what a server allows: each server checks your mods when
+you join.
+
 ## Hosting a server
 
 Full steps, including Linux with systemd and remote access: [Server Host Guide](docs/host-guide.md).

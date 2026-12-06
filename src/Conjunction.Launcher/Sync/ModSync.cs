@@ -22,8 +22,13 @@ namespace Conjunction.Launcher.Sync
         public sealed class Entry
         {
             public string Id = "", Version = "", Url = "", Sha256 = "";
+            public bool Personal;                                          // the player's own mod: server sync never removes it
             public readonly List<string> Files = new List<string>(); // relative to the KSP folder, '/' separators
+            /// <summary>SHA-256 of each text config file as installed; a file whose content differs was tweaked by the player and is kept.</summary>
+            public readonly Dictionary<string, string> Hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            public bool Imported => Id.StartsWith(ImportPrefix, StringComparison.OrdinalIgnoreCase);
         }
+        public const string ImportPrefix = "import:";
 
         public readonly Dictionary<string, Entry> Mods = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
 
@@ -42,6 +47,9 @@ namespace Conjunction.Launcher.Sync
                     var e = new Entry { Id = kv.Key, Version = MiniJson.Str(kv.Value, "version") ?? "", Url = MiniJson.Str(kv.Value, "url") ?? "", Sha256 = MiniJson.Str(kv.Value, "sha256") ?? "" };
                     var files = MiniJson.Arr(kv.Value, "files");
                     if (files != null) foreach (var f in files) if (f is string s) e.Files.Add(s);
+                    e.Personal = MiniJson.Str(kv.Value, "personal") == "true";
+                    var hashes = MiniJson.Obj(kv.Value, "hashes");
+                    if (hashes != null) foreach (var h in hashes) if (h.Value is string hv) e.Hashes[h.Key] = hv;
                     man.Mods[e.Id] = e;
                 }
             return man;
@@ -51,10 +59,15 @@ namespace Conjunction.Launcher.Sync
         {
             var mods = new Dictionary<string, object>();
             foreach (var e in Mods.Values.OrderBy(x => x.Id, StringComparer.OrdinalIgnoreCase))
-                mods[e.Id] = new Dictionary<string, object>
+            {
+                var o = new Dictionary<string, object>
                 {
                     { "version", e.Version }, { "url", e.Url }, { "sha256", e.Sha256 }, { "files", e.Files.Cast<object>().ToList() },
                 };
+                if (e.Personal) o["personal"] = true;
+                if (e.Hashes.Count > 0) o["hashes"] = e.Hashes.OrderBy(h => h.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(h => h.Key, h => (object)h.Value);
+                mods[e.Id] = o;
+            }
             string p = PathIn(kspDir), tmp = p + ".tmp";
             Directory.CreateDirectory(Path.GetDirectoryName(p));
             File.WriteAllText(tmp, MiniJson.Write(new Dictionary<string, object>
@@ -74,6 +87,7 @@ namespace Conjunction.Launcher.Sync
         public readonly List<Manifest.Entry> Unneeded = new List<Manifest.Entry>(); // launcher-installed mods this server does not use
         public readonly List<string> Errors = new List<string>();
         public readonly List<string> Notes = new List<string>();
+        public readonly HashSet<string> Personal = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // mods the player chose for themselves
         public bool Ok => Errors.Count == 0;
     }
 
@@ -136,12 +150,15 @@ namespace Conjunction.Launcher.Sync
                 }
             };
 
+            // the player's own mods stay whatever the server uses, and so does what they depend on
+            foreach (var e in man.Mods.Values) if (e.Personal) { if (e.Imported) used.Add(e.Id); else keep(e.Id); }
+
             foreach (var d in pack.Depends)
             {
                 if (string.Equals(d.Id, "Conjunction", StringComparison.OrdinalIgnoreCase)) continue; // ships with the launcher
                 if (ModCompat.FindBlocked(d.Id) != null) continue;                                 // Verify reports it
                 if (ModCompat.IsDlc(d.Id)) continue;                                               // paid expansion: Verify reports it, never downloaded
-                queue.Enqueue(new Want { Id = d.Id, Pin = d.Version, From = "the server" });
+                queue.Enqueue(new Want { Id = d.Id, Pin = d.Version, From = pack.Name == "personal" ? "your list" : "the server" });
             }
 
             while (queue.Count > 0)
@@ -257,7 +274,7 @@ namespace Conjunction.Launcher.Sync
     /// overwrite any file it did not install, then writes everything or nothing (removed files are kept aside until the
     /// install has succeeded) and records what it wrote in the manifest.
     /// </summary>
-    public sealed class ModInstaller
+    public sealed partial class ModInstaller
     {
         private readonly string _ksp, _kspFull;
         private readonly HttpClient _http;
@@ -316,7 +333,7 @@ namespace Conjunction.Launcher.Sync
                 if (err != null) return err;
                 files.Add(new KeyValuePair<CkanModule, string>(m, zip));
             }
-            return await Task.Run(() => Write(files, plan.Remove, man)).ConfigureAwait(false);
+            return await Task.Run(() => Write(files, plan.Remove, man, plan.Personal)).ConfigureAwait(false);
         }
 
         // ---- download + verify ----
@@ -496,11 +513,24 @@ namespace Conjunction.Launcher.Sync
 
         // ---- write ----
 
-        private string Write(List<KeyValuePair<CkanModule, string>> installs, List<Manifest.Entry> removes, Manifest man)
+        private string Write(List<KeyValuePair<CkanModule, string>> installs, List<Manifest.Entry> removes, Manifest man, ICollection<string> personal = null)
         {
             // 1. plan every file before touching anything
             var plans = new List<(CkanModule mod, string zip, List<KeyValuePair<string, string>> map)>();
             var removing = new HashSet<string>(removes.SelectMany(r => r.Files), StringComparer.OrdinalIgnoreCase);
+            // files the player tweaked: left in place when the mod is replaced, kept under ConjunctionLauncher/tweaks when it goes
+            var replacing = new HashSet<string>(installs.Select(kv => kv.Key.Id), StringComparer.OrdinalIgnoreCase);
+            var keepInPlace = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var tweakAside = new List<KeyValuePair<string, string>>(); // file -> tweaks copy
+            foreach (var r in removes)
+                foreach (var rel in r.Files)
+                    if (Tweaked(r, rel))
+                    {
+                        if (replacing.Contains(r.Id)) keepInPlace.Add(rel);
+                        else tweakAside.Add(new KeyValuePair<string, string>(rel, TweakPath(r.Id, rel)));
+                    }
+            removing.ExceptWith(keepInPlace);
+            removing.ExceptWith(tweakAside.Select(kv => kv.Key));
             var targets = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             try
             {
@@ -517,7 +547,7 @@ namespace Conjunction.Launcher.Sync
                     {
                         if (targets.TryGetValue(t.Value, out var other)) return kv.Key.Id + " and " + other + " both install " + t.Value + ".";
                         targets[t.Value] = kv.Key.Id;
-                        if (!removing.Contains(t.Value) && (File.Exists(Full(t.Value)) || Directory.Exists(Full(t.Value))))
+                        if (!removing.Contains(t.Value) && !keepInPlace.Contains(t.Value) && (File.Exists(Full(t.Value)) || Directory.Exists(Full(t.Value))))
                             return kv.Key + " would overwrite " + t.Value + ", which the launcher did not install. Delete it (or the mod it belongs to), then press Install again.";
                     }
                     plans.Add((kv.Key, kv.Value, map));
@@ -532,8 +562,20 @@ namespace Conjunction.Launcher.Sync
             // 2. old versions aside, new files in; any failure puts everything back
             string aside = Path.Combine(Manifest.DataDir(_ksp), "rollback", DateTime.UtcNow.Ticks.ToString());
             var moved = new List<KeyValuePair<string, string>>(); var written = new List<string>();
+            var restored = new List<string>(); // saved tweaks put back into a reinstalled mod
+            var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             try
             {
+                foreach (var kv in tweakAside)
+                {
+                    string full = Full(kv.Key);
+                    if (!File.Exists(full)) continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(kv.Value));
+                    if (File.Exists(kv.Value)) File.Delete(kv.Value);
+                    File.Move(full, kv.Value);
+                    moved.Add(new KeyValuePair<string, string>(full, kv.Value));
+                    _log("Kept your changes to " + kv.Key + " (in " + Path.Combine(Manifest.DataDir(_ksp), "tweaks") + ").");
+                }
                 foreach (var rel in removing)
                 {
                     string full = Full(rel);
@@ -549,8 +591,16 @@ namespace Conjunction.Launcher.Sync
                     using (var z = ZipFile.OpenRead(p.zip))
                         foreach (var t in p.map)
                         {
+                            if (keepInPlace.Contains(t.Value)) { hashes[t.Value] = ""; _log("Kept your changes to " + t.Value + "."); continue; }
                             string full = Full(t.Value);
                             Directory.CreateDirectory(Path.GetDirectoryName(full));
+                            string saved = TweakPath(p.mod.Id, t.Value);
+                            if (File.Exists(saved))
+                            {   // the player's tweaked copy from an earlier install of this mod
+                                File.Copy(saved, full, false); written.Add(full); restored.Add(saved); hashes[t.Value] = "";
+                                _log("Put back your changes to " + t.Value + ".");
+                                continue;
+                            }
                             var entry = z.GetEntry(t.Key);
                             using (var src = entry.Open())
                             using (var dst = new FileStream(full, FileMode.CreateNew))
@@ -558,6 +608,7 @@ namespace Conjunction.Launcher.Sync
                                 written.Add(full);
                                 CkanMeta.Copy(src, dst, entry.Length).Wait(); // never more than the zip declared
                             }
+                            if (IsConfig(t.Value, entry.Length)) hashes[t.Value] = Sha256(full);
                         }
                 }
             }
@@ -565,21 +616,25 @@ namespace Conjunction.Launcher.Sync
             {
                 foreach (var f in written) try { File.Delete(f); } catch (Exception) { }
                 PruneDirs(written);
-                foreach (var kv in moved) try { Directory.CreateDirectory(Path.GetDirectoryName(kv.Key)); File.Move(kv.Value, kv.Key); } catch (Exception) { }
+                foreach (var kv in moved) try { if (File.Exists(kv.Key)) continue; Directory.CreateDirectory(Path.GetDirectoryName(kv.Key)); File.Move(kv.Value, kv.Key); } catch (Exception) { }
                 return "Install failed, nothing was changed: " + e.Message;
             }
 
             // 3. record, then tidy up
+            var wasPersonal = new HashSet<string>(removes.Where(r => r.Personal).Select(r => r.Id), StringComparer.OrdinalIgnoreCase);
             foreach (var r in removes) man.Mods.Remove(r.Id);
             foreach (var p in plans)
             {
                 var e = new Manifest.Entry { Id = p.mod.Id, Version = p.mod.Version, Url = p.mod.Urls.FirstOrDefault() ?? "", Sha256 = p.mod.Sha256 ?? "" };
+                e.Personal = (personal != null && personal.Contains(e.Id)) || wasPersonal.Contains(e.Id);
                 e.Files.AddRange(p.map.Select(t => t.Value));
+                foreach (var t in p.map) if (hashes.TryGetValue(t.Value, out var h)) e.Hashes[t.Value] = h;
                 man.Mods[e.Id] = e;
             }
             man.Save(_ksp);
             PruneDirs(moved.Select(kv => kv.Key));
             try { Directory.Delete(aside, true); } catch (Exception) { }
+            foreach (var f in restored) try { File.Delete(f); } catch (Exception) { }
             foreach (var r in removes.Where(r => !plans.Any(p => p.mod.Id.Equals(r.Id, StringComparison.OrdinalIgnoreCase)))) _log("Removed " + r.Id + " " + r.Version + ".");
             foreach (var p in plans) _log("Installed " + p.mod + ".");
             if (Cache.RestoreMm(_ksp)) _log("Restored ModuleManager's cache for this mod set: KSP will start faster.");
@@ -594,13 +649,57 @@ namespace Conjunction.Launcher.Sync
             foreach (var id in ids.ToList())
             {
                 if (!man.Mods.TryGetValue(id, out var e)) continue;
-                foreach (var rel in e.Files) { string f = Full(rel); if (File.Exists(f)) { File.Delete(f); gone.Add(f); } }
+                foreach (var rel in e.Files)
+                {
+                    string f = Full(rel);
+                    if (!File.Exists(f)) continue;
+                    if (Tweaked(e, rel))
+                    {
+                        string to = TweakPath(id, rel);
+                        Directory.CreateDirectory(Path.GetDirectoryName(to));
+                        if (File.Exists(to)) File.Delete(to);
+                        File.Move(f, to);
+                        _log("Kept your changes to " + rel + " (in " + Path.Combine(Manifest.DataDir(_ksp), "tweaks") + ").");
+                    }
+                    else File.Delete(f);
+                    gone.Add(f);
+                }
                 man.Mods.Remove(id);
                 _log("Removed " + id + " " + e.Version + ".");
             }
             man.Save(_ksp);
             PruneDirs(gone);
             return null;
+        }
+
+        // ---- the player's tweaks ----
+
+        private static readonly string[] ConfigExt = { ".cfg", ".json", ".xml", ".ini", ".txt", ".settings" };
+        public const long MaxConfigBytes = 4L << 20;
+        /// <summary>A text config file a player might edit (quality settings, profiles): its hash is recorded at install.</summary>
+        public static bool IsConfig(string rel, long size)
+        {
+            return size <= MaxConfigBytes && ConfigExt.Any(x => rel.EndsWith(x, StringComparison.OrdinalIgnoreCase));
+        }
+        public static string Sha256(string path)
+        {
+            using (var fs = File.OpenRead(path)) using (var h = SHA256.Create())
+                return BitConverter.ToString(h.ComputeHash(fs)).Replace("-", "");
+        }
+        /// <summary>True when the player changed this file since the launcher installed it (or it was already theirs).</summary>
+        public bool Tweaked(Manifest.Entry e, string rel)
+        {
+            if (!e.Hashes.TryGetValue(rel, out var h)) return false;   // not a config, or recorded before hashes existed
+            string full = Full(rel);
+            if (!File.Exists(full)) return false;
+            try { return h.Length == 0 || !string.Equals(Sha256(full), h, StringComparison.OrdinalIgnoreCase); }
+            catch (Exception) { return true; }
+        }
+        /// <summary>Where a tweaked file of a removed mod is kept: ConjunctionLauncher/tweaks/&lt;mod&gt;/&lt;path&gt;.</summary>
+        public string TweakPath(string id, string rel)
+        {
+            string safe = new string(id.Select(c => char.IsLetterOrDigit(c) || c == '-' || c == '_' || c == '.' ? c : '_').ToArray());
+            return Path.Combine(Manifest.DataDir(_ksp), "tweaks", safe, rel.Replace('/', Path.DirectorySeparatorChar));
         }
 
         /// <summary>Deletes folders left empty, walking up from each file but never above the KSP folder or its top folders.</summary>
