@@ -243,13 +243,13 @@ namespace Conjunction.Server
             List<VesselRecord> gone = null;
             foreach (var v in _vessels.Values)
             {
-                if (!FactsOf(v).IsDebris) continue;
+                if (!CleanedLikeDebris(FactsOf(v))) continue; // debris, or a crewless wreck left at FLYING (ServerHost.Repair.cs)
                 if (v.LastWriteUs == 0) { v.LastWriteUs = now; continue; } // loaded from disk: its lifetime starts with this run
                 if (now - v.LastWriteUs < life || ControllerOf(v.Blob.Id) != null) continue;
                 (gone = gone ?? new List<VesselRecord>()).Add(v);
             }
             if (gone == null) return;
-            foreach (var v in gone) RemoveDebris(v);
+            foreach (var v in gone) { bool counted = !FactsOf(v).IsDebris; RemoveDebris(v); if (counted) UsageChanged(v.Owner); }
             Log("Debris cleanup: removed " + gone.Count + " piece(s) nobody had loaded for " + minutes + " min");
             _limitCounts.TryGetValue("debris-removed", out int n); _limitCounts["debris-removed"] = n + gone.Count;
         }

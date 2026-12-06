@@ -28,6 +28,11 @@ namespace Conjunction
         /// <summary>Vessels this client has reported. If one vanishes from the game, this client says so.</summary>
         private readonly HashSet<Guid> _reported = new HashSet<Guid>();
         private readonly List<Guid> _scratch = new List<Guid>();
+        // Synced vessels seen in this game (wreck fix 2026-12-06): one this client is the authority for (pilot, simulator,
+        // custodian, or free with Interact) that stock KSP destroys (on-rails pressure, crash through terrain, any Die) is
+        // reported as gone even if this client never sent it, else the server kept it and the digest re-sent it forever.
+        private readonly HashSet<Guid> _present = new HashSet<Guid>();
+        private float _nextPresentScan;
         private Guid _sentControl = Guid.Empty;
         private float _sceneLoadedAt, _nextTimeReport;
         private bool _hooked, _wasConnected, _seenGameScene;
@@ -105,7 +110,7 @@ namespace Conjunction
             GamePersistence.SaveGame(game, "persistent", HighLogic.SaveFolder, SaveMode.OVERWRITE);
             HighLogic.CurrentGame = game;
 
-            _nextSend.Clear(); _urgent.Clear(); _lastSent.Clear(); _reported.Clear();
+            _nextSend.Clear(); _urgent.Clear(); _lastSent.Clear(); _reported.Clear(); _present.Clear();
             _sentControl = Guid.Empty;
             _sceneLoadedAt = Time.realtimeSinceStartup;
             Warning = failed > 0 ? failed + " vessel(s) could not be loaded on this install" : "";
@@ -155,6 +160,7 @@ namespace Conjunction
             GameEvents.onVesselSituationChange.Add(OnSituation);
             GameEvents.onVesselRecovered.Add(OnRecovered);
             GameEvents.onVesselTerminated.Add(OnTerminated);
+            GameEvents.onVesselCreate.Add(OnVesselCreate);
             Restart.Hook();
             Bubble.Hook();
         }
@@ -171,6 +177,7 @@ namespace Conjunction
             GameEvents.onVesselSituationChange.Remove(OnSituation);
             GameEvents.onVesselRecovered.Remove(OnRecovered);
             GameEvents.onVesselTerminated.Remove(OnTerminated);
+            GameEvents.onVesselCreate.Remove(OnVesselCreate);
             Restart.Unhook();
             Bubble.Unhook();
         }
@@ -204,12 +211,15 @@ namespace Conjunction
         // Recovery and termination also happen from the space center and tracking station.
         private void OnRecovered(ProtoVessel pv, bool quick) { if (pv != null) RemoveOnServer(pv.vesselID, RemoveKind.Recover); }
         private void OnTerminated(ProtoVessel pv) { if (pv != null) RemoveOnServer(pv.vesselID, RemoveKind.Terminate); }
+        // Seen in flight 2026-12-06: stock destroys a received wreck ("crashed through terrain") within the same half second it
+        // was added, before the presence scan saw it: every vessel is noted as it is created.
+        private void OnVesselCreate(Vessel v) { if (Active && IsSynced(v)) _present.Add(v.id); }
 
         /// <summary>Tell the server a vessel no longer exists (ignored if another player is flying it).</summary>
         public void RemoveOnServer(Guid id, RemoveKind kind = RemoveKind.Gone)
         {
             if (!Active || (_session.ControlledByOther(id) && _session.DelegateOf(id) != _session.MyId)) return;
-            _reported.Remove(id); _nextSend.Remove(id); _urgent.Remove(id);
+            _reported.Remove(id); _present.Remove(id); _nextSend.Remove(id); _urgent.Remove(id);
             if (!_session.InUniverse || _session.State != SessionState.Connected) { _pendingRemoves.Add(id); return; } // sent after the reconnect (M6)
             _session.SendVesselRemove(id, kind);
             Debug.Log("[Conjunction] Vessel removed (" + kind + "): " + id);
@@ -376,7 +386,7 @@ namespace Conjunction
             _reconnecting = false; _pendingRemoves.Clear(); _gone.Clear();
             Active = false;
             Unhook();
-            _nextSend.Clear(); _urgent.Clear(); _lastSent.Clear(); _reported.Clear();
+            _nextSend.Clear(); _urgent.Clear(); _lastSent.Clear(); _reported.Clear(); _present.Clear();
             Warning = "";
             if (tellServer) _session.LeaveUniverse();
         }
@@ -405,6 +415,15 @@ namespace Conjunction
             int custodian = _session.CustodianOf(id); // nobody flies it: only its custodian reports it (free = first to report takes it)
             // ...and only with Interact on it: the server refuses Track-only writes (hardening), so do not send them
             return (custodian == 0 || custodian == _session.MyId) && _session.MyAccess(id) >= Access.Interact;
+        }
+
+        /// <summary>Same as MayReport, but a free vessel (no custodian) needs Manage: the server takes "gone" for it only from
+        /// its owner (else a refusal puts it back, stock destroys it again, and so on).</summary>
+        private bool MayReportGone(Guid id)
+        {
+            if (!MayReport(id)) return false;
+            if (_session.DelegateOf(id) != 0 || _session.ControllerOf(id) == _session.MyId || _session.CustodianOf(id) == _session.MyId) return true;
+            return _session.MyAccess(id) >= Access.Manage;
         }
 
         private static bool IsSynced(Vessel v)
@@ -595,10 +614,23 @@ namespace Conjunction
         /// </summary>
         private void DetectVanished()
         {
-            if (_reported.Count == 0) return;
             _scratch.Clear();
             foreach (var id in _reported) if (FlightGlobals.FindVessel(id) == null) _scratch.Add(id);
             for (int i = 0; i < _scratch.Count; i++) RemoveOnServer(_scratch[i]);
+            if (Time.realtimeSinceStartup < _nextPresentScan) return;
+            _nextPresentScan = Time.realtimeSinceStartup + 0.5f;
+            // Vessels I never sent but am the authority for, destroyed by stock since the last scan.
+            _scratch.Clear();
+            foreach (var id in _present) if (FlightGlobals.FindVessel(id) == null) _scratch.Add(id);
+            for (int i = 0; i < _scratch.Count; i++)
+            {
+                var id = _scratch[i]; _present.Remove(id);
+                if (_gone.Contains(id) || !MayReportGone(id)) continue;
+                Debug.Log("[Conjunction] Destroyed here (stock) while this game was its authority: " + id.ToString("N").Substring(0, 8) + ", reported as gone");
+                RemoveOnServer(id);
+            }
+            var all = FlightGlobals.Vessels;
+            for (int i = 0; i < all.Count; i++) { var v = all[i]; if (IsSynced(v) && !_gone.Contains(v.id)) _present.Add(v.id); }
         }
 
         // ---------------------------------------------------------------- remote vessels
@@ -622,7 +654,7 @@ namespace Conjunction
         private void ApplyRemove(Guid id, bool refused = false)
         {
             Ghosts.Forget(id);
-            Forget(id);
+            Forget(id); _present.Remove(id);
             _gone.Add(id);
             DropProto(id);
             var v = FlightGlobals.FindVessel(id);
@@ -729,6 +761,7 @@ namespace Conjunction
             else Debug.Log("[Conjunction] Adding vessel '" + blob.Name + "' " + blob.Id.ToString("N").Substring(0, 8));
             EnsureCrew(HighLogic.CurrentGame, node);
             HighLogic.CurrentGame.AddVessel(node);
+            _present.Add(blob.Id); // stock may destroy it before the next presence scan (DetectVanished)
         }
 
         /// <summary>

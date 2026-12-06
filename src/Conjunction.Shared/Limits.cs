@@ -61,8 +61,11 @@ namespace Conjunction.Shared
     /// <summary>What the limits need to know about one vessel, read from its ConfigNode text (one pass, no allocation per line).</summary>
     public sealed class VesselFacts
     {
-        public int Parts;
+        public int Parts, Crew;
         public string Type = "", Sit = "";
+        /// <summary>NaN / Infinity in the ORBIT node or the vessel's position (lat, lon, alt): a broken vessel (a wreck's NaN orbit
+        /// crashed another game and credited escape milestones, 2026-12-06). Never stored nor relayed.</summary>
+        public bool NonFinite;
         public HashSet<string> PartNames = new HashSet<string>(StringComparer.Ordinal);
 
         public bool IsDebris => Type == "Debris";
@@ -76,7 +79,7 @@ namespace Conjunction.Shared
         {
             var f = new VesselFacts();
             if (string.IsNullOrEmpty(text)) return f;
-            int depth = 0, i = 0, n = text.Length; string pending = null; bool inPart = false; int partDepth = -1;
+            int depth = 0, i = 0, n = text.Length; string pending = null; bool inPart = false, inOrbit = false; int partDepth = -1;
             while (i < n)
             {
                 int end = text.IndexOf('\n', i); if (end < 0) end = n;
@@ -84,8 +87,8 @@ namespace Conjunction.Shared
                 i = end + 1;
                 if (a == b) continue;
                 char c0 = text[a];
-                if (c0 == '{') { depth++; if (pending == "PART" && depth == 2) { inPart = true; partDepth = depth; f.Parts++; } pending = null; continue; }
-                if (c0 == '}') { if (inPart && depth == partDepth) inPart = false; depth--; pending = null; continue; }
+                if (c0 == '{') { depth++; if (pending == "PART" && depth == 2) { inPart = true; partDepth = depth; f.Parts++; } else if (pending == "ORBIT" && depth == 2) inOrbit = true; pending = null; continue; }
+                if (c0 == '}') { if (inPart && depth == partDepth) inPart = false; if (depth == 2) inOrbit = false; depth--; pending = null; continue; }
                 int eq = text.IndexOf('=', a, b - a);
                 if (eq < 0) { pending = text.Substring(a, b - a); continue; }
                 pending = null;
@@ -95,8 +98,21 @@ namespace Conjunction.Shared
                 if (depth == 1 && klen == 4 && string.CompareOrdinal(text, a, "type", 0, 4) == 0) f.Type = text.Substring(vs, b - vs);
                 else if (depth == 1 && klen == 3 && string.CompareOrdinal(text, a, "sit", 0, 3) == 0) f.Sit = text.Substring(vs, b - vs);
                 else if (inPart && depth == partDepth && klen == 4 && string.CompareOrdinal(text, a, "name", 0, 4) == 0) f.PartNames.Add(text.Substring(vs, b - vs));
+                else if (inPart && depth == partDepth && klen == 4 && string.CompareOrdinal(text, a, "crew", 0, 4) == 0 && vs < b) f.Crew++;
+                else if ((inOrbit && depth == 2 || depth == 1 && klen == 3 && (string.CompareOrdinal(text, a, "lat", 0, 3) == 0 || string.CompareOrdinal(text, a, "lon", 0, 3) == 0 || string.CompareOrdinal(text, a, "alt", 0, 3) == 0))
+                         && NotFinite(text, vs, b)) f.NonFinite = true;
             }
             return f;
+        }
+
+        /// <summary>"NaN", "Infinity", "-Infinity" (invariant culture output) or the infinity sign.</summary>
+        private static bool NotFinite(string t, int a, int b)
+        {
+            if (a < b && (t[a] == '-' || t[a] == '+')) a++;
+            int len = b - a;
+            return len == 3 && string.Compare(t, a, "NaN", 0, 3, StringComparison.OrdinalIgnoreCase) == 0
+                || len == 8 && string.Compare(t, a, "Infinity", 0, 8, StringComparison.OrdinalIgnoreCase) == 0
+                || len >= 1 && t[a] == (char)0x221E;
         }
     }
 

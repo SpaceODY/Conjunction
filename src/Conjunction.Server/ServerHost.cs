@@ -33,6 +33,9 @@ namespace Conjunction.Server
             // physics speed score; since when clearly faster than the player ranked above
             public int DockCredit; public long DockCreditUs; public double ResearchCredit; public long ResearchCreditUs; // limits.md
             public Dictionary<Guid, VesselState> LastStates = new Dictionary<Guid, VesselState>(); // anti-exploit teleport check
+            // Digest repairs of a vessel this game keeps losing (persistence.md "Repair cap"): digests in a row that lacked it, and
+            // the ones given up on (changedUT then): not re-sent until the vessel changes.
+            public Dictionary<Guid, int> Missing = new Dictionary<Guid, int>(); public Dictionary<Guid, double> GaveUp = new Dictionary<Guid, double>();
         }
 
         // Simulator preference (design.md §3 "fastest PC"): ids in order, best first. A newcomer joins at the end; two
@@ -482,6 +485,7 @@ namespace Conjunction.Server
                 {
                     if (!c.InUniverse) break;
                     string path = r.GetString(120); double ut = r.GetDouble(); byte kind = r.AvailableBytes > 0 ? r.GetByte() : (byte)0;
+                    if (double.IsNaN(ut) || double.IsInfinity(ut)) { NonFinite(c, "achievement " + path); break; }
                     var np = ProgressOf(c.Name);
                     string key = (kind == 1 ? "r:" : "c:") + path;
                     if (!Plain(path, "/") || np.Progress.Count >= MaxProgressEntries) break; // security: known shape, bounded
@@ -499,7 +503,8 @@ namespace Conjunction.Server
                 {
                     if (!c.InUniverse) break;
                     int seq = r.GetInt(); byte kind = r.GetByte(); double delta = r.GetDouble(); int reason = r.GetInt();
-                    if (seq <= SeqOf(c.Name) || double.IsNaN(delta) || double.IsInfinity(delta)) break;
+                    if (seq <= SeqOf(c.Name)) break;
+                    if (double.IsNaN(delta) || double.IsInfinity(delta)) { NonFinite(c, kind == 0 ? "funds" : kind == 1 ? "science" : "reputation"); break; }
                     _progressSeqs[c.Name] = seq;
                     var np = ProgressOf(c.Name);
                     // security (cheap part): gains per player are bounded per 10 minutes; a refused gain is logged and
@@ -571,6 +576,7 @@ namespace Conjunction.Server
                     if (seq <= SeqOf(c.Name)) break;
                     _progressSeqs[c.Name] = seq; // processed (also when refused below), so the client's ack moves on
                     // security: a plain "Folder/Name" id, a level in 0..1, a plausible price
+                    if (float.IsNaN(level) || float.IsInfinity(level) || double.IsNaN(paid) || double.IsInfinity(paid)) { NonFinite(c, "facility " + fid); break; }
                     if (!FacilityId(fid) || float.IsNaN(level) || level < 0f || level > 1f || double.IsNaN(paid) || paid < 0 || paid > 10000000) break;
                     var np = ProgressOf(c.Name);
                     float had; np.Facilities.TryGetValue(fid, out had);
@@ -651,12 +657,22 @@ namespace Conjunction.Server
                             c.Peer.Send(_writer, DeliveryMethod.ReliableOrdered); sent++;
                         }
                     }
+                    List<VesselRecord> lost = null;
                     foreach (var v in _vessels.Values)
-                        if (!held.Contains(v.Blob.Id) && Visible(c, v))
-                        {
-                            _writer.Reset(); _writer.Put((byte)MsgType.VesselUpdate); Wire.PutVessel(_writer, v.Blob);
-                            c.Peer.Send(_writer, DeliveryMethod.ReliableOrdered); sent++;
-                        }
+                    {
+                        var vid = v.Blob.Id;
+                        if (held.Contains(vid)) { c.Missing.Remove(vid); c.GaveUp.Remove(vid); continue; }
+                        if (!Visible(c, v)) continue;
+                        // A vessel this game keeps losing (stock destroyed it again, e.g. a wreck at FLYING on the ground) is not
+                        // re-sent forever: after MissingRepairLimit digests in a row it is removed or no longer re-sent to them.
+                        c.Missing.TryGetValue(vid, out int miss); c.Missing[vid] = ++miss;
+                        if (c.GaveUp.TryGetValue(vid, out double at)) { if (v.Blob.ChangedUT <= at) continue; c.GaveUp.Remove(vid); c.Missing[vid] = miss = 1; }
+                        if (miss > MissingRepairLimit) { (lost = lost ?? new List<VesselRecord>()).Add(v); continue; }
+                        _writer.Reset(); _writer.Put((byte)MsgType.VesselUpdate); Wire.PutVessel(_writer, v.Blob);
+                        c.Peer.Send(_writer, DeliveryMethod.ReliableOrdered); sent++;
+                    }
+                    if (lost != null) foreach (var v in lost) GiveUpRepair(c, v);
+                    if (c.Missing.Count > _vessels.Count) { var stale = new List<Guid>(); foreach (var k in c.Missing.Keys) if (!_vessels.ContainsKey(k)) stale.Add(k); foreach (var k in stale) { c.Missing.Remove(k); c.GaveUp.Remove(k); } }
                     _digests++;
                     if (sent + removed > 0) { _repairs += sent + removed; Log("Desync repaired for " + c.Name + ": sent " + sent + ", removed " + removed + " (client held " + n + ", server " + _vessels.Count + ")"); }
                     break;
@@ -672,6 +688,7 @@ namespace Conjunction.Server
                     VesselFacts facts;
                     try { facts = VesselFacts.Scan(VesselTools.Decode(blob.Data)); }
                     catch (Exception) { _badBlobs++; if (_badBlobs <= 5) Log(c.Name + " sent a vessel blob that does not inflate within the cap; refused"); break; }
+                    if (facts.NonFinite) { NonFinite(c, "vessel '" + blob.Name + "' " + blob.Id.ToString("N").Substring(0, 8) + " (NaN / Infinity in its orbit or position)"); break; }
                     if (_refused.Contains(blob.Id) && !_vessels.ContainsKey(blob.Id)) { SendRefusedRemove(c, blob.Id); break; } // limits.md: refused before
                     if (_gone.Contains(blob.Id))
                     {
@@ -725,7 +742,11 @@ namespace Conjunction.Server
                     // My nation / Anyone), unless the remover is simulating it right now (physics: it was destroyed or docked into
                     // another there; a deliberate recover or terminate is checked even then). Refused: their copy is put back.
                     var flier = ControllerOf(id);
-                    bool simulating = kind == RemoveKind.Gone && (flier != null ? (flier == c || flier.DelegateTo == c.Id) : rec.Custodian == c.Id && LevelOf(c.Name, id) >= Access.Interact);
+                    // Nobody flies it and nobody holds custody (free): its owner (Manage) may say it is gone (stock destroyed it in
+                    // their game: on-rails pressure, crash through terrain). Interact alone is not enough for a free vessel (security);
+                    // a copy that keeps vanishing elsewhere ends at the digest's repair cap (ServerHost.Repair.cs).
+                    var lvl = LevelOf(c.Name, id);
+                    bool simulating = kind == RemoveKind.Gone && (flier != null ? (flier == c || flier.DelegateTo == c.Id) : rec.Custodian == c.Id ? lvl >= Access.Interact : rec.Custodian == 0 && lvl >= Access.Manage);
                     if (!simulating && !Perm.MayRemove(kind, LevelOf(c.Name, id), NationOf(c.Name), NationOf(rec.Owner), rec.Rules))
                     {
                         string what = kind == RemoveKind.Recover ? "recover" : kind == RemoveKind.Terminate ? "terminate" : "remove";
@@ -847,7 +868,7 @@ namespace Conjunction.Server
                     if (owner == null && srec != null && srec.Custodian == c.Id && LevelOf(c.Name, sid) >= Access.Interact) ok = true;
                     if (!ok) break;
                     // Security: a state with NaN or impossible numbers is not passed on (it would break every receiver).
-                    if (data[0] == (byte)MsgType.State) { var chk = VesselState.Read(new NetDataReader(data, 1, data.Length)); if (!chk.Sane()) { c.BadStates++; break; } CheckTeleport(c, chk); }
+                    if (data[0] == (byte)MsgType.State) { var chk = VesselState.Read(new NetDataReader(data, 1, data.Length)); if (!chk.Sane()) { if (c.BadStates++ % 500 == 0) Log(c.Name + " sent an impossible vessel state (NaN / Infinity / out of range), refused (" + c.BadStates + ")"); break; } CheckTeleport(c, chk); }
                     // Security: a hidden vessel's motion goes only to players who may see it.
                     foreach (var other in _conns.Values)
                         if (other.InUniverse && other != c && (srec == null || Visible(other, srec))) other.Peer.Send(data, DeliveryMethod.Sequenced);

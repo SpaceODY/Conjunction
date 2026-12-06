@@ -426,7 +426,7 @@ VesselMover, HyperEdit, KAS, KIS. A mod leaves the list in the release that supp
 | `MaxPartsPerPlayer` | `-1` (auto) | Most parts in all of one player's vessels (debris not counted). Auto: 1500 public, no limit private |
 | `MaxPartsTotal` | `-1` (auto) | Most parts on the whole server, debris included. Auto: 8000 public, no limit private |
 | `MaxLaunches` / `LaunchWindowSeconds` | `-1` / `-1` (auto) | Launches per player per window. Auto: 3 per 120 s public, no limit private |
-| `DebrisMinutes` | `-1` (auto) | Debris nobody has loaded is removed after this many minutes. Auto: 5 public, kept private. `0` = keep |
+| `DebrisMinutes` | `-1` (auto) | Debris nobody has loaded is removed after this many minutes (so are crewless wrecks left in flight, which KSP destroys anyway). Auto: 5 public, kept private. `0` = keep |
 | `AntiExploit` | `auto` | `auto` (on when public), `on` or `off`: refuse vessels with parts the server's part list lacks, research only with the science paid, report impossible position jumps to the admin |
 
 The **reference install** is the first player who ever joins. Their KSP version, DLC and part set become the standard.
