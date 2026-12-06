@@ -374,7 +374,7 @@
           </ItemsControl>
           <TextBlock Text="Where your data is kept" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,16,0,4"/>
           <TextBlock x:Name="PrivacyWhere" TextWrapping="Wrap" FontSize="14"/>
-          <TextBlock Margin="0,16,0,0" FontSize="14"><Hyperlink NavigateUri="https://github.com/SpaceODY/Conjunction/blob/dev/PRIVACY.md" RequestNavigate="Link_Navigate" Foreground="{StaticResource Accent}">Read the full privacy notice</Hyperlink></TextBlock>
+          <TextBlock Margin="0,16,0,0" FontSize="14"><Hyperlink NavigateUri="https://github.com/SpaceODY/Conjunction/blob/HEAD/PRIVACY.md" RequestNavigate="Link_Navigate" Foreground="{StaticResource Accent}">Read the full privacy notice</Hyperlink></TextBlock>
           </StackPanel>
           </Grid>
           </ScrollViewer>

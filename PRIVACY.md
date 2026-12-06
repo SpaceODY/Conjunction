@@ -7,8 +7,6 @@ Conjunction has no accounts, no analytics and no tracking. SpaceODY does not run
 your game data. What there is to know is below: what stays on your PC, what a server you join sees, and the few
 outside services involved.
 
-Items that are not built yet are marked *(planned)*.
-
 - [Summary for players](#summary-for-players)
 - [Summary for server hosts](#summary-for-server-hosts)
 - [For players](#for-players)
@@ -111,9 +109,12 @@ GitHub issues are public.
 
 - Reads the list of mods from CKAN's open mod index on GitHub, and downloads each mod directly from its author's own
   download site. Those sites see your IP address, as with any download.
-- Asks servers on your list for their status (name, player count, version) before you join.
+- Asks servers on your list for their status (name, player count, version) before you join. Those servers see your IP
+  address. The same goes for servers in the public server list while you have it open.
 - **Update check:** once each time it starts, asks GitHub's public releases API whether a newer Conjunction release is
   out (GitHub sees your IP address and the launcher's version). Nothing is downloaded unless you press Update.
+- **Tested-mods list:** once each time it starts, downloads SpaceODY's signed list of mods tested with Conjunction
+  from this project's GitHub repository (GitHub sees your IP address).
 - Shows the public server list, if you open it ([below](#the-public-server-list)).
 
 ---
@@ -158,6 +159,8 @@ separately, and backups keep their copies until they are rotated out.
 - **Update check:** the server asks GitHub's public releases API for a newer version at most every 6 hours. GitHub sees
   your IP address. Turn it off with `UpdateCheck = false`.
 - **Mod search** in the web admin downloads CKAN's open mod index from GitHub.
+- **Tested-mods list:** at each start the server downloads SpaceODY's signed list of mods tested with Conjunction from
+  this project's GitHub repository. GitHub sees your IP address.
 
 ### The public server list
 
@@ -196,8 +199,10 @@ or abuses the list, but is not obliged to. Hosts are responsible for their serve
 | Each mod's download host | Launcher | Installing a mod you need | Your IP address |
 | GitHub releases API | Server | Update check, unless turned off | The server's IP address |
 | GitHub releases API | Launcher | Update check, at each start | Your IP address, launcher version |
+| GitHub (this project's repository) | Launcher, server | Tested-mods list, at each start | Your IP address |
 | GitHub issues | Players and hosts | Only when you open the form yourself | What you choose to submit |
 | Cloudflare (public server list) | Launcher, listed servers | Browsing the list; heartbeats from listed servers | IP addresses, the entries above |
+| Servers on your list or the public list | Launcher | Status checks before you join | Your IP address |
 | Cloudflare STUN | Servers and players using `punch` | Joining or hosting with punch | IP address and port |
 | playit.gg, Tailscale | Hosts and players who choose them | Always, while in use | Their own privacy policies apply |
 
@@ -206,8 +211,8 @@ Each service has its own privacy policy.
 ## Children
 
 Conjunction does not knowingly collect personal data from children under 13. SpaceODY collects no personal data
-from players; the public server list holds only what listed servers publish. Server hosts run their own communities and are responsible for who plays on their servers and for following
-the rules that apply to them.
+from players; the public server list holds only what listed servers publish. Server hosts run their own communities
+and are responsible for who plays on their servers and for following the rules that apply to them.
 
 ## Changes and contact
 
@@ -215,6 +220,7 @@ This notice changes with Conjunction; the date at the top says when.
 
 - **General questions:** open an [issue](https://github.com/SpaceODY/Conjunction/issues). Issues are public.
 - **Anything private** (a privacy request, a report about a public server list entry, or a security problem): use
-  GitHub's [private report form](https://github.com/SpaceODY/Conjunction/security/advisories/new). Only the maintainers can see it. See [SECURITY.md](SECURITY.md).
+  GitHub's [private report form](https://github.com/SpaceODY/Conjunction/security/advisories/new). Only the
+  maintainers can see it. See [SECURITY.md](SECURITY.md).
 - **Data on a server** is held by that server's host, not by SpaceODY. To have it removed, ask the host; they can use
   *Forget player*.

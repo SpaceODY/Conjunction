@@ -64,8 +64,7 @@ Options: `--data <folder>` and `--port <udp port>`. `--help` lists them and the 
 
 1. Make a folder, for example `C:\ConjunctionServer`, and put `ConjunctionServer.exe` in it.
 2. Double-click it, or run it from a terminal in that folder. On first start it creates `config.json` in the data folder (`data\servers\main` next to the program).
-3. **Write down the web admin password** printed in the console window on first start. It is shown only once
-   ([section 7](#7-the-web-admin-page)).
+3. Open the web admin page and set your own admin password ([section 7](#7-the-web-admin-page)).
 4. If Windows Firewall asks, allow it on **private** networks. If players join over the internet by port forwarding,
    allow inbound **UDP 7654**.
 5. Stop it with `stop` in its console, or by closing the window. Both save first.
@@ -110,7 +109,6 @@ Then:
 ```sh
 sudo systemctl daemon-reload
 sudo systemctl enable --now conjunction
-journalctl -u conjunction -b | grep "Web admin password"   # the first-start admin password
 journalctl -u conjunction -f                                # live log
 sudo systemctl stop conjunction                              # saves, then stops
 ```
@@ -156,6 +154,19 @@ hosting UDP, such as many campus networks, because players connect out over Tail
 
 > **Planned:** a TCP fallback for players on networks that block UDP entirely.
 
+**The public server list (optional).** A server is private unless you set `Public` to `true` and give a
+`PublicAddress`. It then appears in every launcher's public list with its name, address, player count and mods, for
+anyone to see and join, so set limits and rules first. `PublicAddress` is one of:
+
+- your playit.gg address or a domain (with `PublicPort` if it differs from the game port): only that is shown;
+- `auto`: the list shows the IP address your server connects from. For a home server that is **your home IP**; use it
+  only with port forwarding;
+- `punch`: joining without port forwarding. The list shows your home IP and the port your router opened, and relays
+  join requests to your server. It does not work behind every router.
+
+The log warns at start when `auto` or `punch` will publish your IP. [PRIVACY.md](../PRIVACY.md#the-public-server-list)
+says exactly what is listed.
+
 ## 6. Configuration
 
 Edit `<data>/config.json` and restart, or change settings live from the web admin page's Settings tab (most apply at
@@ -186,6 +197,9 @@ once; ones marked *restart* need a restart).
 | `DebrisMinutes` | `-1` (auto) | Debris nobody is flying near is removed after this many minutes. Auto: 5 public, kept private. `0` = keep |
 | `TerrainDetail` | `"auto"` | KSP terrain detail every player uses while connected: `Low`, `Default`, `High`, or `any` (each player keeps their own). Lower detail builds a coarser ground, so with `any` a landed vessel can sit a few cm higher or lower for one player than another. Auto = `High`. The in-game slider is locked while connected and the player's own setting returns when they leave |
 | `ModTerrainColliders` | `"off"` | Colliders that mods add to the ground, such as Parallax Continued's rocks and trees. `off` turns them off for every player while connected: a player without the mod has no rock there, so a crash against it would destroy a vessel that, for everyone else, hit nothing. Vessels then pass through such rocks. Set `on` only when every player must install the same mod (it is in your mod pack) with the same collision settings |
+| `Public` / `PublicAddress` / `PublicPort` | `false` / *(empty)* / `0` | Show the server in the public server list ([section 5](#5-letting-players-in)) |
+| `UpdateCheck` | `true` | Ask GitHub every 6 hours whether a newer release is out |
+| `AllowUpgrade` | `false` | Let the web admin page install a release ([section 10](#10-updates)) |
 | `AntiExploit` | `auto` | `auto` (on when listed publicly), `on` or `off`: refuse vessels with parts the server's part list lacks, research only with the science paid, report impossible position jumps to you (never an automatic kick) |
 
 **The reference install.** The first player who ever joins sets the standard: KSP version, DLC and part set. Others
@@ -200,11 +214,38 @@ may grow a station past the per-vessel limit. Limit hits and anti-exploit report
 
 Open **http://127.0.0.1:7655/** on the server machine.
 
-- **Password:** a random one is printed once on first start. Change it on the Settings tab, with the console command
-  `admin-password <new>` (8 characters or more), or by putting a new one in `AdminPassword` and restarting.
-- **Tabs:** status; players (online and past; kick, ban, unban, move to a nation); nations and the space-race board;
-  vessels and permissions (edit, reset, remove, restore removed vessels); backups; settings; a console that runs the
-  same commands as the server console; the live log.
+- **Password:** on first start it is `admin`. When you sign in with it, the page suggests your own (you can skip
+  that). Change it any time on the Settings tab, with the console command `admin-password <new>` (8 characters or
+  more), or by putting a new one in `AdminPassword` and restarting. If the page is opened to other machines while the
+  password is still `admin`, a banner says so until you dismiss it. **Set your own before you do that.**
+- **Tabs:** status and health counters; players (online and past; kick, ban, unban, move to a nation, forget); nations
+  and the space-race board; vessels and permissions (edit, reset, remove, restore removed vessels); backups; settings
+  (every `config.json` setting, applied at once unless marked *restart*); game rules; the required mods; a console that
+  runs the same commands as the server console; the live log.
+- **Game rules:** KSP's new-game difficulty screen for the whole universe: a preset (Easy, Normal, Moderate, Hard),
+  starting funds, science and reputation, rewards and penalties, crew respawn, re-entry heating, CommNet, G-force and
+  pressure limits, part upgrades and the other advanced settings, then every setting your mods add. Players get them
+  when they enter and whenever you save, and cannot change them in their game. Preset defaults and mod settings appear
+  once a player has joined (their game reports them).
+- **Safe to stream:** addresses (player IPs, ban ranges, the page's own address, the join password) are dotted out
+  everywhere, including the log and console, until you press *Show*, and they hide again on their own.
+- **Wallpaper:** the page sits over a NASA photo (public domain, credited in the corner); each release adds one. Pick
+  another on the Wallpaper tab, or upload your own JPEG, PNG or WebP (up to 5 MB, at least 640 x 360).
+- **Report an issue:** the sidebar button saves a diagnostics zip (version, OS, a settings summary and the recent log,
+  with player names, addresses, host names, paths and passwords removed) to `<data>/reports`, offers it for download
+  and opens GitHub's bug form.
+
+**Bans.** Choose what a ban blocks, in any mix:
+
+- **Identity** (the default): the name and the player's identity key, so a new name does not help.
+- **IP address or range** (`203.0.113.7`, `203.0.113.0/24`, IPv6 too). Players who come in through a tunnel such as
+  playit.gg all arrive from the tunnel's address on your machine, so the page refuses IP bans on it and warns when an
+  address is local or shared. Conjunction cannot see a player's real address through playit.gg.
+- **Machine:** the player's game sends a hash of its device ID, and the server hashes it again with its own random
+  salt, so the value means nothing on another server. A determined player can fake it: it is a deterrent, not proof.
+
+Each ban has a reason (shown to the player) and runs until lifted or for 1 hour to 30 days. Every ban, kick and lift is
+kept in the ban history with who did it.
 
 **From another computer.** The page is plain HTTP and listens only on the server itself by default. Reach it one of
 these ways, and never any other:
@@ -216,10 +257,8 @@ these ways, and never any other:
 
 **Never** bind it to a public address, port-forward 7655, or point a playit.gg tunnel at it.
 
-> **In testing:** a redesigned look for the admin page, and a Mods tab that arrives with the modpack.
-
-![The redesigned web admin page: Status](img/admin-status.jpg)
-*In testing: the redesigned admin page. On your first sign-in it explains what your server keeps about players.*
+![The web admin page: Status](img/admin-status.jpg)
+*On your first sign-in the page explains what your server keeps about players.*
 
 ![The first sign-in notice about players' data](img/admin-privacy.jpg)
 
@@ -259,20 +298,32 @@ Type these in the server console, in the web admin Console tab, or append them t
 Mod support is best effort. Stock KSP is always tested first, and a mod that works today is not guaranteed to keep
 working. See *What to expect* in the [README](../README.md#what-to-expect).
 
-**Today:** every player's KSP version, DLC and part set (after ModuleManager patches) are compared with the reference
-install when they join. `PartsCheck` decides whether a difference is refused, warned about, or ignored. Players install
-mods themselves.
+**Required mods (`<data>/modpack.ckan`).** The server tells each player's launcher which mods they need. Without this
+file it requires stock KSP 1.12.5 plus Conjunction (same version as the server), Harmony and ModuleManager. To require
+mods, either:
 
-> **In testing: the server modpack.** You describe the server's mods in `<data>/modpack.ckan`, a CKAN metapackage. The
-> easiest way to make one is CKAN's *Export modpack* on a KSP install set up the way you want. The Conjunction
-> launcher reads it before KSP starts, tells each player what is missing, wrong or extra, and can install the
-> missing mods through CKAN, each from its author's own download site. The server never hosts mod files.
->
-> - No `modpack.ckan`: stock KSP 1.12.5 with Conjunction, Harmony and ModuleManager.
-> - A mod in the pack that is broken or known to be incompatible with Conjunction: the server refuses to start and
->   names it.
->
-> This section will get full steps when it ships.
+- pick them on the web admin page's **Mods** tab (search CKAN's public list, choose a version or "newest that fits",
+  then *Publish list*); or
+- set up your own KSP with CKAN, use CKAN's *Export modpack*, and save the file as `<data>/modpack.ckan` (a CKAN
+  metapackage: each mod's CKAN identifier and exact version).
+
+The server only publishes the list; it never hosts mod files. Players' launchers install the listed mods from each
+author's own download site ([how mod sync works](launcher.md#how-mod-sync-works)). The server refuses to start if the
+file is broken or names a blocked mod. Once a list is published, it decides the part check: the launcher makes every
+player's `GameData` match it. Without one, the first player to join is the reference install (`PartsCheck`,
+[section 6](#6-configuration)).
+
+The Mods tab refuses blocked mods and mods that need one, labels look-only mods that players usually add themselves,
+and warns about mods not yet verified with Conjunction.
+
+**Expansions.** Making History and Breaking Ground may not be shared, so the launcher never installs them. The Mods tab
+has a switch for each: a required expansion goes into `modpack.ckan` as a dependency (`MakingHistory-DLC`,
+`BreakingGround-DLC`), and the server refuses players who do not have it. Having an expansion the server does not
+require is fine.
+
+**Blocked mods** (known not to work with Conjunction; no override): Principia, FMRS, KRASH, KSP Recall, KSP1 Retooled,
+LunaMultiplayer, DarkMultiPlayer, PhysicsRangeExtender, Kerbalism, Kerbal Construction Time, RP-1, BDArmory,
+VesselMover, HyperEdit, KAS, KIS. A mod leaves the list in the release that supports it.
 
 Physics mods are needed by every player: the Mods tab labels them *Needed by every player*. Kerbal Joint Reinforcement
 (`KerbalJointReinforcementContinued`, 3.9.0.0) is the first: list it and every player's launcher installs it; a player
@@ -304,7 +355,10 @@ the same collision settings.
 1. Check [which client works with which server](compatibility.md). Players and server work together when their protocol
    ranges overlap; the launcher marks servers it cannot join "Other version".
 2. Either let the web admin install the release (About, when `AllowUpgrade` is on: it downloads, checks the SHA-256 hash,
-   tests the new build on a copy of your data, makes a copy, swaps the program file and restarts), or by hand: `stop`
+   tests the new build on a copy of your data, makes a copy, swaps the program file and restarts; you type the admin
+   password first). The new version runs on trial: if it cannot start, or stops within a minute, the next start puts
+   the previous file back by itself. Under systemd it exits with code 75 to be started again, so use `Restart=always`
+   or `on-failure` in the unit. Or by hand: `stop`
    (or `sudo systemctl stop conjunction`), replace `ConjunctionServer(.exe)` and start it again. The data folder
    (`data/servers/main` next to the program) is never part of the download.
 3. On its first start a new version copies the data folder to `<data>/upgrade-backups/<time>-<old>-to-<new>/` before it

@@ -962,7 +962,7 @@
   function showApp(pw) { $("login").hidden = true; $("app").hidden = false; select(tab); loop(); loadUpdate().catch(() => {}); passwordCheck(pw); }
 
   // Host privacy notice: once at the first sign-in (before the password prompt), and from "About and privacy" any time.
-  const PRIVACY_URL = "https://github.com/SpaceODY/Conjunction/blob/dev/PRIVACY.md";
+  const PRIVACY_URL = "https://github.com/SpaceODY/Conjunction/blob/HEAD/PRIVACY.md";
   function bullets(items) { return h("ul", { class: "notice-list" }, items.map((t) => h("li", { text: t }))); }
   function privacyNotice(first, then) {
     const ok = h("button", { class: "primary", type: "submit" }, first ? "I understand" : "Close");

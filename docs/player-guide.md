@@ -28,14 +28,13 @@ see [status.md](status.md).*
 **Use a fresh KSP install that is only for Conjunction.** Conjunction replaces core parts of the game (time, saves,
 who runs the physics), so never add it to a KSP you play single-player saves on.
 
-1. Copy a clean **KSP 1.12.5** folder somewhere new, for example `KSP-Conjunction`. Owning the DLC (Making History,
-   Breaking Ground) is fine; the server decides which DLC everyone needs.
-2. Into that copy's `GameData` folder, add:
-   - `000_Harmony` ([HarmonyKSP](https://github.com/KSPModdingLibs/HarmonyKSP))
-   - `ModuleManager.x.y.z.dll` ([ModuleManager](https://github.com/sarbian/ModuleManager))
-   - `Conjunction` (from a Conjunction release)
-3. Add only the mods the server uses. Every player must have the same gameplay mods as the server, or the server
-   refuses the connection and says why.
+The **Conjunction launcher** does the install: point it at a clean copy of **KSP 1.12.5** and it adds Conjunction,
+[Harmony](https://github.com/KSPModdingLibs/HarmonyKSP) and [ModuleManager](https://github.com/sarbian/ModuleManager),
+and later the mods each server needs. Owning the DLC (Making History, Breaking Ground) is fine; the server decides
+which DLC everyone needs. [Getting started](getting-started.md) shows each step, and
+[The launcher and mods](launcher.md) explains what it does and where mods come from.
+
+Every player must have the same gameplay mods as the server, or the server refuses the connection and says why.
 
 **Your own look-only mods.** Visual and sound mods (plumes, clouds, re-entry effects, engine sounds) are yours to add in
 the launcher's *Personal mods*, on any server; other players do not need them. The quick list there shows mods
@@ -45,13 +44,8 @@ Anything not on the list gets a warning first: a mod that changes parts, vessels
 and if your vessel uses its parts the server says which of your mods they come from. Ground colliders that mods add
 (Parallax rocks and trees) are turned off while you are connected, unless the server says every player has the same mod.
 
-> **Planned:** there are no release downloads yet. Until the first release, Conjunction has to be built from source
-> ([building.md](dev/building.md)).
-
-> **In testing: the Conjunction launcher.** A small program that lists your servers, checks your mods against the
-> server's list, can install missing mods through [CKAN](https://github.com/KSP-CKAN/CKAN), and then starts KSP for
-> you. Once it ships, it becomes the way to start Conjunction. [Getting started](getting-started.md) shows it step by
-> step.
+> **In testing:** the launcher ships with the first beta release. Until that release is out, Conjunction has to be
+> built from source ([building.md](dev/building.md)).
 
 ## 2. Start the game
 
@@ -59,8 +53,6 @@ Start Conjunction from the **Conjunction launcher**: pick a server, let it check
 ([Getting started](getting-started.md) shows each step). If Harmony or ModuleManager is missing, Conjunction says which
 one and does not connect. KSP started any other way (the plain exe, Steam) shows *Please start KSP from the Conjunction
 launcher*.
-
-> **In testing:** the launcher and the main menu below are on the development branch, not in a release yet.
 
 ![The Conjunction main menu: server name, players online and ping under the KSP logo, then Enter Universe](img/ingame-main-menu.jpg)
 *The main menu. The server's address is never shown, only its name.*
@@ -111,6 +103,20 @@ Conjunction puts most of what it adds into KSP's own screens:
 *The Players tab. Player2 is 1 hour ahead, so their changed vessels are ghosts until you Sync.*
 
 The toolbar button's light shows the connection: green connected, amber connecting, red lost.
+
+Also worth knowing:
+
+- **The game never pauses.** Esc, the KSC menu, buildings and dialogs leave the clock running, as it does for everyone
+  else on the server.
+- **Nothing sensitive is on screen.** Server addresses, passwords and keys are never shown in game, so streaming or
+  sharing a screenshot is safe.
+- **Settings survive updates.** They live in `%APPDATA%\Conjunction\client` (Linux `~/.config/conjunction/client`,
+  macOS `~/Library/Application Support/Conjunction/client`), not in KSP. The chat key can be changed in `chat.cfg` there.
+- **Tracking Station filters:** a second row under the stock filter bar shows All, Mine, My nation, one button per
+  nation and a Player menu, each with a count. The list is grouped by nation and player, and the map's orbits follow
+  it. Vessels another player sees in a different time are tagged "(ghost)".
+- **The KSP window** shows the Conjunction icon and title, so you can tell it apart from plain KSP. Nothing on disk
+  changes.
 
 ### Privacy and your data
 

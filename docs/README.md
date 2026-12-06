@@ -20,6 +20,7 @@ Pick the guide that fits you:
 | Play for the first time | [Getting started](getting-started.md) |
 | Try it right now on SpaceODY's public server | [The official demo server](official-server.md) |
 | Learn how playing on a server works | [Player Guide](player-guide.md) |
+| Understand the launcher, mod sync and personal mods | [The launcher and mods](launcher.md) |
 | Run a server for your friends or community | [Server Host Guide](host-guide.md) |
 | Understand how Conjunction works, or contribute code | [Developer Docs](dev/README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | See what works today and what is still coming | [Feature status](status.md) |

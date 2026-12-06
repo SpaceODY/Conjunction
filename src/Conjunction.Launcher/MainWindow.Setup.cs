@@ -33,6 +33,7 @@ namespace Conjunction.Launcher
         {
             "Mods come only from CKAN's public index, downloaded from each mod's own site and checked against its published checksum, or from files you import yourself. Servers and other players never send you files.",
             "Those download sites, and CKAN's index on GitHub, see your IP address, as with any download.",
+            "At each start the launcher asks GitHub whether a newer Conjunction release is out and for SpaceODY's list of tested mods. GitHub sees your IP address.",
             "The public server list runs on Cloudflare, which sees your IP address when the launcher reads the list.",
             "Issue reports have names and addresses removed, and are sent only when you choose to send one.",
         };
