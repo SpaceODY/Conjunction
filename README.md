@@ -389,9 +389,9 @@ Use `reset-reference` after changing the server's mod set.
 | `reset-reference` | Forget the reference install |
 | `kick <player> [reason]` | Disconnect a player; they cannot rejoin for `KickMinutes` |
 | `ban <player> [reason]` / `unban <player or ban id>` | Ban a player (their name and their identity key, so a new name does not help) / lift a ban or kick. IP and machine bans are on the web admin page |
-| `identities` | The server's fingerprint and each player's key (or *old secret* for accounts not yet moved to a key) |
+| `identities` | The server's fingerprint and each player's key |
 | `rename <player> <new name>` | Rename a player everywhere (vessels, astronauts, nation, race board, bans) |
-| `release <player>` | Free an account whose owner lost their key or old secret: the next player to join with the name takes it |
+| `release <player>` | Free an account whose owner lost their key: the next player to join with the name takes it |
 | `bans` | List bans and kicks |
 | `admin-password <new>` | Set the web admin password (8 characters or more) |
 | `stop` | Save and shut down |

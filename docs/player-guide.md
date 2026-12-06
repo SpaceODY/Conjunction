@@ -1,6 +1,6 @@
 # Player Guide
 
-*Describes Conjunction 0.10.x. Items marked **Planned** or **In testing** are not in the current build;
+*Describes Conjunction 0.11.x. Items marked **Planned** or **In testing** are not in the current build;
 see [status.md](status.md).*
 
 > **Beta.** Conjunction is pre-release. Expect changes between versions, and a server's universe may need to be reset
@@ -105,10 +105,6 @@ it to join somewhere else as you. The server password is proved the same way and
 refuses to log you in and says so: someone may be in between. If the host tells you they reinstalled the server, press
 **Forget server key** and connect again.
 
-**Coming from Conjunction 0.10?** Your old identity secret is moved out of `settings.cfg` into the new identity file.
-The first time you join a server that knows your old name, your game proves it once with the old secret and the server
-moves your account to your key. After that the old secret is never used again.
-
 All traffic between you and the server is **encrypted**.
 
 ## 5. Nations
@@ -179,7 +175,7 @@ Open an issue with the [issue templates](https://github.com/SpaceODY/Conjunction
 - **Mod support request:** the mod, its version and link, and what goes wrong in multiplayer.
 
 Before you attach a log, open it and check it: `KSP.log` can contain your Windows user name in file paths, which you
-may want to replace. **Never attach `settings.cfg`.**
+may want to replace. **Never attach your identity key (`identity.cjid`).**
 
 Found a security problem? Report it with the [private report form](https://github.com/SpaceODY/Conjunction/security/advisories/new), not in a public issue.
 

@@ -26,7 +26,7 @@ Use the [issue templates](https://github.com/SpaceODY/Conjunction/issues/new/cho
 - `KSP.log` (lines with `[Conjunction]` matter most) and, for hosts, the server log.
 
 Check logs before you attach them: `KSP.log` can contain your user name in file paths. **Never attach
-`GameData/Conjunction/PluginData/settings.cfg`**: it holds your identity secret.
+`identity.cjid`**: it is your identity key.
 
 **Mod support requests** need the mod, its version and link, and what goes wrong in multiplayer.
 

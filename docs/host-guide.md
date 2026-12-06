@@ -1,6 +1,6 @@
 # Server Host Guide
 
-*Describes the Conjunction server 0.10.x (network protocol 15). Items marked **Planned** or **In testing** are not in
+*Describes the Conjunction server 0.11.x (network protocol 16). Items marked **Planned** or **In testing** are not in
 the current build; see [status.md](status.md).*
 
 > **Beta.** Conjunction is pre-release. Expect changes between versions, and a server's universe may need to be reset
@@ -223,9 +223,9 @@ Type these in the server console, in the web admin Console tab, or append them t
 | `reset-reference` | Forget the reference install |
 | `kick <player> [reason]` | Disconnect a player for `KickMinutes` |
 | `ban <player> [reason]` / `unban <player or ban id>` | Ban a player (by name and identity key) / lift a ban or kick. IP and machine bans are on the web admin page |
-| `identities` | The server's fingerprint and every player's key (*old secret* = a 0.10 account not moved to a key yet) |
+| `identities` | The server's fingerprint and every player's key |
 | `rename <player> <new name>` | Rename a player everywhere: vessels, grants, astronauts, nation, race board, bans |
-| `release <player>` | Free an account whose owner lost their key (or their 0.10 secret). The **next player to join with that name takes it**, with its vessels and astronauts: use it only when you know who that will be |
+| `release <player>` | Free an account whose owner lost their key. The **next player to join with that name takes it**, with its vessels and astronauts: use it only when you know who that will be |
 | `bans` | List bans and kicks |
 | `admin-password <new>` | Set the web admin password (not available from the web console) |
 | `stop` | Save and shut down |
@@ -258,10 +258,6 @@ Visual-only mods such as Scatterer and EVE are each player's own choice once mod
 3. Replace `ConjunctionServer(.exe)`. The data folder is elsewhere and is not touched.
 4. Start it again. Read the release notes for any new `config.json` settings; new ones are added with defaults.
 
-**Updating from 0.10 to 0.11 (identity keys):** nothing to do. Players' accounts move to their keys by themselves the
-first time each of them joins with 0.11 (their game proves the old secret once). `identities` shows who has not moved
-yet. If a player lost their old `settings.cfg`, `release <name>` lets them claim the name again with their new key.
-0.10 players cannot join a 0.11 server (and the other way round).
 
 ## 11. Backups and restoring
 

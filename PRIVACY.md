@@ -78,7 +78,7 @@ save chat; this notice will say exactly what is kept before chat is released. Li
 host can see it.
 
 **Encryption:** the game connection is encrypted, and the server proves its identity with its own key, so others on
-the network cannot read or change your traffic. Servers older than 0.11 are not encrypted.
+the network cannot read or change your traffic.
 
 ### What other players see
 
@@ -116,7 +116,7 @@ Windows and `~/.local/share/conjunction-server` on Linux.
 
 | Data | Kept |
 |---|---|
-| Player names, public identity keys (or hashes of 0.10 identity secrets not yet moved to a key), first and last seen times | As long as the universe exists |
+| Player names, public identity keys, first and last seen times | As long as the universe exists |
 | Each player's last IP address and salted PC ID, for bans | As long as the universe exists |
 | Vessels, astronauts, nations, progress, space-race records | As long as the universe exists; removed vessels are kept in `vessels/removed/` |
 | The server's own identity key (`server-identity.key`); keep it private and in your backups | Until you delete it |
