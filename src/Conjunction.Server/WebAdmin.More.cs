@@ -161,6 +161,22 @@ namespace Conjunction.Server
             switch (key)
             {
                 case "GET /api/mods": return Main(() => _host.AdminMods());
+                case "GET /api/game": return Main(() => _host.AdminGame());
+                case "POST /api/game":
+                {
+                    if (b.ValueKind != JsonValueKind.Object) return Response.Error(400, "JSON object");
+                    var values = new Dictionary<string, string>(StringComparer.Ordinal);
+                    JsonElement vs;
+                    if (b.TryGetProperty("values", out vs) && vs.ValueKind == JsonValueKind.Object)
+                        foreach (var p in vs.EnumerateObject())
+                        {
+                            if (values.Count >= GameSettings.MaxValues || p.Name.Length > 300) return Response.Error(400, "Too many settings");
+                            values[p.Name] = p.Value.ValueKind == JsonValueKind.Null ? null : p.Value.ValueKind == JsonValueKind.True ? "true" : p.Value.ValueKind == JsonValueKind.False ? "false"
+                                : p.Value.ValueKind == JsonValueKind.Number ? p.Value.GetRawText() : p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() : null;
+                        }
+                    string preset = Str(b, "preset");
+                    return Done(() => _host.SetGameSettings(preset, values, "web admin"));
+                }
                 case "GET /api/mods/search":
                 {
                     string q = QueryValue(req.Query, "q") ?? "";

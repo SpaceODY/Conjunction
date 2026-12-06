@@ -433,6 +433,7 @@ namespace Conjunction.Server
                         foreach (var kv in known.Scenarios)
                         { _writer.Reset(); _writer.Put((byte)MsgType.PlayerScenario); _writer.Put(kv.Key); _writer.Put(kv.Value.Length); _writer.Put(kv.Value); c.Peer.Send(_writer, DeliveryMethod.ReliableOrdered); }
                     BroadcastControl();
+                    SendGameSettings(c); // M10: the universe's difficulty settings, before the client builds its game
                     _writer.Reset(); _writer.Put((byte)MsgType.SnapshotEnd);
                     c.Peer.Send(_writer, DeliveryMethod.ReliableOrdered);
                     SendFeed(c.Name + " entered the universe (" + _vessels.Count + " vessels)");
@@ -501,6 +502,14 @@ namespace Conjunction.Server
                     else { np.Techs.Add(tech); Log(c.Name + " researched " + tech + " for " + NationKey(c.Name)); }
                     _universeDirty = true;
                     BroadcastProgress(c.Name);
+                    break;
+                }
+                case MsgType.SettingsSchema:
+                {
+                    int n = r.GetInt();
+                    if (n <= 0 || n > GameSettings.MaxSchemaBytes || n > r.AvailableBytes) break;
+                    var b = new byte[n]; r.GetBytes(b, n);
+                    OnSettingsSchema(c, b);
                     break;
                 }
                 case MsgType.PlayerScenario:

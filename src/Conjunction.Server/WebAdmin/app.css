@@ -298,3 +298,16 @@ button.reveal:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 input.masked, textarea.masked { -webkit-text-security: disc; text-security: disc; }
 .notice.banner { display: flex; justify-content: space-between; align-items: center; gap: 16px; max-width: none; }
 .row.end { justify-content: flex-end; }
+
+/* game rules */
+.game-row { display: grid; grid-template-columns: minmax(220px, 1.4fr) minmax(160px, .8fr) minmax(140px, .8fr); gap: 16px; align-items: center; padding: 10px 0 10px 12px; border-top: 1px solid var(--line); border-left: 3px solid transparent; }
+.game-row.changed { border-left-color: var(--accent); }
+.game-row.locked { opacity: .75; }
+.game-label { display: flex; flex-direction: column; gap: 2px; }
+.game-control { display: flex; align-items: center; gap: 8px; }
+.game-control input.num { width: 140px; }
+.game-meta { display: flex; gap: 10px; justify-content: flex-end; align-items: baseline; }
+h3.game-sub { font-size: 14px; font-weight: 600; color: var(--muted); margin: 18px 0 6px; }
+@media (max-width: 760px) { .game-row { grid-template-columns: 1fr; } .game-meta { justify-content: flex-start; } }
+details.card.history > summary h2::after { content: "  +"; color: var(--accent); font-weight: 400; }
+details.card.history[open] > summary h2::after { content: "  –"; }

@@ -67,8 +67,11 @@ namespace Conjunction.Shared
         KerbalReport = 36,  // C->S reliable: n x KerbalInfo (Owner ignored). New name = claimed for the sender; else owner only.
         // ---- M8: Breaking Ground robotics (R7) ----
         Poses = 37,         // both, sequenced: PoseSet. From whoever may send State for that vessel; relayed untouched.
-        PlayerScenario = 38 // both reliable: name, deflated SCENARIO node. A player's own game state kept by the server
+        PlayerScenario = 38, // both reliable: name, deflated SCENARIO node. A player's own game state kept by the server
                             // (Protocol.PlayerScenarios); sent back on entering.
+        // ---- M10: game settings from the web admin (GameSettings.cs) ----
+        GameSettings = 39,   // S->C reliable: preset, wantSchema, n x (node, field, value). In the snapshot and on every change.
+        SettingsSchema = 40  // C->S reliable: int length + deflated JSON (SettingsSchema), only when asked
     }
 
     /// <summary>

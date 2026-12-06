@@ -299,6 +299,15 @@
         table(["Backup", "Vessels", "Made"], b.backups.map((x) => h("tr", null, h("td", { class: "mono", text: x.name }), h("td", { class: "mono", text: x.vessels }), h("td", { text: fmtDate(x.made) }))), "No backups yet.")));
     },
 
+    async game(el) {
+      if (gameState.dirty && el.childElementCount) return;
+      const g = await api("/api/game");
+      gameState.server = g; gameState.preset = g.preset; gameState.values = {};
+      for (const n of g.nodes) for (const f of n.fields) if (f.value != null && !f.locked) gameState.values[f.key] = f.value;
+      gameState.start = Object.assign({}, g.start); gameState.dirty = false;
+      drawGame(el);
+    },
+
     async settings(el) {
       if (el.contains(document.activeElement) && el.childElementCount) return; // do not wipe what is being typed
       const s = await api("/api/settings");
@@ -525,6 +534,107 @@
           onclick: () => { modState.draft.push({ id: x.id, name: x.name, version: pick.version, versions: x.versions, level: x.level, text: x.text, inCkan: true }); markDirty(); } }, "Add")));
     })));
   }
+  // ------------------------------------------------------------------ game rules (KSP's new-game difficulty screen)
+  const gameState = { server: null, preset: "Normal", values: {}, start: {}, dirty: false, open: {} };
+  const MODE_WORD = { career: "Career", science: "Science", sandbox: "Sandbox" };
+  function shown(f, v) { // value as the page shows it (percent fields as %)
+    if (v == null || v === "") return "";
+    const n = Number(v); return f.percent && isFinite(n) ? String(Math.round(n * 1000) / 10) : String(v);
+  }
+  function stored(f, text) { const n = Number(text); return f.percent ? String(n / 100) : String(n); }
+  function defaultText(f) {
+    if (f.default == null) return "";
+    if (f.kind === "bool") return "Default: " + (String(f.default).toLowerCase() === "true" ? "on" : "off");
+    return "Default: " + shown(f, f.default) + (f.percent ? "%" : "");
+  }
+  function gameDirty() { gameState.dirty = true; const b = $("game-save"); if (b) b.disabled = false; const n = $("game-note"); if (n) n.hidden = false; }
+  function settingRow(f) {
+    const has = Object.prototype.hasOwnProperty.call(gameState.values, f.key);
+    const cur = f.locked ? f.value : has ? gameState.values[f.key] : f.default;
+    let control;
+    if (f.kind === "bool" && cur == null) {
+      // The preset's value is not known yet (no player has joined): do not pretend it is off.
+      control = h("select", { "aria-label": f.title }, h("option", { value: "", text: "Preset's value" }), h("option", { value: "true", text: "On" }), h("option", { value: "false", text: "Off" }));
+      control.addEventListener("change", () => { if (control.value === "") delete gameState.values[f.key]; else gameState.values[f.key] = control.value; gameDirty(); row.classList.add("changed"); });
+    } else if (f.kind === "bool") {
+      control = h("input", { type: "checkbox", checked: String(cur).toLowerCase() === "true", disabled: f.locked, "aria-label": f.title });
+      control.addEventListener("change", () => { gameState.values[f.key] = control.checked ? "true" : "false"; gameDirty(); row.classList.add("changed"); });
+    } else if (f.kind === "enum") {
+      control = h("select", { disabled: f.locked, "aria-label": f.title }, f.options.map((o) => h("option", { value: o, text: o })));
+      if (cur != null) control.value = cur;
+      control.addEventListener("change", () => { gameState.values[f.key] = control.value; gameDirty(); row.classList.add("changed"); });
+    } else if (f.kind === "string") {
+      control = h("input", { value: cur || "", disabled: f.locked, "aria-label": f.title });
+      control.addEventListener("input", () => { gameState.values[f.key] = control.value; gameDirty(); row.classList.add("changed"); });
+    } else {
+      const lo = f.max > f.min ? (f.percent ? f.min * 100 : f.min) : null, hi = f.max > f.min ? (f.percent ? f.max * 100 : f.max) : null;
+      control = h("input", { type: "number", step: "any", min: lo, max: hi, value: shown(f, cur), placeholder: cur == null ? "preset" : "", disabled: f.locked, "aria-label": f.title, class: "num" });
+      control.addEventListener("input", () => { if (control.value === "") delete gameState.values[f.key]; else gameState.values[f.key] = stored(f, control.value); gameDirty(); row.classList.add("changed"); });
+    }
+    const range = f.kind !== "bool" && f.max > f.min ? (f.percent ? f.min * 100 + "–" + f.max * 100 + "%" : f.min + "–" + f.max) : "";
+    const reset = has && !f.locked ? h("button", { class: "reveal", type: "button", onclick: () => { delete gameState.values[f.key]; gameDirty(); drawGame($("tab-game")); } }, "Reset") : null;
+    const row = h("div", { class: "game-row" + (has && !f.locked ? " changed" : "") + (f.locked ? " locked" : "") },
+      h("div", { class: "game-label" }, h("b", { text: f.title }),
+        h("span", { class: "muted small", text: f.locked ? f.lockedWhy : [f.tip, f.newGameOnly ? "Applies when players next enter." : ""].filter(Boolean).join(" ") })),
+      h("div", { class: "game-control" }, control, f.percent && f.kind !== "bool" ? h("span", { class: "muted", text: "%" }) : null),
+      h("div", { class: "game-meta muted small" }, f.locked ? "Set by Conjunction" : defaultText(f) || range, reset));
+    return row;
+  }
+  function settingCard(title, nodes, hint, collapsible, key) {
+    const rows = nodes.flatMap((n) => [nodes.length > 1 ? h("h3", { class: "game-sub", text: n.title }) : null, ...n.fields.map(settingRow)]);
+    if (!collapsible) return h("div", { class: "card" }, h("h2", { text: title }), hint ? h("p", { class: "hint", text: hint }) : null, rows);
+    const changed = nodes.reduce((a, n) => a + n.fields.filter((f) => !f.locked && Object.prototype.hasOwnProperty.call(gameState.values, f.key)).length, 0);
+    const d = h("details", { class: "card history" }, h("summary", null, h("h2", { text: title + (changed ? " (" + changed + " changed)" : "") })), hint ? h("p", { class: "hint", text: hint }) : null, rows);
+    d.open = !!gameState.open[key]; d.addEventListener("toggle", () => { gameState.open[key] = d.open; });
+    return d;
+  }
+  function drawGame(el) {
+    const g = gameState.server;
+    const by = (s) => g.nodes.filter((n) => n.section === s);
+    const preset = h("select", { "aria-label": "Difficulty preset" }, g.presets.map((p) => h("option", { value: p, text: p })));
+    preset.value = gameState.preset;
+    preset.addEventListener("change", async () => {
+      const n = Object.keys(gameState.values).length;
+      if (n && !(await ask("Switch to " + preset.value + "?", "Your " + n + " changed settings go back to the " + preset.value + " preset's values.", null, "Switch"))) { preset.value = gameState.preset; return; }
+      gameState.preset = preset.value; gameState.values = {}; gameDirty(); drawGame(el);
+    });
+    const startIn = (k, label) => {
+      const i = h("input", { type: "number", step: "any", min: "0", value: gameState.start[k], class: "num", "aria-label": label });
+      i.addEventListener("input", () => { gameState.start[k] = Number(i.value); gameDirty(); });
+      return h("div", { class: "game-row" }, h("div", { class: "game-label" }, h("b", { text: label }), h("span", { class: "muted small", text: "What each nation starts with." })), h("div", { class: "game-control" }, i), h("div"));
+    };
+    const changed = Object.keys(gameState.values).length;
+    const head = h("div", { class: "card" },
+      h("div", { class: "row between" },
+        h("div", null, h("h2", { text: (MODE_WORD[g.mode] || g.mode) + " universe" }),
+          h("p", { class: "muted small", text: changed ? changed + " setting" + (changed === 1 ? "" : "s") + " changed from " + gameState.preset + "." : "Every setting is the " + gameState.preset + " preset's." })),
+        h("div", { class: "row" }, h("label", { class: "row" }, h("span", { class: "muted", text: "Preset" }), preset),
+          h("button", { class: "primary", id: "game-save", disabled: !gameState.dirty, onclick: saveGame }, "Save"))),
+      h("p", { class: "notice", id: "game-note", hidden: !gameState.dirty, text: "Not saved yet. Players in the universe get the new rules as soon as you save." }),
+      !g.reported ? h("p", { class: "hint", text: "Default values" + (g.modsListed ? " and your mods' settings" : "") + " show up after the first player joins: their game tells the server. Until then, anything you leave alone follows the preset." }) : null,
+      h("p", { class: "hint", text: "Players cannot change these in their game. Game mode is under Settings." }));
+    const basic = by("basic");
+    const basicCard = h("div", { class: "card" }, h("h2", { text: "Basic" }),
+      g.mode === "career" || g.mode === "science" ? [startIn("funds", "Starting funds"), startIn("science", "Starting science"), startIn("reputation", "Starting reputation")].slice(g.mode === "career" ? 0 : 1, g.mode === "career" ? 3 : 2) : null,
+      basic.flatMap((n) => [h("h3", { class: "game-sub", text: n.title }), ...n.fields.map(settingRow)]));
+    const mods = by("mod");
+    const modGroups = {};
+    for (const n of mods) (modGroups[n.modSection || n.title] = modGroups[n.modSection || n.title] || []).push(n);
+    el.replaceChildren(head, basicCard,
+      settingCard("Advanced", by("advanced"), "", true, "advanced"),
+      settingCard("CommNet", by("commnet"), "Only matters while CommNet is on.", true, "commnet"),
+      Object.keys(modGroups).map((k) => settingCard(k, modGroups[k], "From a mod on this server's list.", true, "mod:" + k)));
+  }
+  async function saveGame() {
+    const g = gameState.server;
+    try {
+      await api("/api/game", { preset: gameState.preset, values: gameState.values });
+      const s = { StartFunds: gameState.start.funds, StartScience: gameState.start.science, StartReputation: gameState.start.reputation };
+      if (s.StartFunds !== g.start.funds || s.StartScience !== g.start.science || s.StartReputation !== g.start.reputation) await api("/api/settings", { values: s });
+    } catch (e) { return toast(e.message, true); }
+    gameState.dirty = false; toast("Game rules saved"); refresh();
+  }
+
   function markDirty() { modState.dirty = true; const el = $("tab-mods"); el.replaceChildren(modListCard(modState.server), dlcCard(modState.server), modSearchCard(modState.server)); }
   function dlcCard(m) {
     const rows = m.dlc.map((d) => {

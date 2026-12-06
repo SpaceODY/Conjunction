@@ -156,6 +156,9 @@ namespace Conjunction.Server
         /// <summary>The common universe clock, seconds. Runs in real time only while someone is in the universe (R1).</summary>
         public double CommonTime { get; set; }
 
+        /// <summary>M10: the difficulty preset and the owner's changes (Game settings tab), applied by every client.</summary>
+        public GameSettingsState GameSettings { get; set; } = new GameSettingsState();
+
         /// <summary>M7: nations by name (case-insensitive).</summary>
         /// <summary>M7: the space-race board, first nation per stock milestone path, in the order they happened.</summary>
         public List<RaceFirstRecord> Firsts { get; set; } = new List<RaceFirstRecord>();

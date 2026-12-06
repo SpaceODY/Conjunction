@@ -359,6 +359,11 @@ The server serves a management page from the same process. Open **http://127.0.0
   that). Change it any time on the Settings tab, with `admin-password <new>`, or by typing it into `AdminPassword` in
   `config.json` and restarting. If the page is opened to other machines while the password is still `admin`, a banner
   says so until you dismiss it.
+- **Game rules:** KSP's new-game difficulty screen for the whole universe: a preset (Easy, Normal, Moderate, Hard),
+  starting funds, science and reputation, rewards and penalties, crew respawn, re-entry heating, CommNet and re-entry
+  blackout, G-force and pressure limits, part upgrades and the rest of the advanced settings, then every setting your
+  mods add. Players get them when they enter and whenever you save, and cannot change them in their game. Each
+  setting's default per preset, and the mods' settings, appear once a player has joined (their game reports them).
 - **Safe to stream:** addresses (player IPs, ban ranges, the page's own network address, the join password) are dotted
   out everywhere, including the log and console, until you press *Show*, and they hide again on their own.
 - **Tabs:** status and health counters; players (online and everyone who has played, kick, ban, unban, move to a
