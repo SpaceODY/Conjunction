@@ -61,5 +61,5 @@ universe, take things it has no rights to, or reach the host machine.
 
 ## Reporting a vulnerability
 
-Please do not post details publicly. Open an [issue](https://github.com/SpaceODY/Conjunction/issues) that only says
-*security*, and you will be contacted for the details.
+Please do not post details publicly. Report it with GitHub's [private report form](https://github.com/SpaceODY/Conjunction/security/advisories/new); see
+[SECURITY.md](../../SECURITY.md).

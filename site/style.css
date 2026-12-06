@@ -70,7 +70,7 @@ body.home .layout, .layout:not(:has(.toc)) { grid-template-columns: var(--side-w
 }
 .brand { display: flex; align-items: center; gap: 12px; padding: 0 22px 22px; color: var(--text); }
 .brand:hover { text-decoration: none; }
-.brand img { border-radius: 8px; }
+.brand img { display: block; }
 .brand span { display: flex; flex-direction: column; line-height: 1.25; }
 .brand b { font: 600 17px var(--display); }
 .brand small { color: var(--muted); font-size: 12.5px; }

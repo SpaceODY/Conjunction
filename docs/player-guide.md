@@ -181,7 +181,7 @@ Open an issue with the [issue templates](https://github.com/SpaceODY/Conjunction
 Before you attach a log, open it and check it: `KSP.log` can contain your Windows user name in file paths, which you
 may want to replace. **Never attach `settings.cfg`.**
 
-Found a security problem? Open an issue that only says *security*, without details, and you will be contacted.
+Found a security problem? Report it with the [private report form](https://github.com/SpaceODY/Conjunction/security/advisories/new), not in a public issue.
 
 ## 10. Content from other players
 
@@ -192,8 +192,7 @@ Server names, player names, nation names, vessel names and, once it arrives, cha
 - **Each person is responsible for what they post,** and each host for their own server and its rules. Hosts can
   kick and ban players.
 - If someone on a server bothers you, leave the server and tell its host. To report a server on the public server
-  list that breaks the law, open an [issue](https://github.com/SpaceODY/Conjunction/issues) that only says *list*,
-  and you will be contacted.
+  list that breaks the law, use the [private report form](https://github.com/SpaceODY/Conjunction/security/advisories/new).
 
 > **Planned: chat.** A chat window with two tabs, **Global** (everyone on the server) and **Nation** (your nation
 > only). It may come with a simple word filter that runs on your own PC, which you can turn on; a filter like that

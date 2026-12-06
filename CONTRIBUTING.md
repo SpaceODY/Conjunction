@@ -33,7 +33,7 @@ Check logs before you attach them: `KSP.log` can contain your user name in file 
 **Feature ideas:** describe the problem it solves for players or hosts, not only the solution. Check
 [status.md](docs/status.md) first; it may already be planned.
 
-**Security problems:** do not post details. Open an issue that only says *security* and you will be contacted.
+**Security problems:** do not post details in public. Use the [private report form](https://github.com/SpaceODY/Conjunction/security/advisories/new); see [SECURITY.md](SECURITY.md).
 
 ## Pull requests
 

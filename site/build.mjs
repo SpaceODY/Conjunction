@@ -31,6 +31,7 @@ const NAV = [
     { src: 'docs/status.md', label: 'Feature status' },
     { src: 'PRIVACY.md', label: 'Privacy' },
     { src: 'TRADEMARKS.md', label: 'Trademarks' },
+    { src: 'SECURITY.md', label: 'Security' },
     { src: 'CONTRIBUTING.md', label: 'Contributing' },
   ] },
   { group: 'Developers', items: [
@@ -178,7 +179,7 @@ function shell({ src, title, body, toc = [], home = false }) {
 <div class="layout">
   <nav class="side" aria-label="Documentation">
     <a class="brand" href="${relTo(out, 'index.html')}">
-      <img src="${up}logo-96.png" alt="" width="36" height="36">
+      <img src="${up}mod-logo.png" alt="" width="36" height="36">
       <span><b>Conjunction</b><small>Documentation · Beta</small></span>
     </a>
     <details class="nav-toggle">
@@ -295,7 +296,7 @@ for (const page of PAGES) {
 }
 
 fs.copyFileSync(path.join(SITE, 'style.css'), path.join(OUT, 'assets/style.css'));
-for (const f of ['logo-96.png', 'logo-192.png', 'favicon-32.png', 'favicon-180.png', 'earthrise.jpg', 'bahamas-2024.jpg'])
+for (const f of ['mod-logo.png', 'favicon-32.png', 'favicon-180.png', 'earthrise.jpg', 'bahamas-2024.jpg'])
   fs.copyFileSync(path.join(WEBIMG, f), path.join(OUT, 'assets', f));
 fs.cpSync(path.join(ROOT, 'docs/img'), path.join(OUT, 'docs/img'), { recursive: true });
 console.log(`Built ${PAGES.length} pages into ${path.relative(ROOT, OUT)}`);
