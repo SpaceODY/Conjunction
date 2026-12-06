@@ -233,6 +233,10 @@ There are no release downloads yet (see Status). Full steps: [Getting started](d
   nation and a Player menu, each with a count. It works together with the stock vessel-type buttons, and the map's
   orbits follow it. The list is grouped by nation and player under headers you can click to fold. Vessels another
   player sees in a different time are tagged "(ghost)". Vessels hidden from you never show up in any view.
+- **The game never pauses:** Esc, the KSC menu, buildings, flight results and other dialogs leave the clock running,
+  as it does for everyone else on the server. First-time intros and the physics-warp warning are switched off.
+- **Window icon and title:** the KSP window shows the Conjunction icon and title, so you can tell it apart from plain KSP.
+  Nothing on disk changes.
 - **Nothing sensitive on screen:** server addresses, passwords and secrets are never shown in-game, so streaming or
   sharing a screenshot is safe.
 

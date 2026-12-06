@@ -104,6 +104,7 @@ namespace Conjunction
             try { RaceBoard.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Space-race hook failed (the rest works): " + e); }
             TrackingFilter.Session = _session;
             try { TrackingFilter.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Tracking Station hooks failed (the rest works): " + e); }
+            try { StockBehaviour.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Stock overrides failed (the rest works): " + e); }
             RestartFeature.InstallPatch(new HarmonyLib.Harmony("conjunction.restart"));
             LoadSettings();
             LaunchGate.Check();
@@ -121,6 +122,8 @@ namespace Conjunction
         private void Update()
         {
             UiUpdate();
+            StockBehaviour.Update();
+            WindowBrand.Update();
             _session.SetScene(HighLogic.LoadedScene.ToString());
             _session.Update();
             try
