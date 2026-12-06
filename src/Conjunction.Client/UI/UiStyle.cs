@@ -6,7 +6,7 @@ namespace Conjunction
     internal static class UiStyle
     {
         public const string Good = "#9fdc5a", Warn = "#ffb733", Bad = "#ff5a4a", Dim = "#9aa4ad", Accent = "#8fd3ff";
-        public static GUIStyle Header, Small, Muted, Tab, TabOn, Banner, Strip, Cell, Swatch;
+        public static GUIStyle Header, Small, SmallLine, Muted, Tab, TabOn, Banner, Strip, Cell, Swatch;
         private static bool _ready;
 
         public static void Ensure()
@@ -14,9 +14,12 @@ namespace Conjunction
             if (_ready) return;
             _ready = true;
             var sk = HighLogic.Skin;
-            Header = new GUIStyle(sk.label) { fontStyle = FontStyle.Bold, fontSize = 14, richText = true };
+            // one-line labels never wrap: under a GUI.matrix scale above 1 (UI scale 150%) the text measures a little wider than
+            // the width IMGUI gave it and a wrapping label broke "Players online" / "Connected 0 ms" onto two lines
+            Header = new GUIStyle(sk.label) { fontStyle = FontStyle.Bold, fontSize = 14, richText = true, wordWrap = false };
             Header.normal.textColor = new Color(0.86f, 0.93f, 1f);
             Small = new GUIStyle(sk.label) { fontSize = 11, richText = true, wordWrap = true };
+            SmallLine = new GUIStyle(Small) { wordWrap = false };
             Muted = new GUIStyle(Small); Muted.normal.textColor = new Color(0.6f, 0.64f, 0.68f);
             Cell = new GUIStyle(sk.label) { richText = true, wordWrap = false, clipping = TextClipping.Clip };
             Tab = new GUIStyle(sk.button) { fontSize = 12, padding = new RectOffset(8, 8, 3, 3), margin = new RectOffset(1, 1, 2, 2) };

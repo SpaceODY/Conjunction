@@ -110,11 +110,35 @@ namespace Conjunction
             if (t != null && t.gameObject.activeSelf != on) t.gameObject.SetActive(on);
         }
 
+        // The stock list's own scrollbar (right edge of the slot): the panel stays left of it (it overlapped it by its width).
+        private static RectTransform Bar(RectTransform slot)
+        {
+            foreach (var sb in slot.GetComponentsInChildren<Scrollbar>(false))
+                if (sb.direction == Scrollbar.Direction.BottomToTop || sb.direction == Scrollbar.Direction.TopToBottom) return sb.transform as RectTransform;
+            return null;
+        }
+
+        private static Vector2 _builtSize;
+
+        // size of the stock panel it covers (canvas units; MainCanvas and DialogCanvas share the UI scale)
+        private static void Size(RectTransform slot, out float W, out float H)
+        {
+            var bar = slot != null ? Bar(slot) : null;
+            float barW = bar != null ? bar.rect.width : 0;
+            W = slot != null ? Mathf.Clamp(slot.rect.width - barW - 4, 280, 460) : 330;
+            H = slot != null ? Mathf.Clamp(slot.rect.height, 360, 640) : 420;
+        }
+
         private static void Place()
         {
             var slot = Slot(); if (slot == null || _dlg == null) return;
+            // the stock panel changes size with the resolution and the UI scale (aspect fitter): build the panel again to match
+            float sw, sh; Size(slot, out sw, out sh);
+            if (Mathf.Abs(sw - _builtSize.x) > 6 || Mathf.Abs(sh - _builtSize.y) > 6) { Close(); _openAt = Time.frameCount + 1; return; }
             var rt = _dlg.transform as RectTransform; if (rt == null) return;
             var w = new Vector3[4]; slot.GetWorldCorners(w);
+            var bar = Bar(slot);
+            if (bar != null) { var b = new Vector3[4]; bar.GetWorldCorners(b); if (b[0].x > w[0].x && b[0].x < w[2].x) w[2].x = b[0].x; }
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.position = (w[0] + w[2]) * 0.5f;
         }
@@ -126,7 +150,8 @@ namespace Conjunction
             bool none = _builtFor.Length == 0;
             // size to the stock panel it covers (canvas units; MainCanvas and DialogCanvas share the UI scale)
             var slot = Slot();
-            float W = slot != null ? Mathf.Clamp(slot.rect.width - 4, 300, 460) : 330, H = slot != null ? Mathf.Clamp(slot.rect.height, 360, 640) : 420;
+            float W, H; Size(slot, out W, out H);
+            _builtSize = new Vector2(W, H);
             var tabs = new DialogGUIHorizontalLayout(true, false, 4, new RectOffset(), TextAnchor.MiddleCenter,
                 PageButton(Page.Nation, "Nation", (W - 30) / 3), PageButton(Page.Players, "Players", (W - 30) / 3), PageButton(Page.Race, "Space race", (W - 30) / 3));
             var items = new List<DialogGUIBase> { tabs };

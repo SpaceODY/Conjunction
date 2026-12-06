@@ -19,11 +19,14 @@ namespace Conjunction
         // flight: the stock altimeter with its vertical-speed dial spans about the centre ±165 and the top 85 px at UI scale 1
         // (1280x720 screenshot, ui.md "In-flight window"); the navball starts about 180 px above the bottom
         private const float HFlight = 330, FlightTop = 92, AltHalfW = 170, NavballH = 190;
+        // the stock app toolbar: a column at the right edge in flight, a row in the bottom-right corner elsewhere
+        private const float RightBar = 50;
         private readonly int _windowId = "Conjunction.Main".GetHashCode();
         private readonly int _stripId = "Conjunction.Strip".GetHashCode();
         private Rect _window = new Rect(80, 80, W, H);
         private bool _openMenu = false, _openGame;
         private bool _placed; // window position came from ui.cfg
+        private Vector3 _fitFor; // screen size and scale the window was last fitted to (a player may park it partly off screen)
         private bool _showStrip = true, _showDiag;
         private float _scaleMul = 1f;
         private Tab _tab = Tab.Players;
@@ -39,7 +42,9 @@ namespace Conjunction
 
         private bool InMenu => HighLogic.LoadedScene == GameScenes.MAINMENU;
         private bool Open { get { return InMenu ? _openMenu : _openGame; } set { if (InMenu) _openMenu = value; else _openGame = value; SaveUi(); } }
-        private float Scale => Mathf.Clamp(GameSettings.UI_SCALE * _scaleMul, 0.6f, 2.5f);
+        // never so large that the window (W wide, at least MinH tall) does not fit on the screen (UI scale 150% x size 160% at 1280x720)
+        private float Scale => UiLayout.WindowScale(GameSettings.UI_SCALE, _scaleMul, Screen.width, Screen.height, W, MinH);
+        private const float MinH = 260;
 
         private void UiAwake()
         {
@@ -61,7 +66,7 @@ namespace Conjunction
             SaveUi();
         }
 
-        private void OnSceneRequested(GameScenes s) { SetHoverLock(false); SaveUi(); }
+        private void OnSceneRequested(GameScenes s) { SetHoverLock(false); SaveUi(); _fitFor = Vector3.zero; GUIUtility.keyboardControl = 0; ChatTyping(false); }   // no typing lock carried into the next scene
 
         private void UiUpdate()
         {
@@ -103,6 +108,12 @@ namespace Conjunction
             float s = Scale;
             var keep = GUI.matrix;
             GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1f));
+            try { DrawScaled(s); }
+            finally { GUI.matrix = keep; }   // a draw exception must not leave other mods' OnGUI scaled
+        }
+
+        private void DrawScaled(float s)
+        {
             float sw = Screen.width / s, sh = Screen.height / s;
 
             DrawStrip(sw);
@@ -112,18 +123,20 @@ namespace Conjunction
                 // first open without ui.cfg: top-right, clear of the navball (at first open, not first OnGUI: the screen size settles late)
                 if (!_placed) { _window.x = sw - W - 70; _window.y = 50; _placed = true; }
                 bool flight = HighLogic.LoadedSceneIsFlight;
-                float h = flight ? Mathf.Clamp(sh - NavballH - FlightTop, 220, HFlight) : H;   // in flight: shorter, clear of the altimeter and the navball
+                float h = flight ? Mathf.Clamp(sh - NavballH - FlightTop, 160, HFlight) : UiLayout.FitHeight(H, MinH, sh);   // in flight: shorter, clear of the altimeter and the navball; elsewhere it fits the screen
                 _window.height = h;
                 _window = GUILayout.Window(_windowId, _window, DrawWindow, "Conjunction " + Protocol.ModVersion, GUILayout.Width(W), GUILayout.Height(h));
                 _window.x = Mathf.Clamp(_window.x, 0, Mathf.Max(0, sw - _window.width));
                 _window.y = Mathf.Clamp(_window.y, 0, Mathf.Max(0, sh - 40));
+                // a spot saved on a bigger screen or at a smaller UI scale: back on screen once (not while the player parks it)
+                var fit = new Vector3(Screen.width, Screen.height, s);
+                if (fit != _fitFor) { _fitFor = fit; if (_window.yMax > sh) _window.y = Mathf.Max(0, sh - _window.height); if (_window.xMax > sw - RightBar) _window.x = Mathf.Max(0, sw - _window.width - RightBar); }
                 // the altimeter / vertical-speed dial, top centre (scaled with the game's UI scale like this window): keep below it
                 if (flight && _window.y < FlightTop && _window.x < sw / 2 + AltHalfW && _window.xMax > sw / 2 - AltHalfW) _window.y = FlightTop;
                 over = _window.Contains(Event.current.mousePosition);
             }
             if (ChatGUI(sw, sh)) over = true;
             if (Event.current.type == EventType.Repaint) SetHoverLock(over);
-            GUI.matrix = keep;
         }
 
         // Clicks and scrolling over the window must not reach the game underneath (IMGUI lets them through).
@@ -173,7 +186,7 @@ namespace Conjunction
             GUILayout.EndScrollView();
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label(StatusLine(), UiStyle.Small);
+            GUILayout.Label(StatusLine(), UiStyle.SmallLine);
             GUILayout.FlexibleSpace();
             if (GUILayout.Button("Close", GUILayout.Width(60))) Open = false;
             GUILayout.EndHorizontal();
@@ -259,8 +272,9 @@ namespace Conjunction
             GUI.Label(_strip, text, UiStyle.Strip);
         }
 
-        // Under the stock altimeter in flight; near the top elsewhere. (Placement not yet checked in-game.)
-        private float StripTop() { return HighLogic.LoadedScene == GameScenes.FLIGHT && !MapView.MapIsEnabled ? 80f : 6f; }
+        // Under the stock altimeter in flight (FlightTop, as the window); elsewhere under the funds / reputation / science bar
+        // (KSC, Tracking Station) and the editor's top bar, which sit at the top centre too.
+        private float StripTop() { return HighLogic.LoadedScene == GameScenes.FLIGHT && !MapView.MapIsEnabled ? FlightTop : 44f; }
 
         private string RoleText()
         {
@@ -323,8 +337,8 @@ namespace Conjunction
                 if (n == null) return;
                 float f; bool b;
                 float y;
-                if (float.TryParse(n.GetValue("x"), out f) && float.TryParse(n.GetValue("y"), out y)) { _window.x = f; _window.y = y; _placed = true; }
-                if (float.TryParse(n.GetValue("scale"), out f)) _scaleMul = Mathf.Clamp(f, 0.7f, 1.6f);
+                if (Num(n.GetValue("x"), out f) && Num(n.GetValue("y"), out y)) { _window.x = f; _window.y = y; _placed = true; }
+                if (Num(n.GetValue("scale"), out f)) _scaleMul = Mathf.Clamp(f, 0.7f, 1.6f);
                 if (bool.TryParse(n.GetValue("openInGame"), out b)) _openGame = b;
                 if (bool.TryParse(n.GetValue("strip"), out b)) _showStrip = b;
                 if (bool.TryParse(n.GetValue("diagnostics"), out b)) _showDiag = b;
@@ -335,6 +349,8 @@ namespace Conjunction
             catch (Exception e) { Debug.LogWarning("[Conjunction] Could not read ui.cfg: " + e.Message); }
         }
 
+        private static bool Num(string s, out float f) { return UiLayout.ParseCfgFloat(s, out f); }
+
         private void SaveUi()
         {
             if (ClientPaths.DataDeleted) return;
@@ -342,8 +358,9 @@ namespace Conjunction
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(UiPath));
                 var n = new ConfigNode("CONJUNCTION_UI");
-                n.AddValue("x", _window.x.ToString("F0")); n.AddValue("y", _window.y.ToString("F0"));
-                n.AddValue("scale", _scaleMul.ToString("F2")); n.AddValue("openInGame", _openGame);
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                n.AddValue("x", _window.x.ToString("F0", inv)); n.AddValue("y", _window.y.ToString("F0", inv));
+                n.AddValue("scale", _scaleMul.ToString("F2", inv)); n.AddValue("openInGame", _openGame);
                 n.AddValue("strip", _showStrip); n.AddValue("diagnostics", _showDiag); n.AddValue("tab", _tab.ToString());
                 n.AddValue("reportsKeepDays", _reportsKeepDays);
                 TrackingFilter.Save(n);

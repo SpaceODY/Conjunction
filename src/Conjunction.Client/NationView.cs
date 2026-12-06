@@ -31,7 +31,7 @@ namespace Conjunction
         {
             NationInfo n;
             if (Session == null || string.IsNullOrEmpty(nation) || !Session.Nations.TryGetValue(nation, out n)) return nation ?? "";
-            return "<color=" + n.Color + ">" + nation + "</color>";
+            return "<color=" + UiLayout.TextColor(n.Color) + ">" + nation + "</color>";
         }
 
         public static void Update()

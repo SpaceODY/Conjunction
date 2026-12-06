@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Conjunction.Shared;
+using KSP.UI;
 using KSP.UI.Screens;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -97,6 +98,7 @@ namespace Conjunction
             try
             {
                 if (_rebuild) { _rebuild = false; Spawn(); }
+                if (_dlg != null && _fitAt > 0 && Time.frameCount >= _fitAt) { _fitAt = 0; FitInFlight(); }
                 if (_dlg != null && S != null && !S.InUniverse) Close();
                 if (!HighLogic.LoadedSceneIsFlight || Time.realtimeSinceStartup < _nextScan) return;
                 _nextScan = Time.realtimeSinceStartup + 0.5f;
@@ -186,13 +188,34 @@ namespace Conjunction
         // ---------------------------------------------------------------- dialog
         private static PopupDialog _dlg; private static Guid _dlgId; private static string _dlgName; private static Vector2 _dlgAt;
         private static bool _rebuild;
+        private static int _fitAt;
+
+        // Flight: the dialog opens where the part menu was clicked, which at a large UI scale put it over the navball. Once its
+        // size is known (two frames after it spawns), its top goes just under the altimeter, so it ends above the navball when
+        // there is room (at 720p and UI scale 150% there is not: KSP's own gauges fill most of the screen).
+        private static void FitInFlight()
+        {
+            if (!HighLogic.LoadedSceneIsFlight || UIMasterController.Instance == null) return;
+            var rt = _dlg.transform as RectTransform; var parent = rt != null ? rt.parent as RectTransform : null; if (parent == null) return;
+            var cam = UIMasterController.Instance.uiCamera;
+            var c = new Vector3[4]; rt.GetWorldCorners(c);
+            Vector2 top = RectTransformUtility.WorldToScreenPoint(cam, c[1]), bottom = RectTransformUtility.WorldToScreenPoint(cam, c[0]);
+            float h = top.y - bottom.y, want = Screen.height - 92f * GameSettings.UI_SCALE;
+            if (h <= 0 || h > Screen.height) return;
+            float dy = Mathf.Min(want, Screen.height) - top.y;
+            if (bottom.y + dy < 0) dy = -bottom.y;   // taller than the room under the altimeter: keep it on screen
+            if (Mathf.Abs(dy) < 2f) return;
+            Vector3 a, b;
+            if (RectTransformUtility.ScreenPointToWorldPointInRectangle(parent, top, cam, out a) && RectTransformUtility.ScreenPointToWorldPointInRectangle(parent, top + new Vector2(0, dy), cam, out b))
+                rt.position += b - a;
+        }
         public static bool IsOpen => _dlg != null;
 
         public static void Open(Vessel v, Vector2 screen)
         {
             if (v == null || S == null || !S.InUniverse) return;
             if (!S.VesselMeta.ContainsKey(v.id)) { Permissions.Refuse(v.GetDisplayName() + " is not on the server yet: its settings open once it is"); return; }
-            _dlgId = v.id; _dlgName = v.GetDisplayName();
+            _dlgId = v.id; _dlgName = ClientSession.Plain(v.GetDisplayName());
             _dlgAt = new Vector2(Mathf.Clamp(screen.x / Screen.width, 0.2f, 0.8f), Mathf.Clamp(screen.y / Screen.height, 0.3f, 0.75f));
             Spawn();
         }
@@ -244,7 +267,7 @@ namespace Conjunction
             var box = new DialogGUIVerticalLayout(510, -1, 3, new RectOffset(6, 6, 6, 6), TextAnchor.UpperLeft, items.ToArray());
             var dlg = new MultiOptionDialog("ConjVesselAccess", "", _dlgName + ": access", UISkinManager.defaultSkin, new Rect(_dlgAt.x, _dlgAt.y, 530, 80), box);
             _dlg = PopupDialog.SpawnPopupDialog(_dlgAt, _dlgAt, dlg, false, UISkinManager.defaultSkin, false);
-            if (_dlg != null) { var me = _dlg; _dlg.OnDismiss = () => { if (_dlg == me) _dlg = null; }; }
+            if (_dlg != null) { var me = _dlg; _dlg.OnDismiss = () => { if (_dlg == me) _dlg = null; }; _fitAt = Time.frameCount + 2; }
         }
 
         private static void AccessRow(List<DialogGUIBase> items, Guid id, List<AccessRule> rules, byte kind, string name, string label, bool mine)

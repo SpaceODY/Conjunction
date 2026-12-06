@@ -65,7 +65,7 @@ namespace Conjunction
                 new DialogGUILabel("Name", 50, 28),
                 new DialogGUITextInput(_name, false, Protocol.MaxNameLength, s => { _name = s ?? ""; return _name; }, 220, 28),
                 new DialogGUIButton(() => "Colour: " + Swatch(), () => { _color = (_color + 1) % NationInfo.Palette.Length; }, () => true, W - 280, 28, false)));
-            items.Add(new DialogGUIButton(() => "Found " + (Name.Length > 0 ? "<color=" + Col + ">" + Name + "</color>" : "nation"),
+            items.Add(new DialogGUIButton(() => "Found " + (Name.Length > 0 ? "<color=" + UiLayout.TextColor(Col) + ">" + ClientSession.Plain(Name) + "</color>" : "nation"),
                 () => { string n = Name, c = Col; Confirm("Found " + n, "Found the nation " + n + "? You join it, and you cannot change nation later.", "Found", () => Session.SendNationJoin(n, c, "")); },
                 () => Hashing.IsValidName(Name) && !Session.Nations.ContainsKey(Name), W, 30, false));
             items.Add(new DialogGUISpace(6));
@@ -84,7 +84,7 @@ namespace Conjunction
         private static string Col { get { var p = NationInfo.Palette; return p[_color % p.Length]; } }
         // names for NationInfo.Palette, in order (the ■ glyph is too faint in the stock font to show a colour)
         private static readonly string[] ColorNames = { "Red", "Green", "Yellow", "Blue", "Orange", "Purple", "Cyan", "Magenta" };
-        private static string Swatch() { return "<color=" + Col + ">" + (_color % NationInfo.Palette.Length < ColorNames.Length ? ColorNames[_color % NationInfo.Palette.Length] : "■") + "</color>"; }
+        private static string Swatch() { return "<color=" + UiLayout.TextColor(Col) + ">" + (_color % NationInfo.Palette.Length < ColorNames.Length ? ColorNames[_color % NationInfo.Palette.Length] : "■") + "</color>"; }
 
         private static void Confirm(string title, string text, string yes, Action act)
         {

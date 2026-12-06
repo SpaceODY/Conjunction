@@ -34,7 +34,9 @@ namespace Conjunction
             _next = Time.realtimeSinceStartup + 0.5f;
             try
             {
-                if (_bar == null) Build();
+                // a new bar is always filled: when the stock filter bar is replaced under us (entering the Tracking Station from
+                // flight builds MapViewFiltering twice) our first bar dies with it and its layout key would skip the new one's Fill
+                if (_bar == null) { _buttons.Clear(); _layout = ""; Build(); }
                 if (_bar == null) return;
                 string layout = Layout();
                 if (layout != _layout) { Fill(); _layout = layout; }

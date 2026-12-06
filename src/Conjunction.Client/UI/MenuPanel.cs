@@ -45,9 +45,9 @@ namespace Conjunction
         private NetManager _net; private readonly EventBasedNetListener _listener = new EventBasedNetListener();
         private readonly ConcurrentQueue<KeyValuePair<double, byte[]>> _inbox = new ConcurrentQueue<KeyValuePair<double, byte[]>>();
         private readonly Stopwatch _clock = Stopwatch.StartNew();
-        private IPEndPoint _ep; private string _epFor = ""; private bool _resolving;
+        private volatile IPEndPoint _ep; private string _epFor = ""; private volatile bool _resolving;   // set by the DNS worker
         private long _token; private double _sentMs = -1, _nextPingMs;
-        private string _name = ""; private int _players = -1, _max, _ms; private bool _noAnswer;
+        private string _name = ""; private int _players = -1, _max, _ms; private volatile bool _noAnswer;
 
         private double Now { get { lock (_clock) return _clock.Elapsed.TotalMilliseconds; } }
 

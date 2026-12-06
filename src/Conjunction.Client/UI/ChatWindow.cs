@@ -21,7 +21,7 @@ namespace Conjunction
         private bool _chatOpen, _chatPlaced, _chatFilter = true, _chatToasts = true, _chatNoticeSeen, _chatOptions, _chatTyping;
         private ChatChannel _chatTab = ChatChannel.Global;
         private string _chatInput = "", _chatPick = "";
-        private Vector2 _chatScroll; private int _chatShown = -1, _chatUnread, _chatFollow;
+        private Vector2 _chatScroll, _chatFitFor; private int _chatShown = -1, _chatUnread, _chatFollow;
         private KeyCode _chatKey = KeyCode.BackQuote;
         private readonly HashSet<string> _chatMuted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private GUIStyle _chatText, _chatSys, _chatName;
@@ -109,9 +109,13 @@ namespace Conjunction
             }
             // first open: clear of the KSC facility buttons / flight staging stack (left edge, ~60 px) and the flight gauges (bottom-left ~130 px)
             if (!_chatPlaced) { _chatRect.x = 70; _chatRect.y = Mathf.Max(60, sh - ChatH - 140); _chatPlaced = true; }
-            _chatRect = GUILayout.Window(_chatId, _chatRect, DrawChat, "Chat", GUILayout.Width(ChatW), GUILayout.Height(ChatH));
+            float ch = Mathf.Min(ChatH, Mathf.Max(200, sh - 20));   // fits a small screen at a large UI scale
+            _chatRect.height = Mathf.Min(_chatRect.height, ch);
+            _chatRect = GUILayout.Window(_chatId, _chatRect, DrawChat, "Chat", GUILayout.Width(ChatW), GUILayout.Height(ch));
             _chatRect.x = Mathf.Clamp(_chatRect.x, 0, Mathf.Max(0, sw - _chatRect.width));
             _chatRect.y = Mathf.Clamp(_chatRect.y, 0, Mathf.Max(0, sh - 40));
+            var fit = new Vector2(sw, sh);
+            if (fit != _chatFitFor) { _chatFitFor = fit; if (_chatRect.yMax > sh) _chatRect.y = Mathf.Max(0, sh - _chatRect.height); }
             if (Event.current.type == EventType.Repaint) ChatTyping(GUI.GetNameOfFocusedControl() == ChatInputName);
             return _chatRect.Contains(Event.current.mousePosition);
         }
@@ -139,7 +143,7 @@ namespace Conjunction
             if (lines.Count != _chatShown) { _chatShown = lines.Count; _chatFollow = 3; }
             if (_chatFollow > 0) { _chatScroll.y = 1e6f; if (Event.current.type == EventType.Repaint) _chatFollow--; }
             _chatScroll = GUILayout.BeginScrollView(_chatScroll, GUILayout.ExpandHeight(true));
-            if (_chatTab == ChatChannel.Nation && nation.Length == 0) UiStyle.Hint("Join a nation (Nation tab of the Conjunction window) to talk with its members.");
+            if (_chatTab == ChatChannel.Nation && nation.Length == 0) UiStyle.Hint("Choose a nation (Administration building) to talk with its members.");
             else if (lines.Count == 0) UiStyle.Hint(_chatTab == ChatChannel.Global ? "Nobody has said anything yet. Everyone on the server reads this channel." : "Only your nation's members read this channel.");
             foreach (var l in lines)
             {

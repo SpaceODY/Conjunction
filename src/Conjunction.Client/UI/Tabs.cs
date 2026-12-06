@@ -64,7 +64,7 @@ namespace Conjunction
             GUILayout.Label(UiStyle.C(UiStyle.Dim, "Name"), UiStyle.Cell, GUILayout.Width(130));
             GUILayout.Label(UiStyle.C(UiStyle.Dim, "Nation"), UiStyle.Cell, GUILayout.Width(110));
             GUILayout.Label(UiStyle.C(UiStyle.Dim, "Where"), UiStyle.Cell, GUILayout.Width(80));
-            GUILayout.Label(UiStyle.C(UiStyle.Dim, "Time"), UiStyle.Cell, GUILayout.Width(100));
+            GUILayout.Label(UiStyle.C(UiStyle.Dim, "Time"), UiStyle.Cell, GUILayout.MinWidth(100), GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
 
             bool inGame = HighLogic.CurrentGame != null && _universe.Active;
@@ -77,8 +77,7 @@ namespace Conjunction
                 GUILayout.Label((me ? UiStyle.B(p.Name) + UiStyle.C(UiStyle.Dim, " (you)") : p.Name), UiStyle.Cell, GUILayout.Width(130));
                 GUILayout.Label(nation.Length > 0 ? NationView.Tag(nation) : UiStyle.C(UiStyle.Dim, "none yet"), UiStyle.Cell, GUILayout.Width(110));
                 GUILayout.Label(SceneName(p.Scene), UiStyle.Cell, GUILayout.Width(80));
-                GUILayout.Label(GapText(me, gap), UiStyle.Cell, GUILayout.Width(100));
-                GUILayout.FlexibleSpace();
+                GUILayout.Label(GapText(me, gap), UiStyle.Cell, GUILayout.MinWidth(100), GUILayout.ExpandWidth(true));
                 GUILayout.EndHorizontal();
             }
             GUILayout.Space(6);

@@ -81,13 +81,33 @@ namespace Conjunction
             var ctl = Controller(); if (ctl == null) return false;
             _parent = ctl.transform.parent as RectTransform; _row = ctl.transform as RectTransform; _rightOf.Add(_row);
             if (_parent != null) foreach (var m in _parent.GetComponentsInChildren<UIWarpToNextMorning>(false)) _rightOf.Add(m.transform as RectTransform);
+            // Tracking Station: the stock vessel-type filter row starts right there and runs to the CommNet button (and into the
+            // Exit button at 720p/150%), so the button goes at the end of our own owner-filter row under it instead
+            // (TrackingBar "Conj OwnerFilters"); until that row exists, after the stock filters
+            if (HighLogic.LoadedScene == GameScenes.TRACKSTATION)
+            {
+                var owner = OwnerRow();
+                if (owner != null) { _rightOf.Clear(); _rightOf.Add(owner); _row = owner; }
+                else if (MapViewFiltering.Instance != null)
+                    foreach (var f in MapViewFiltering.Instance.GetComponentsInChildren<KSP.UI.Screens.TrackingStationObjectButton>(false)) _rightOf.Add(f.transform as RectTransform);
+            }
             return _parent != null;
+        }
+
+        private const string OwnerRowName = "Conj OwnerFilters";
+        private static RectTransform OwnerRow()
+        {
+            var top = _parent != null ? _parent.parent : null; if (top == null) return null;
+            var t = top.Find(OwnerRowName) as RectTransform;
+            return t != null && t.gameObject.activeInHierarchy ? t : null;
         }
 
         private static readonly Vector3[] _c = new Vector3[4];
         private static void Place()
         {
             if (_go == null || _parent == null || _row == null) return;
+            if (_rightOf.Exists(r => r == null)) { var keep = _parent; FindAnchors(); if (_parent != keep) return; }   // a stock row was rebuilt
+            if (HighLogic.LoadedScene == GameScenes.TRACKSTATION && _row != null && _row.name != OwnerRowName && OwnerRow() != null) { var keep = _parent; FindAnchors(); if (_parent != keep || _row == null) return; }
             float right = float.MinValue;
             foreach (var r in _rightOf) { if (r == null || !r.gameObject.activeInHierarchy) continue; r.GetWorldCorners(_c); if (_c[2].x > right) right = _c[2].x; }
             if (right == float.MinValue) return;
@@ -209,7 +229,8 @@ namespace Conjunction
             {
                 var c = new Vector3[4]; ((RectTransform)_go.transform).GetWorldCorners(c);
                 Vector2 sp = RectTransformUtility.WorldToScreenPoint(UIMasterController.Instance.uiCamera, c[0]);
-                at = new Vector2(Mathf.Clamp((sp.x + 180) / Screen.width, 0.15f, 0.85f), Mathf.Clamp01(sp.y / Screen.height - 0.02f));
+                // the dialog is 360 wide at UI scale 1 and scales with it: its left edge at the button's, at any scale
+                at = new Vector2(UiLayout.DialogRightOf(sp.x, 360f, GameSettings.UI_SCALE, Screen.width), Mathf.Clamp01(sp.y / Screen.height - 0.02f));
             }
             var dlg = new MultiOptionDialog("ConjSync", "", "Sync time", UISkinManager.defaultSkin, new Rect(at.x, at.y, 360, 60), box);
             _menu = PopupDialog.SpawnPopupDialog(at, at, dlg, false, UISkinManager.defaultSkin, false);

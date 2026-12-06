@@ -131,13 +131,14 @@ namespace Conjunction
 
         private void Update()
         {
-            UiUpdate();
-            StockBehaviour.Update();
-            VesselAccess.Update();
-            SyncButton.Update();
-            AdminPanel.Update(); NationChoice.Update();
-            Notices.Update();
-            WindowBrand.Update();
+            // UI first, each on its own: an exception in one must never stop the network update below (it would drop the connection)
+            Guarded(UiUpdate, "window");
+            Guarded(StockBehaviour.Update, "stock overrides");
+            Guarded(VesselAccess.Update, "vessel access");
+            Guarded(SyncButton.Update, "sync button");
+            Guarded(AdminPanel.Update, "Administration panel"); Guarded(NationChoice.Update, "nation choice");
+            Guarded(Notices.Update, "notices");
+            Guarded(WindowBrand.Update, "window brand");
             _session.SetScene(HighLogic.LoadedScene.ToString());
             _session.Update();
             try
@@ -155,6 +156,17 @@ namespace Conjunction
                 _universe.Servos.Update();
             }
             catch (Exception e) { Debug.LogError("[Conjunction] Universe sync error: " + e); }
+        }
+
+        private readonly Dictionary<string, float> _guardLogged = new Dictionary<string, float>();
+        private void Guarded(Action a, string what)
+        {
+            try { a(); }
+            catch (Exception e)
+            {
+                float t; float now = Time.realtimeSinceStartup;
+                if (!_guardLogged.TryGetValue(what, out t) || now - t > 10f) { _guardLogged[what] = now; Debug.LogError("[Conjunction] UI (" + what + "): " + e); }
+            }
         }
 
         private void LateUpdate() { if (_universe != null) _universe.Servos.LateUpdate(); }
