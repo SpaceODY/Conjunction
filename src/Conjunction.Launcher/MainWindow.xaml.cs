@@ -68,6 +68,7 @@ namespace Conjunction.Launcher
             string png = a[i + 1];
             int j = Array.IndexOf(a, "--join"); int row = j > 0 && j + 1 < a.Length ? int.Parse(a[j + 1]) : -1;
             bool edit = Array.IndexOf(a, "--edit") > 0;
+            bool click = Array.IndexOf(a, "--click") > 0; // press the dialog's main button once (e.g. Install mods), shoot when done
             _settings.CloseOnLaunch = false;
             WindowStartupLocation = WindowStartupLocation.Manual; Left = -4000; Top = 0; ShowActivated = false; ShowInTaskbar = false;
             var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) }; int step = 0;
@@ -81,6 +82,12 @@ namespace Conjunction.Launcher
                     else if (_items.Count > 0) List.SelectedIndex = 0;
                     return;
                 }
+                if (click && (step == 2 || (_confirm != null && step < 60)) && LaunchBtn.Visibility == Visibility.Visible)
+                {
+                    if (_confirm != null && Array.IndexOf(a, "--confirm-shot") > 0) { click = false; } // stop at the confirmation to photograph it
+                    else { Launch_Click(null, null); return; }
+                }
+                if (click && step < 60 && !JoinCancel.IsEnabled) return;
                 t.Stop();
                 var root = (FrameworkElement)Content;
                 var bmp = new RenderTargetBitmap((int)root.ActualWidth * 2, (int)root.ActualHeight * 2, 192, 192, PixelFormats.Pbgra32);
@@ -378,17 +385,15 @@ namespace Conjunction.Launcher
             {
                 var blocks = found.Where(x => x.Level == ModCompat.Level.Block).ToList();
                 bool fixable = blocks.All(x => x.Fixable);
-                string ckan = CkanRunner.Find(AppDomain.CurrentDomain.BaseDirectory, _kspDir);
                 JoinStatus.Text = "Your KSP does not match " + it.Title + " (" + pack.Depends.Count + " required mod" + (pack.Depends.Count == 1 ? "" : "s") + "). "
-                                + (!fixable ? "Fix the red lines first."
-                                   : ckan != null ? "CKAN can install the missing mods from their authors' sites."
-                                   : "Put ckan-windows.exe (github.com/KSP-CKAN/CKAN/releases) next to this launcher to install them automatically, or install them by hand.");
+                                + (fixable ? "The launcher can download the missing mods from their authors' own sites (via CKAN's public mod list) and install them here."
+                                           : "Fix the red lines first.");
                 JoinStatus.Foreground = B("Bad");
                 LaunchBtn.Visibility = Visibility.Collapsed;
-                if (fixable && ckan != null)
+                if (fixable)
                 {
-                    _sync = () => SyncWithCkan(it, pack, ckan, blocks, lines);
-                    LaunchBtn.Content = "Install with CKAN"; LaunchBtn.Visibility = Visibility.Visible;
+                    _sync = () => InstallMods(it, pack, lines);
+                    LaunchBtn.Content = "Install mods"; LaunchBtn.Visibility = Visibility.Visible;
                 }
                 return;
             }
@@ -399,23 +404,67 @@ namespace Conjunction.Launcher
             if (!warned) Launch(it);
         }
 
-        private Action _sync; // set while the join dialog offers "Install with CKAN"
-        private void Launch_Click(object sender, RoutedEventArgs e) { if (_sync != null) { var s = _sync; _sync = null; s(); } else if (_joining != null) Launch(_joining); }
+        private Action _sync; // set while the join dialog offers "Install mods"
+        private System.Threading.Tasks.TaskCompletionSource<bool> _confirm; // set while the dialog asks "Download and install"
+        private void Launch_Click(object sender, RoutedEventArgs e) { if (_confirm != null) { _confirm.TrySetResult(true); return; } if (_sync != null) { var s = _sync; _sync = null; s(); } else if (_joining != null) Launch(_joining); }
 
-        private async void SyncWithCkan(ServerItem it, ModPack pack, string ckan, List<ModCompat.Finding> fixable, List<Line> lines)
+        private static System.Net.Http.HttpClient _http;
+        private async void InstallMods(ServerItem it, ModPack pack, List<Line> lines)
         {
             int seq = _joinSeq;
             LaunchBtn.Visibility = Visibility.Collapsed;
-            JoinStatus.Text = "CKAN is installing the server's mods …"; JoinStatus.Foreground = B("Muted");
+            JoinCancel.IsEnabled = false; // an install is all-or-nothing: let it finish
+            JoinStatus.Text = "Installing the server's mods …"; JoinStatus.Foreground = B("Muted");
             var log = new ObservableCollection<Line>(lines);
             Findings.ItemsSource = log;
-            string err = await CkanRunner.Sync(ckan, _kspDir, pack, fixable, _installed,
+            if (_http == null) _http = Sync.ModInstaller.NewHttp(Version());
+            var inst = new Sync.ModInstaller(_kspDir, _http,
                 line => Dispatcher.BeginInvoke(new Action(() => { log.Add(new Line { Text = line, Brush = B("Muted") }); while (log.Count > 300) log.RemoveAt(0); })));
-            if (seq != _joinSeq || JoinOverlay.Visibility != Visibility.Visible) return;
-            if (err != null) { JoinFail(err); return; }
+            // Nothing is downloaded until the player has seen every mod, version and the site it comes from.
+            inst.Confirm = plan =>
+            {
+                var tcs = new System.Threading.Tasks.TaskCompletionSource<bool>();
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (seq != _joinSeq) { tcs.TrySetResult(false); return; }
+                    long total = plan.Install.Sum(m => m.Size);
+                    var list = plan.Install.Select(m => new Line
+                    {
+                        Text = m.Name.Length > 0 && m.Name != m.Id ? m.Name + " " + m.Version + "  (" + m.Id + ")" : m.ToString(),
+                        Brush = B("Muted"), Glyph = "",
+                    }).ToList();
+                    for (int k = 0; k < list.Count; k++)
+                    {
+                        var m = plan.Install[k]; Uri u; Uri.TryCreate(m.Urls.FirstOrDefault() ?? "", UriKind.Absolute, out u);
+                        list[k].Text += Environment.NewLine + "from " +(u != null ? u.Host : "?") + (m.Size > 0 ? ", " + (m.Size / 1048576.0).ToString("0.0") + " MB" : "") + (m.License.Length > 0 ? ", " + m.License : "");
+                    }
+                    Findings.ItemsSource = list;
+                    JoinStatus.Text = "The launcher will download " + list.Count + " mod" + (list.Count == 1 ? "" : "s") + (total > 0 ? " (" + (total / 1048576.0).ToString("0.0") + " MB)" : "")
+                                    + " from their authors' own sites, check each file against CKAN's published checksum, and install them into GameData.";
+                    JoinStatus.Foreground = B("Muted");
+                    LaunchBtn.Content = "Download and install"; LaunchBtn.Visibility = Visibility.Visible;
+                    JoinCancel.IsEnabled = true;
+                    _confirm = tcs;
+                }));
+                return tcs.Task.ContinueWith(t =>
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        _confirm = null; JoinCancel.IsEnabled = false; LaunchBtn.Visibility = Visibility.Collapsed;
+                        if (t.Result) { Findings.ItemsSource = log; JoinStatus.Text = "Installing the server's mods …"; }
+                    }));
+                    return t.Result;
+                });
+            };
+            string err;
+            try { err = await inst.Sync(pack, _installed); }
+            catch (Exception e) { err = "Install failed: " + e.Message; }
+            JoinCancel.IsEnabled = true;
+            if (seq != _joinSeq || JoinOverlay.Visibility != Visibility.Visible) { ScanInstall(); return; }
+            if (err != null) { JoinFail(err); ScanInstall(); return; }
             ShowCheck(it, pack); // check again: launches if everything now matches
         }
-        private void JoinCancel_Click(object sender, RoutedEventArgs e) { _joinSeq++; JoinOverlay.Visibility = Visibility.Collapsed; JoinStatus.Foreground = B("Muted"); }
+        private void JoinCancel_Click(object sender, RoutedEventArgs e) { _confirm?.TrySetResult(false); _joinSeq++; JoinOverlay.Visibility = Visibility.Collapsed; JoinStatus.Foreground = B("Muted"); }
 
         private bool KspRunning()
         {

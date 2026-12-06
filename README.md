@@ -184,8 +184,8 @@ There are no release downloads yet (see Status). Full steps: [Player Guide](docs
   - amber (warning, you can *Start anyway*): a mod not yet verified with Conjunction, newer than the newest verified
     version, or installed but not on the server's list (if it adds parts, the server will refuse you);
   - red (stops the launch): wrong KSP version, a required mod missing or at another version, or a mod known not to work
-    with Conjunction (see the block list below). If CKAN (`ckan-windows.exe`) is next to the launcher, **Install with
-    CKAN** installs the missing required mods from their authors' own download sites.
+    with Conjunction (see the block list below). If only required mods are missing or at another version,
+    **Install mods** fetches them for you (see *How mod sync works* below).
   - When everything matches, KSP starts. At the main menu, **Enter Universe** (it replaces *Start Game*) joins that
     server and drops you at its Space Center.
 - Your server list and name are kept in `ConjunctionLauncher.json` next to the launcher. Passwords are stored there and
@@ -220,6 +220,30 @@ There are no release downloads yet (see Status). Full steps: [Player Guide](docs
 
 ---
 
+### How mod sync works
+
+The launcher installs the mods a server requires by itself, using the public metadata of
+[CKAN](https://github.com/KSP-CKAN/CKAN), the Comprehensive Kerbal Archive Network. You do not need CKAN installed.
+
+1. The server sends only a list of CKAN mod names and versions. It never sends files, links or install paths.
+2. The launcher downloads CKAN's public mod list, [CKAN-meta](https://github.com/KSP-CKAN/CKAN-meta), and looks each name
+   up there. It works out the dependencies, picks the versions made for KSP 1.12.5 (or the exact version the server
+   pins), and checks for conflicts.
+3. It shows you every mod it would install, with its version, the site it comes from, its size and its license. Nothing
+   is downloaded until you press **Download and install**.
+4. Each mod comes from the download link in its CKAN entry: the author's own release on GitHub, SpaceDock or similar.
+   The launcher re-hosts nothing. Each file must match the size and SHA-256 checksum CKAN publishes, or it is thrown away.
+5. Files are unpacked following the mod's CKAN install rules, and only into `GameData`. A mod that installs anywhere
+   else, would overwrite KSP's own files, or would overwrite a file the launcher did not install is refused, with a note
+   to install it by hand.
+6. It installs everything or nothing. Replaced versions are set aside and put back if anything fails.
+7. What it installed is listed in `ConjunctionLauncher/installed.json` next to `KSP_x64.exe`. It only ever updates or
+   removes those files. Mods you installed yourself, or with CKAN, are never touched: if one is at the wrong version,
+   the launcher tells you which folder to delete.
+
+Downloads and CKAN's mod list are cached in `ConjunctionLauncher/` inside your KSP folder, and nothing outside that
+KSP folder is written. Conjunction itself is not in CKAN: it comes with the launcher.
+
 ## Hosting a server
 
 Full steps, including Linux with systemd and remote access: [Server Host Guide](docs/host-guide.md).
@@ -235,7 +259,7 @@ Command-line options: `--data <folder>` (default `./data`) and `--port <udp port
 requires stock KSP 1.12.5 plus Conjunction (same version as the server), Harmony and ModuleManager. To require mods,
 install them in your own KSP with CKAN, use CKAN's *Export modpack*, and save the file as `data/modpack.ckan`
 (a CKAN metapackage: each mod's CKAN identifier and exact version). The server only publishes that list; it never
-hosts mod files. It refuses to start if the file is broken or names a blocked mod.
+hosts mod files. Players' launchers install the listed mods from CKAN's public metadata (see *How mod sync works*). It refuses to start if the file is broken or names a blocked mod.
 
 **Blocked mods** (known not to work with Conjunction; no override): Principia, FMRS, KRASH, KSP Recall, KSP1 Retooled,
 LunaMultiplayer, DarkMultiPlayer, PhysicsRangeExtender, Kerbalism, Kerbal Construction Time, RP-1, BDArmory,
@@ -352,8 +376,8 @@ Found a security problem? Please open an issue that says *security* without the 
 
 ## Planned
 
-- **Mod sync, next steps:** the launcher already checks your mods against the server and can install missing ones
-  through CKAN. Next: updating Conjunction itself from a release, and the join check naming the mod that differs
+- **Mod sync, next steps:** the launcher already checks your mods against the server and installs missing ones
+  from CKAN's public metadata. Next: updating Conjunction itself from a release, and the join check naming the mod that differs
   (DLL and ModuleManager config hashes) instead of only refusing a different part list.
 - **Mod support:** Scatterer, EVE, MechJeb, Kerbal Engineer Redux and FreeIVA are tested first. Request others in
   [Issues](../../issues).
@@ -414,5 +438,10 @@ license: see [TRADEMARKS.md](TRADEMARKS.md). LiteNetLib keeps its own MIT licens
 
 - Created by **SpaceODY / ODY Studios**. Developed together with Claude (Anthropic), credited as co-author on commits.
 - [LiteNetLib](https://github.com/RevenantX/LiteNetLib) by RevenantX and contributors (MIT).
+- Mod sync uses the mod metadata of [CKAN](https://github.com/KSP-CKAN/CKAN) (the Comprehensive Kerbal Archive
+  Network), published as [CKAN-meta](https://github.com/KSP-CKAN/CKAN-meta) under CC0, and follows CKAN's public
+  [metadata spec](https://github.com/KSP-CKAN/CKAN/blob/master/Spec.md). The launcher's installer is Conjunction's own
+  code, written from that spec; it contains no CKAN code. Thanks to the CKAN team and the volunteers who keep that
+  metadata up to date. Every mod stays under its own license, downloaded from its author's own release.
 - Thanks to the authors of LunaMultiplayer and DarkMultiPlayer, whose public work showed which problems KSP
   multiplayer has to solve. Conjunction shares no code with them.

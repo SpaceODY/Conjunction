@@ -263,10 +263,15 @@ namespace Conjunction.Launcher.Sync
             catch (Exception e) { return "Could not read CKAN's mod list: " + e.Message; }
             foreach (var n in plan.Notes) _log(n);
             if (!plan.Ok) return string.Join("\n", plan.Errors);
+            if (plan.Install.Count > MaxMods) return "The server's list needs " + plan.Install.Count + " mods; the launcher installs at most " + MaxMods + ".";
             if (plan.Install.Count == 0) { _log("Nothing to install."); return null; }
             _log("To install: " + string.Join(", ", plan.Install.Select(m => m.ToString())));
+            if (Confirm != null && !await Confirm(plan).ConfigureAwait(false)) return "Cancelled. Nothing was installed.";
             return await Apply(plan, man).ConfigureAwait(false);
         }
+
+        /// <summary>Asked with the full plan (every mod, version and host) before anything is downloaded; false cancels.</summary>
+        public Func<SyncPlan, Task<bool>> Confirm;
 
         public async Task<string> Apply(SyncPlan plan, Manifest man)
         {
@@ -286,6 +291,7 @@ namespace Conjunction.Launcher.Sync
         public async Task<(string, string)> Download(CkanModule m)
         {
             if (m.Urls.Count == 0) return (null, m + " has no download link in CKAN's list.");
+            if (m.Size > MaxDownload) return (null, m + " is larger than " + Mb(MaxDownload) + "; install it by hand.");
             if (string.IsNullOrEmpty(m.Sha256) && string.IsNullOrEmpty(m.Sha1)) return (null, m + " has no published checksum, so the launcher will not install it.");
             string dir = Path.Combine(Manifest.DataDir(_ksp), "downloads");
             Directory.CreateDirectory(dir);
@@ -304,7 +310,7 @@ namespace Conjunction.Launcher.Sync
                     using (var resp = await _http.GetAsync(u, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
                     {
                         resp.EnsureSuccessStatusCode();
-                        long cap = m.Size > 0 ? m.Size : 2L << 30;
+                        long cap = m.Size > 0 ? Math.Min(m.Size, MaxDownload) : MaxDownload;
                         using (var src = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false))
                         using (var dst = File.Create(part))
                             await CkanMeta.Copy(src, dst, cap).ConfigureAwait(false);
@@ -342,7 +348,9 @@ namespace Conjunction.Launcher.Sync
 
         // ---- install directives (Spec.md "install") ----
 
-        private static readonly string[] Targets = { "GameData", "Missions", "Ships", "Ships/SPH", "Ships/VAB", "Ships/@thumbs/VAB", "Ships/@thumbs/SPH", "Ships/Script", "Tutorial", "Scenarios" };
+        // Safety (server lists are untrusted): the launcher only ever writes inside GameData. Mods whose .ckan installs
+        // elsewhere (GameRoot, Ships, Missions, …) are refused; the player can install those by hand.
+        public const long MaxDownload = 512L << 20, MaxModBytes = 2L << 30, MaxMods = 200;
 
         /// <summary>Zip entry name to target path (relative to the KSP folder) for every file the module installs.</summary>
         public static List<KeyValuePair<string, string>> Map(CkanModule m, IEnumerable<string> zipEntries)
@@ -426,15 +434,15 @@ namespace Conjunction.Launcher.Sync
         private static string Dest(string installTo, CkanModule m)
         {
             string t = (installTo ?? "").Replace('\\', '/').Trim('/');
-            if (t == "GameRoot") return "";
-            if (Targets.Contains(t, StringComparer.Ordinal)) return t;
+            if (t == "GameData") return t;
             if (t.StartsWith("GameData/", StringComparison.Ordinal) && t.Split('/').All(s => s.Length > 0 && s != "." && s != "..")) return t;
-            throw new InvalidDataException(m + ": install_to \"" + installTo + "\" is not allowed.");
+            throw new InvalidDataException(m + " installs to \"" + installTo + "\", outside GameData. The launcher only installs into GameData; install this one by hand.");
         }
 
         private static void CheckTarget(string target, CkanModule m)
         {
             var parts = target.Split('/');
+            if (parts.Length < 2 || !parts[0].Equals("GameData", StringComparison.Ordinal)) throw new InvalidDataException(m + ": would write outside GameData (" + target + ").");
             if (parts.Any(s => s.Length == 0 || s == "." || s == ".." || s.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
                 throw new InvalidDataException(m + ": unsafe path " + target + ".");
             if (parts.Length >= 2 && parts[0].Equals("GameData", StringComparison.OrdinalIgnoreCase)
@@ -464,7 +472,12 @@ namespace Conjunction.Launcher.Sync
                 foreach (var kv in installs)
                 {
                     List<KeyValuePair<string, string>> map;
-                    using (var z = ZipFile.OpenRead(kv.Value)) map = Map(kv.Key, z.Entries.Select(e => e.FullName));
+                    using (var z = ZipFile.OpenRead(kv.Value))
+                    {
+                        map = Map(kv.Key, z.Entries.Select(e => e.FullName));
+                        long bytes = map.Sum(t => z.GetEntry(t.Key).Length); // zip bomb guard: declared sizes, and the copy below is capped too
+                        if (bytes > MaxModBytes) return kv.Key + " would unpack to " + Mb(bytes) + "; refused.";
+                    }
                     foreach (var t in map)
                     {
                         if (targets.TryGetValue(t.Value, out var other)) return kv.Key.Id + " and " + other + " both install " + t.Value + ".";
@@ -500,8 +513,13 @@ namespace Conjunction.Launcher.Sync
                         {
                             string full = Full(t.Value);
                             Directory.CreateDirectory(Path.GetDirectoryName(full));
-                            z.GetEntry(t.Key).ExtractToFile(full, false);
-                            written.Add(full);
+                            var entry = z.GetEntry(t.Key);
+                            using (var src = entry.Open())
+                            using (var dst = new FileStream(full, FileMode.CreateNew))
+                            {
+                                written.Add(full);
+                                CkanMeta.Copy(src, dst, entry.Length).Wait(); // never more than the zip declared
+                            }
                         }
                 }
             }

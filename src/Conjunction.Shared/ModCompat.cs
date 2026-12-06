@@ -95,7 +95,7 @@ namespace Conjunction.Shared
         public sealed class Finding
         {
             public Level Level; public string Mod, Text;
-            public bool Fixable; // a required mod that is missing or at another version: CKAN can install it (not Conjunction itself)
+            public bool Fixable; // a required mod that is missing or at another version: the launcher can install it from CKAN-meta (not Conjunction itself)
             public override string ToString() { return Level + ": " + Text; }
         }
 
@@ -141,7 +141,10 @@ namespace Conjunction.Shared
                     add(Level.Warn, m.Id, m.Id + " is installed but not on the server's list: if it adds parts or changes them, the server will refuse you.");
                 string ver;
                 if (!Verified.TryGetValue(m.Id, out ver))
-                    add(Level.Warn, m.Id, m.Id + (m.Version.Length > 0 ? " " + m.Version : "") + ": not verified with Conjunction yet.");
+                {   // the host chose a required mod and was warned when the server started; tell players only about their own extras
+                    if (!required)
+                        add(Level.Warn, m.Id, m.Id + (m.Version.Length > 0 ? " " + m.Version : "") + ": not verified with Conjunction yet.");
+                }
                 else if (m.Version.Length > 0 && CompareVersions(m.Version, ver) > 0)
                     add(Level.Warn, m.Id, m.Id + " " + m.Version + ": verified up to " + ver + ".");
             }
@@ -174,8 +177,37 @@ namespace Conjunction.Shared
             string gd = Path.Combine(kspDir, "GameData");
             if (!Directory.Exists(gd)) return r;
 
-            // 1. CKAN-managed mods: exact identifiers and versions, and which folders they own.
             var owned = new Dictionary<string, Mod>(StringComparer.OrdinalIgnoreCase);
+
+            // 0. Mods the Conjunction launcher installed (ConjunctionLauncher/installed.json): exact CKAN ids and versions.
+            try
+            {
+                string man = Path.Combine(kspDir, "ConjunctionLauncher", "installed.json");
+                if (File.Exists(man))
+                {
+                    var mods = MiniJson.Obj(MiniJson.Parse(File.ReadAllText(man)), "mods");
+                    if (mods != null)
+                        foreach (var kv in mods)
+                        {
+                            var m = new Mod { Id = kv.Key, Source = "launcher", Version = MiniJson.Str(kv.Value, "version") ?? "" };
+                            var files = MiniJson.Arr(kv.Value, "files");
+                            if (files != null)
+                                foreach (var o in files)
+                                {
+                                    var parts = ((o as string) ?? "").Split('/');
+                                    if (parts.Length >= 2 && parts[0].Equals("GameData", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        if (m.Folder.Length == 0) m.Folder = parts[1];
+                                        owned[parts[1]] = m;
+                                    }
+                                }
+                            r.Mods.Add(m);
+                        }
+                }
+            }
+            catch (Exception) { /* unreadable: the launcher refuses to change anything until it is fixed; scan folders */ }
+
+            // 1. CKAN-managed mods: exact identifiers and versions, and which folders they own.
             try
             {
                 string reg = Path.Combine(kspDir, "CKAN", "registry.json");
@@ -198,7 +230,7 @@ namespace Conjunction.Shared
                                     }
                                 }
                             var kind = MiniJson.Str(MiniJson.Obj(kv.Value, "source_module"), "kind");
-                            if (kind != "metapackage" && kind != "dlc") r.Mods.Add(m);
+                            if (kind != "metapackage" && kind != "dlc" && r.Find(m.Id) == null) r.Mods.Add(m);
                         }
                 }
             }
