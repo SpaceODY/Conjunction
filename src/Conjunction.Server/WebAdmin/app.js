@@ -919,10 +919,11 @@
   }
 
   // ------------------------------------------------------------------ look, updates, issue reports
-  let lastUpdate = null;
+  let lastUpdate = null, shownVersion = null;
   async function applyLook() {
     try {
       const l = await (await fetch("/api/look", { credentials: "same-origin" })).json();
+      shownVersion = l.version;
       $("login-ver").textContent = "Server " + l.version;
       $("side-ver").textContent = "Server " + l.version;
       const w = l.wallpaper; if (!w) return;
@@ -1007,10 +1008,21 @@
     refresh();
     if (name === "console") $("console-in").focus();
   }
+  // A page left open across an upgrade done outside the web admin (new binary, restart) still showed the old version
+  // and old code: reload once the server reports another version (playtest feedback 2026-12-07).
+  let ticks = 0;
+  async function versionCheck() {
+    try {
+      const r = await fetch("/api/look", { credentials: "same-origin" }); if (!r.ok) return;
+      const l = await r.json();
+      if (shownVersion && l.version && l.version !== shownVersion) location.reload();
+    } catch (e) { /* restarting */ }
+  }
   function loop() {
     clearInterval(timer);
     timer = setInterval(() => {
       if (document.hidden || $("app").hidden) return;
+      if (++ticks % 10 === 0) versionCheck();
       if (tab === "logs" || tab === "status" || tab === "players" || (tab === "updates" && lastUpdate && lastUpdate.state !== "idle")) refresh();
     }, 3000);
   }
