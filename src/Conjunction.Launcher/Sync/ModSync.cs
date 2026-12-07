@@ -92,6 +92,7 @@ namespace Conjunction.Launcher.Sync
         public readonly List<string> Errors = new List<string>();
         public readonly List<string> Notes = new List<string>();
         public readonly HashSet<string> Personal = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // mods the player chose for themselves
+        public readonly HashSet<string> Kept = new HashSet<string>(StringComparer.OrdinalIgnoreCase);     // installed mods the set relies on (dependencies included)
         public bool Ok => Errors.Count == 0;
     }
 
@@ -259,6 +260,7 @@ namespace Conjunction.Launcher.Sync
                 plan.Install.Add(m);
                 if (man.Mods.TryGetValue(m.Id, out var old)) plan.Remove.Add(old);
             }
+            plan.Kept.UnionWith(used);
             // switching servers: mods the launcher installed for another server, and nothing here needs, come out
             foreach (var e in man.Mods.Values.OrderBy(x => x.Id, StringComparer.OrdinalIgnoreCase))
                 if (!used.Contains(e.Id) && !chosen.ContainsKey(e.Id) && !chosen.Values.Any(c => c.Provides.Contains(e.Id, StringComparer.OrdinalIgnoreCase)))

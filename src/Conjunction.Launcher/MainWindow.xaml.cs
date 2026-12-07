@@ -549,10 +549,47 @@ namespace Conjunction.Launcher
             LaunchBtn.Visibility = Visibility.Collapsed; JoinCancel.Content = "Close";
         }
 
+        // the installed mods a server's mods depend on (ClickThroughBlocker for HangerExtenderExtended): not extras, never "for
+        // another server" (#6). Worked out off the UI thread from the CKAN-meta copy the launcher already has; none yet: none.
+        private readonly Dictionary<string, HashSet<string>> _packDeps = new Dictionary<string, HashSet<string>>();
+        private string DepsKey(ModPack pack)
+        {
+            string man = ""; try { man = string.Join(",", Manifest.Load(_kspDir).Mods.Values.Select(e => e.Id + "=" + e.Version).OrderBy(x => x, StringComparer.Ordinal)); } catch (Exception) { }
+            return _kspDir + "|" + string.Join(",", pack.Depends.Select(d => d.Id + "=" + d.Version)) + "|" + man;
+        }
+        private HashSet<string> PackDeps(ModPack pack, InstalledMods mine)
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                string archive = Path.Combine(Manifest.DataDir(_kspDir), "ckan-meta.tar.gz");
+                if (!File.Exists(archive)) return set;
+                var server = new ModPack { Name = "server", KspVersion = pack.KspVersion };
+                server.Depends.AddRange(pack.Depends);
+                var plan = Resolver.Plan(server, mine, Manifest.Load(_kspDir), new CkanMeta(archive));
+                set.UnionWith(plan.Kept); foreach (var m in plan.Install) set.Add(m.Id);
+            }
+            catch (Exception) { }
+            return set;
+        }
+
         private void ShowCheck(ServerItem it, ModPack pack)
         {
             ScanInstall();
-            var found = ModCompat.Verify(pack, _installed);
+            string depsKey = _installed != null ? DepsKey(pack) : null;
+            HashSet<string> deps = null;
+            if (depsKey != null && !_packDeps.TryGetValue(depsKey, out deps))
+            {
+                JoinStatus.Text = "Checking your mods …";
+                var mine = _installed;
+                Task.Run(() => PackDeps(pack, mine)).ContinueWith(t =>
+                {
+                    _packDeps[depsKey] = t.Status == TaskStatus.RanToCompletion ? t.Result : new HashSet<string>();
+                    if (seqOk(it)) ShowCheck(it, pack);
+                }, TaskScheduler.FromCurrentSynchronizationContext());
+                return;
+            }
+            var found = ModCompat.Verify(pack, _installed, deps);
             // Theme.md "Mod lists": counts, not a pillar of mods. Only a mod with an actual problem gets its own line;
             // everything else is one summary line each, with the full list behind "Show all".
             var lines = new List<Line>();
@@ -614,7 +651,7 @@ namespace Conjunction.Launcher
             }
             _sync = null;
             // switching from another server: mods the launcher installed for it can come out (once per join)
-            var leftovers = _installed.Mods.Where(m => m.Source == "launcher" && !m.Personal && pack.Find(m.Id) == null).ToList();
+            var leftovers = _installed.Mods.Where(m => m.Source == "launcher" && !m.Personal && pack.Find(m.Id) == null && (deps == null || !deps.Contains(m.Id))).ToList();
             if (leftovers.Count > 0 && !_tidied)
             {
                 JoinStatus.Text = "Your required mods match. " + leftovers.Count + " mod" + (leftovers.Count == 1 ? "" : "s") + " the launcher installed for another server can be removed (kept in its cache, so switching back is quick).";

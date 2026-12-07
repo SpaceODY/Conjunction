@@ -42,6 +42,7 @@ namespace Conjunction.Launcher.Sync
             try { man = Manifest.Load(_ksp); } catch (Exception e) { return "The launcher's install record is unreadable: " + e.Message; }
             var present = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var folders = new List<DirectoryInfo>();
+            var loose = new List<FileInfo>();
             if (!string.IsNullOrEmpty(dropDir) && Directory.Exists(dropDir))
             {
                 foreach (var d in new DirectoryInfo(dropDir).GetDirectories().OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase))
@@ -50,8 +51,13 @@ namespace Conjunction.Launcher.Sync
                     if (IsNever(d.Name)) { notes.Add(d.Name + " is skipped: the launcher manages that folder itself."); continue; }
                     folders.Add(d);
                 }
-                foreach (var f in Directory.GetFiles(dropDir))
-                    if (!Path.GetFileName(f).StartsWith(".")) notes.Add(Path.GetFileName(f) + " is skipped: put mods in Personal GameData as folders, the way they sit in GameData.");
+                foreach (var f in Directory.GetFiles(dropDir).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                {
+                    string name = Path.GetFileName(f);
+                    if (name.StartsWith(".")) continue;
+                    if (name.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase) && (File.GetAttributes(f) & FileAttributes.ReparsePoint) == 0) loose.Add(new FileInfo(f)); // a patch or config that sits loose in GameData (#9)
+                    else notes.Add(name + " is skipped: put mods in Personal GameData as folders, the way they sit in GameData (loose .cfg files are fine).");
+                }
             }
 
             var gone = new List<string>();
@@ -85,12 +91,43 @@ namespace Conjunction.Launcher.Sync
                     CopyFolder(d, id, man, notes);
                     man.Save(_ksp);
                 }
+                if (loose.Count > 0) { present.Add(LooseId); CopyLoose(loose, man, notes); man.Save(_ksp); }
                 // folders taken out of Personal GameData come out of GameData
                 var removed = man.Mods.Values.Where(e => e.Dropped && !present.Contains(e.Id)).Select(e => e.Id).ToList();
                 if (removed.Count > 0) { Uninstall(removed); foreach (var r in removed) notes.Add(r.Substring(Manifest.DropPrefix.Length) + " was taken out of Personal GameData, so it is removed from GameData."); }
             }
             catch (Exception e) { return "Could not copy your Personal GameData: " + e.Message; }
             return null;
+        }
+
+        /// <summary>The .cfg files that sit loose in Personal GameData, copied loose into GameData (#9): one entry for all of them.</summary>
+        public const string LooseId = Manifest.DropPrefix + "(loose files)";
+
+        private void CopyLoose(List<FileInfo> files, Manifest man, List<string> notes)
+        {
+            if (!man.Mods.TryGetValue(LooseId, out var e)) man.Mods[LooseId] = e = new Manifest.Entry { Id = LooseId, Personal = true };
+            e.Personal = true;
+            var now = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int copied = 0;
+            foreach (var f in files)
+            {
+                string rel = "GameData/" + f.Name, dst = Full(rel);
+                var owner = man.Mods.Values.FirstOrDefault(o => o != e && o.Files.Contains(rel, StringComparer.OrdinalIgnoreCase));
+                if (owner != null) { notes.Add(f.Name + " is skipped: GameData already has it from " + owner.Id + "."); continue; }
+                if (!e.Files.Contains(rel, StringComparer.OrdinalIgnoreCase) && File.Exists(dst))
+                { notes.Add(f.Name + " is already in GameData and the launcher did not put it there. Delete GameData\\" + f.Name + " to use your copy."); continue; }
+                now.Add(rel);
+                if (Unchanged(e, rel, f, dst)) continue;
+                File.Copy(f.FullName, dst, true);
+                File.SetLastWriteTimeUtc(dst, f.LastWriteTimeUtc);
+                if (IsConfig(rel, f.Length)) e.Hashes[rel] = Sha256(dst); else e.Hashes.Remove(rel);
+                if (!e.Files.Contains(rel, StringComparer.OrdinalIgnoreCase)) e.Files.Add(rel);
+                copied++;
+            }
+            var drop = e.Files.Where(r => !now.Contains(r)).ToList();
+            foreach (var rel in drop) { string full = Full(rel); if (File.Exists(full)) File.Delete(full); e.Files.Remove(rel); e.Hashes.Remove(rel); }
+            e.Version = files.Max(f => f.LastWriteTimeUtc).ToString("yyyy-MM-dd");
+            if (copied > 0 || drop.Count > 0) _log("Personal GameData: loose files (" + copied + " copied" + (drop.Count > 0 ? ", " + drop.Count + " removed" : "") + ").");
         }
 
         /// <summary>Copies one Personal GameData folder into GameData: only new or changed files; files it no longer has are removed.</summary>

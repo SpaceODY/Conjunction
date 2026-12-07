@@ -192,8 +192,9 @@ namespace Conjunction.Shared
             public override string ToString() { return Level + ": " + Text; }
         }
 
-        /// <summary>Checks a player's install against a server's modpack. Any Block finding stops the launch.</summary>
-        public static List<Finding> Verify(ModPack pack, InstalledMods mine)
+        /// <summary>Checks a player's install against a server's modpack. Any Block finding stops the launch. deps: installed mods
+        /// the server's mods depend on (worked out by the launcher from CKAN-meta); they are not extras (#6).</summary>
+        public static List<Finding> Verify(ModPack pack, InstalledMods mine, ICollection<string> deps = null)
         {
             var f = new List<Finding>();
             Action<Level, string, string> add = (l, m, t) => f.Add(new Finding { Level = l, Mod = m, Text = t });
@@ -243,7 +244,7 @@ namespace Conjunction.Shared
             {
                 if (m.Source == "dlc") continue; // part of KSP, not a mod
                 if (FindBlocked(m.Id) != null || (m.Folder.Length > 0 && FindBlocked(m.Folder) != null)) continue;
-                bool required = pack.Find(m.Id) != null;
+                bool required = pack.Find(m.Id) != null || (deps != null && deps.Contains(m.Id));
                 if (!required && IsEveryPlayer(m.Id))
                 {   // physics for the whole bubble: a player may not bring it to a server that does not use it
                     add(Level.Block, m.Id, m.Name + " " + EveryPlayer[m.Id] + " for everyone near you, and this server does not use it. Remove it to join (or ask the host to add it for every player).");
