@@ -112,7 +112,7 @@ namespace Conjunction
             items.Add(new DialogGUISpace(6));
             items.Add(new DialogGUIButton("Later (choose in the Administration building)", () => { }, W, 26, true));
             var dlg = new MultiOptionDialog("ConjNationChoice", "", "Choose your nation", HighLogic.UISkin, W + 20, items.ToArray());
-            _dlg = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, false);
+            _dlg = SolidPopup.Apply(PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, false));
             if (_dlg == null) return;
             InputLockManager.SetControlLock(ControlTypes.KEYBOARDINPUT | ControlTypes.KSC_FACILITIES | ControlTypes.TIMEWARP | ControlTypes.PAUSE | ControlTypes.QUICKSAVE | ControlTypes.QUICKLOAD | ControlTypes.MISC, LockId);
             var me = _dlg;   // a rebuild closes and reopens in one frame; the old dialog's destroy comes later and must leave the new one alone
@@ -143,7 +143,7 @@ namespace Conjunction
                 input,
                 new DialogGUIButton("Join", () => { Session.SendNationJoin(nation, "", "", _joinPw); _joinPw = ""; Close(); }, () => _joinPw.Length > 0, true),
                 new DialogGUIButton("Cancel", () => { _joinPw = ""; }, true));
-            _confirm = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, true);
+            _confirm = SolidPopup.Apply(PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, true));
             if (_confirm != null) { _confirm.onDestroy.AddListener(() => _confirm = null); Mask(input); }
         }
 
@@ -169,7 +169,7 @@ namespace Conjunction
                 new DialogGUILabel("The founder of " + by + " removed you. Your ships and astronauts stay yours. You can found your own nation or join another one.", 340, 60),
                 new DialogGUIButton("Choose a nation", () => Open(), true),
                 new DialogGUIButton("Later", () => { }, true));
-            PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, true);
+            SolidPopup.Apply(PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, true));
             Debug.Log("[Conjunction] Removed from nation " + by);
         }
 
@@ -239,7 +239,7 @@ namespace Conjunction
             if (_dlg == null) Open();
             var dlg = new MultiOptionDialog("ConjNationRefused", line, "Choose your nation", HighLogic.UISkin, 340,
                 new DialogGUIButton("OK", () => { }, true));
-            PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, true);
+            SolidPopup.Apply(PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, true));
             Debug.Log("[Conjunction] Nation refused: " + line);
         }
 
@@ -249,7 +249,7 @@ namespace Conjunction
             var dlg = new MultiOptionDialog("ConjNationConfirm", text, title, HighLogic.UISkin, 360,
                 new DialogGUIButton(yes, () => { act(); if (closeAfter) Close(); }, true),
                 new DialogGUIButton("Cancel", () => { }, true));
-            _confirm = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, true);
+            _confirm = SolidPopup.Apply(PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, true));
             if (_confirm != null) _confirm.onDestroy.AddListener(() => _confirm = null);
         }
     }

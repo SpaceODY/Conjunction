@@ -103,7 +103,7 @@ namespace Conjunction
             items.Add(new DialogGUISpace(6));
             items.Add(new DialogGUIButton("Close", () => { }, W, 28, true));
             var dlg = new MultiOptionDialog("ConjNationManage", "", "Manage " + nation, HighLogic.UISkin, W + 20, items.ToArray());
-            _dlg = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, false);
+            _dlg = SolidPopup.Apply(PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, false));
             if (_dlg == null) return;
             InputLockManager.SetControlLock(ControlTypes.KEYBOARDINPUT | ControlTypes.KSC_FACILITIES | ControlTypes.TIMEWARP | ControlTypes.PAUSE | ControlTypes.QUICKSAVE | ControlTypes.QUICKLOAD | ControlTypes.MISC, LockId);
             var me = _dlg;
@@ -126,7 +126,7 @@ namespace Conjunction
                 "Hand over your nation", HighLogic.UISkin, 360,
                 new DialogGUIButton("Hand over", () => Session.SendNationManage(NationOp.Transfer, who), true),
                 new DialogGUIButton("Cancel", () => { }, true));
-            _confirm = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, true);
+            _confirm = SolidPopup.Apply(PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, true));
             if (_confirm != null) _confirm.onDestroy.AddListener(() => _confirm = null);
         }
 
@@ -138,7 +138,7 @@ namespace Conjunction
             var dlg = new MultiOptionDialog("ConjNationKick", "Remove " + Mask(who) + " from " + nation + "? They keep their ships and astronauts and can found or join another nation. They cannot join yours again unless you let them back in.", "Remove a member", HighLogic.UISkin, 360,
                 new DialogGUIButton("Remove", () => Session.SendNationManage(NationOp.Kick, who), true),
                 new DialogGUIButton("Cancel", () => { }, true));
-            _confirm = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, true);
+            _confirm = SolidPopup.Apply(PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, true));
             if (_confirm != null) _confirm.onDestroy.AddListener(() => _confirm = null);
         }
     }
