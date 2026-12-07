@@ -621,6 +621,9 @@ namespace Conjunction
                 // would pack mine. A guest whose part of the chain broke off but is still in contact stays (server rule).
                 int target = _session.BubbleTarget;
                 bool leave = (target >= 0 && target != currentSim) || (own != double.MaxValue && own > ChainLimit) || (target < 0 && nearest > LeaveDistance);
+                // Just switched to a piece made in their simulation (my EVA kerbal): the server has no position for it yet and
+                // its target says "own PC"; leaving now stranded the kerbal with nobody simulating it (scenario-eva 2026-12-07).
+                if (leave && Time.realtimeSinceStartup < _inheritUntil && own != double.MaxValue && own <= ChainLimit && nearest <= LeaveDistance) leave = false;
                 if (own == double.MaxValue && nearest != double.MaxValue) nearest = double.MaxValue; // no vessel of their own: see below
                 if (nearest == double.MaxValue)
                 {
@@ -888,6 +891,9 @@ namespace Conjunction
         {
             if ((_step % 5) != 0) return;
             if (SeekEva(active, activePilot, activeSim, me)) return;
+            // On EVA I left my part on purpose: the EVA made by the simulator split a piece off "my" vessel, and the move back
+            // to my ship pulled the guest off its own kerbal (scenario-eva 2026-12-07).
+            if (active.isEVA) { _aboardId = active.id; _aboard = false; _seekUntil = 0; return; }
             // Flying a ship that is not mine (a docked pair under the other player's id): my home part stays the one from my own
             // ship, so that after undocking I go back to my half (2026-12-06: the pilot stayed on the other player's half).
             bool mineToFly = activePilot == me && OwnedByMe(active);

@@ -77,6 +77,8 @@ namespace Conjunction
             Patch(h, AccessTools.Method(typeof(KerbalEVA), nameof(KerbalEVA.BoardPart), new[] { typeof(Part) }), nameof(BoardPrefix), null);
             Patch(h, AccessTools.Method(typeof(Expansions.Serenity.DeployedScience.Runtime.DeployedScience), "RegisterCluster"), nameof(ClusterPrefix), null);
             _selected = AccessTools.Field(typeof(SpaceTracking), "selectedVessel");
+            foreach (var m in AccessTools.GetDeclaredMethods(typeof(FlightDriver)))
+                if (m.Name == "StartWithNewLaunch") Patch(h, m, nameof(LaunchCrewPrefix), null);
             GameEvents.onPartUndock.Add(p => { if (p != null) _undockedAt[p.flightID] = Time.realtimeSinceStartup; });
         }
 
@@ -186,6 +188,33 @@ namespace Conjunction
         {
             try { if (__result && __0 != null && __1 != null && (JustUndocked(__0, __1) || !MayDock(__0.vessel, __1.vessel))) __result = false; }
             catch (Exception) { }
+        }
+
+        // Last line against one kerbal in two ships: another player's kerbal never gets a seat in a ship I launch (their seat
+        // stays empty). The roster normally holds none of theirs as Available (CrewSync), this covers the moment between.
+        private static void LaunchCrewPrefix(object[] __args)
+        {
+            try
+            {
+                if (Session == null || !Session.InUniverse || !Session.KerbalsReceived) return;
+                foreach (var a in __args)
+                {
+                    var m = a as VesselCrewManifest; if (m == null) continue;
+                    foreach (var pm in m.PartManifests)
+                    {
+                        var crew = pm.GetPartCrew();
+                        for (int i = 0; i < crew.Length; i++)
+                        {
+                            KerbalInfo k;
+                            if (crew[i] == null || !Session.Kerbals.TryGetValue(crew[i].name, out k)) continue;
+                            if (string.Equals(k.Owner, Session.MyName, StringComparison.OrdinalIgnoreCase)) continue;
+                            Debug.LogWarning("[Conjunction] Launch: " + crew[i].name + " belongs to " + k.Owner + "; seat left empty");
+                            pm.RemoveCrewFromSeat(i);
+                        }
+                    }
+                }
+            }
+            catch (Exception e) { Debug.LogError("[Conjunction] Launch crew check: " + e); }
         }
 
         private static bool BoardPrefix(KerbalEVA __instance, Part __0)

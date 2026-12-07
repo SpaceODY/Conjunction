@@ -41,6 +41,16 @@ namespace Conjunction
             GameEvents.onKerbalNameChanged.Add(OnRenamed);
             GameEvents.onKerbalTypeChange.Add(OnTypeChange);
             GameEvents.onKerbalAdded.Add(OnAdded);
+            GameEvents.onKerbalStatusChange.Add(OnStatus);
+        }
+
+        // Another player's kerbal turning Available here (their ship left my game) is taken out of my roster at once, not at
+        // the next 2-second scan: a launch in between gave it a seat in my ship too, one kerbal in two ships (playtest
+        // 2026-12-07; reproduced by an EVA test: the guest's ship carried the simulator's two kerbals).
+        private void OnStatus(ProtoCrewMember pcm, ProtoCrewMember.RosterStatus from, ProtoCrewMember.RosterStatus to)
+        {
+            KerbalInfo k;
+            if (Live && pcm != null && to == ProtoCrewMember.RosterStatus.Available && _s.Kerbals.TryGetValue(pcm.name, out k) && !IsMine(k)) _nextScan = 0;
         }
 
         // Hiring in the astronaut complex turns an applicant into crew.
