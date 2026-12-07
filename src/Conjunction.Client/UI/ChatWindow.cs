@@ -143,7 +143,7 @@ namespace Conjunction
             if (lines.Count != _chatShown) { _chatShown = lines.Count; _chatFollow = 3; }
             if (_chatFollow > 0) { _chatScroll.y = 1e6f; if (Event.current.type == EventType.Repaint) _chatFollow--; }
             _chatScroll = GUILayout.BeginScrollView(_chatScroll, GUILayout.ExpandHeight(true));
-            if (_chatTab == ChatChannel.Nation && nation.Length == 0) UiStyle.Hint("Choose a nation (Administration building) to talk with its members.");
+            if (_chatTab == ChatChannel.Nation && nation.Length == 0) UiStyle.Hint("Choose a nation (Conjunction window, Nation tab) to talk with its members.");
             else if (lines.Count == 0) UiStyle.Hint(_chatTab == ChatChannel.Global ? "Nobody has said anything yet. Everyone on the server reads this channel." : "Only your nation's members read this channel.");
             foreach (var l in lines)
             {

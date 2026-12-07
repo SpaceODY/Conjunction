@@ -100,7 +100,8 @@ This README is the overview; the guides have the details.
   become real for you. Players within about 2 minutes of each other are synced automatically.
 
 ### Nations, career and the space race
-- On first join you found your own nation or join one; the founder can rename it, lock it with a password, remove
+- On first join you found your own nation or join one (later: the **Nation** tab of the Conjunction window, in any game
+  mode); the founder can rename it, lock it with a password, remove
   members or hand it over. **Progression is per nation:** funds, science, reputation and tech tree. Career, science
   and sandbox modes are supported.
 - **Space-race board:** stock milestones (first orbit, first Mun landing, ...) are credited to the first nation to reach

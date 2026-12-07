@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Conjunction
 {
     /// <summary>
-    /// The founder's controls for their nation (ui.md "Administration building"), a stock popup opened from the Administration panel's
+    /// The founder's controls for their nation (ui.md "Administration building"), a stock popup opened from the Conjunction window's Nation tab or the Administration panel's
     /// "Manage my nation..." button, any time: rename, colour, lock joining with a password or open it to everyone, remove members
     /// (barred until let back in), hand the nation to another member. The server
     /// checks that the sender is the founder (NationManage) and keeps only a hash of the password.
@@ -19,6 +19,8 @@ namespace Conjunction
         private static string _pw = "", _builtFor = "", _rename = "";
         private static int _membersShown = -1, _removedShown = -1;
         private const string LockId = "ConjunctionNationManage";
+        private static GameScenes _openedIn = GameScenes.LOADING;
+        public static bool IsOpen { get { return _dlg != null; } }
 
         private static bool On { get { return Session != null && Session.State == SessionState.Connected; } }
 
@@ -45,7 +47,7 @@ namespace Conjunction
         public static void Update()
         {
             if (_dlg == null) return;
-            if (!IsFounder || HighLogic.LoadedScene != GameScenes.SPACECENTER) { Close(); return; }
+            if (!IsFounder || HighLogic.LoadedScene != _openedIn) { Close(); return; }   // opened from the window in any scene; closes on a scene change
             if (_builtFor != Session.MyNation || _membersShown != Members().Count || _removedShown != Removed().Count) { Close(); Open(); }   // renamed, joined, removed
         }
 
@@ -105,7 +107,7 @@ namespace Conjunction
             var dlg = new MultiOptionDialog("ConjNationManage", "", "Manage " + nation, HighLogic.UISkin, W + 20, items.ToArray());
             _dlg = SolidPopup.Apply(PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, false));
             if (_dlg == null) return;
-            InputLockManager.SetControlLock(ControlTypes.KEYBOARDINPUT | ControlTypes.KSC_FACILITIES | ControlTypes.TIMEWARP | ControlTypes.PAUSE | ControlTypes.QUICKSAVE | ControlTypes.QUICKLOAD | ControlTypes.MISC, LockId);
+            InputLockManager.SetControlLock(NationChoice.Locks, LockId); _openedIn = HighLogic.LoadedScene;
             var me = _dlg;
             _dlg.onDestroy.AddListener(() => { if (_dlg == me) _dlg = null; if (_dlg != null) return; _pw = ""; InputLockManager.RemoveControlLock(LockId); });   // a rebuilt window is already open: keep its lock
             NationChoice.Mask(pwIn);

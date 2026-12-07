@@ -13,7 +13,7 @@ namespace Conjunction
     /// </summary>
     public partial class ConjunctionAddon
     {
-        private enum Tab { Connect, Players, Mods, Log, Options, Diagnostics }
+        private enum Tab { Connect, Players, Nation, Mods, Log, Options, Diagnostics }
 
         private const float W = 520, H = 440;
         // flight: the stock altimeter with its vertical-speed dial spans about the centre ±165 and the top 85 px at UI scale 1
@@ -119,7 +119,7 @@ namespace Conjunction
 
             DrawStrip(sw);
             bool over = false;
-            if (Open)
+            if (Open && !NationChoice.IsOpen && !NationManage.IsOpen)   // IMGUI draws over every uGUI popup: step aside while a nation popup is up
             {
                 // first open without ui.cfg: top-right, clear of the navball (at first open, not first OnGUI: the screen size settles late)
                 if (!_placed) { _window.x = sw - W - 70; _window.y = 50; _placed = true; }
@@ -177,6 +177,7 @@ namespace Conjunction
                 {
                     case Tab.Connect: DrawConnect(); break;
                     case Tab.Players: DrawPlayers(); break;
+                    case Tab.Nation: DrawNation(); break;
                     case Tab.Mods: DrawMods(); break;
                     case Tab.Log: DrawLog(); break;
                     case Tab.Options: DrawOptions(); break;
@@ -202,6 +203,7 @@ namespace Conjunction
             else
             {
                 l.Add(Tab.Players);
+                if (!InMenu) l.Add(Tab.Nation);   // every game mode: sandbox and science have no Administration building
             }
             l.Add(Tab.Mods);
             l.Add(Tab.Log);
@@ -215,6 +217,7 @@ namespace Conjunction
             switch (t)
             {
                 case Tab.Players: return "Players (" + _session.Players.Count + ")";
+                case Tab.Nation: return _session.MyNation.Length == 0 ? UiStyle.C(UiStyle.Warn, "Nation !") : "Nation";
                 case Tab.Mods: return Requirements.Ok ? "Mods" : UiStyle.C(UiStyle.Bad, "Mods !");
                 case Tab.Log: return _session.Feed.Count > _logSeen && _tab != Tab.Log ? "Log •" : "Log";
                 case Tab.Diagnostics: return "Diag";

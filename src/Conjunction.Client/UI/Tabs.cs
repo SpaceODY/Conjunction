@@ -84,7 +84,75 @@ namespace Conjunction
                 GUILayout.EndHorizontal();
             }
             GUILayout.Space(6);
-            UiStyle.Hint("Players more than 2 minutes ahead of you show as \"ahead\"; their changed vessels are ghosts for you until you Sync (the button beside the time-warp arrows). Players behind you see yours as ghosts. Nations and the space race: the Administration building.");
+            UiStyle.Hint("Players more than 2 minutes ahead of you show as \"ahead\"; their changed vessels are ghosts for you until you Sync (the button beside the time-warp arrows). Players behind you see yours as ghosts. Your nation: the Nation tab.");
+        }
+
+        // ---------- Nation ----------
+
+        // The same nation controls as the Administration building panel, here so they work in sandbox and science too
+        // (those modes have no Administration building) and in flight or the Tracking Station.
+        private void DrawNation()
+        {
+            string mine = _session.MyNation;
+            if (mine.Length == 0)
+            {
+                string removedFrom = NationChoice.RemovedFrom();
+                if (removedFrom != null) UiStyle.Hint("The founder of " + removedFrom + " removed you from it.");
+                UiStyle.Section("You have not chosen a nation yet");
+                UiStyle.Hint("Found your own or join one. " + NationChoice.Shares() + " The choice is permanent.");
+                if (GUILayout.Button(UiStyle.C(UiStyle.Warn, "Choose your nation ..."), GUILayout.Height(28))) ChooseNation();
+            }
+            else
+            {
+                NationInfo n; _session.Nations.TryGetValue(mine, out n);
+                UiStyle.Section(UiStyle.B(NationView.Tag(mine)));
+                if (n != null)
+                {
+                    GUILayout.Label(UiStyle.C(UiStyle.Dim, "Founded by ") + UiSafe(n.Founder), UiStyle.SmallLine);
+                    GUILayout.Label(n.Locked ? "Locked" + UiStyle.C(UiStyle.Dim, ": joining needs the founder's password") : "Open" + UiStyle.C(UiStyle.Dim, ": anyone can join"), UiStyle.SmallLine);
+                }
+                GUILayout.Label(UiStyle.C(UiStyle.Dim, "Space race: ") + Firsts(mine) + " of " + _session.Board.Count + " firsts taken", UiStyle.SmallLine);
+                if (NationManage.IsFounder && GUILayout.Button("Manage my nation ...", GUILayout.Height(28))) ManageNation();
+                UiStyle.Section("Members");
+                foreach (var m in NationMembers(mine))
+                    GUILayout.Label("  " + UiSafe(m) + (n != null && string.Equals(n.Founder, m, StringComparison.OrdinalIgnoreCase) ? UiStyle.C(UiStyle.Dim, "  founder") : "")
+                        + (IsOnline(m) ? UiStyle.C(UiStyle.Dim, "  online") : ""), UiStyle.SmallLine);
+            }
+            UiStyle.Section(mine.Length > 0 ? "Other nations" : "Nations");
+            int others = 0;
+            foreach (var o in _session.Nations.Values)
+            {
+                if (string.Equals(o.Name, mine, StringComparison.OrdinalIgnoreCase)) continue;
+                others++;
+                int c = NationMembers(o.Name).Count;
+                GUILayout.Label("  " + NationView.Tag(o.Name) + UiStyle.C(UiStyle.Dim, "  " + c + (c == 1 ? " member" : " members") + (o.Locked ? ", password" : "")), UiStyle.SmallLine);
+            }
+            if (others == 0) UiStyle.Hint("  none yet");
+        }
+
+        // The Nation tab's buttons (also what the harness calls: `conjui call ChooseNation` / `ManageNation`).
+        private void ChooseNation() { NationChoice.Open(); }
+        private void ManageNation() { NationManage.Open(); }
+
+        private List<string> NationMembers(string nation)
+        {
+            var l = new List<string>();
+            foreach (var kv in _session.PlayerNations) if (string.Equals(kv.Value, nation, StringComparison.OrdinalIgnoreCase)) l.Add(kv.Key);
+            l.Sort(StringComparer.OrdinalIgnoreCase);
+            return l;
+        }
+
+        private bool IsOnline(string name)
+        {
+            foreach (var p in _session.Players.Values) if (string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        private int Firsts(string nation)
+        {
+            int c = 0;
+            foreach (var f in _session.Board) if (string.Equals(f.Nation, nation, StringComparison.OrdinalIgnoreCase)) c++;
+            return c;
         }
 
         private static string GapText(bool me, double gap)

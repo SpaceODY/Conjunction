@@ -131,7 +131,8 @@ KSP starts. It takes a while the first time. The launcher hides while KSP runs a
 2. **The first time on a server**, a *Choose your nation* popup appears at the Space Center: **found a nation** (pick
    a name and a colour) or **join one** a friend already founded. Funds, science and the tech tree are shared within a
    nation. Only the server's owner can move you to another nation later, so agree with your friends first. *Later*
-   puts it off; the choice is also in the Administration building.
+   puts it off; the choice is also on the **Nation** tab of the Conjunction window (toolbar button or **F8**), in every
+   game mode and scene.
 3. Press **`** to chat. The **Sync** button beside the time-warp control lists the other players and how far ahead or
    behind you they are. The Conjunction window (toolbar button or **F8**) shows who is online and holds your options.
 

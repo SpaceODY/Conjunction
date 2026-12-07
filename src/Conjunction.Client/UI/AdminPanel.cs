@@ -230,14 +230,14 @@ namespace Conjunction
                 members.Sort(StringComparer.OrdinalIgnoreCase);
                 foreach (var m in members) sb.Append("  ").Append(Mask(m)).Append(Online(m) ? C(Dim, "  online") : "").Append('\n');
                 sb.Append('\n').Append("<b>Space race</b>\n  ").Append(Firsts(mine)).Append(" of ").Append(Session.Board.Count).Append(" firsts taken so far\n");
-                sb.Append('\n').Append(C(Dim, "Your nation shares one career: funds, science, reputation and the tech tree.")).Append('\n');
+                sb.Append('\n').Append(C(Dim, NationChoice.Shares())).Append('\n');
             }
             else
             {
                 string removedFrom = NationChoice.RemovedFrom();
                 if (removedFrom != null) sb.Append(C(Dim, "The founder of " + removedFrom + " removed you from it.")).Append('\n');
                 sb.Append("<b>You have not chosen a nation yet.</b>\n");
-                sb.Append(C(Dim, "Found your own or join one. You share its career, funds and science. The choice is permanent.")).Append('\n');
+                sb.Append(C(Dim, "Found your own or join one. " + NationChoice.Shares() + " The choice is permanent.")).Append('\n');
             }
             var others = new List<NationInfo>();
             foreach (var o in Session.Nations.Values) if (!string.Equals(o.Name, mine, StringComparison.OrdinalIgnoreCase)) others.Add(o);
