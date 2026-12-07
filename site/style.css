@@ -237,3 +237,6 @@ body.home .foot { max-width: none; padding-top: 32px; }
 }
 @media (prefers-reduced-motion: reduce) { .path { transition: none; } }
 @supports not (backdrop-filter: blur(1px)) { .prose, .path, .side { background: var(--glass-solid); } }
+.warn { margin: 18px 0 22px; padding: 14px 18px; border: 1px solid #e0a43a; border-left: 4px solid #e0a43a; border-radius: 4px; background: rgba(224,164,58,.12); color: var(--text, #e8edf5); max-width: 760px; }
+.warn b { color: #f0b54a; }
+.warn a { color: #f0b54a; }
