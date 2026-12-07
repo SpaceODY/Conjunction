@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Conjunction.Shared;
 
@@ -22,7 +23,13 @@ namespace Conjunction.Launcher.Sync
         private static readonly HashSet<string> Hosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { "github.com", "api.github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com" };
 
-        public sealed class Offer { public string Tag = "", Version = "", PageUrl = "", ExeUrl = "", SumsUrl = "", SigUrl = "", ExeName = ""; public bool Pre; }
+        public sealed class Offer
+        {
+            public string Tag = "", Version = "", PageUrl = "", ExeUrl = "", SumsUrl = "", SigUrl = "", ExeName = ""; public bool Pre;
+            /// <summary>Release notes of every release between this launcher and the offered one (newest first): what the player gets.</summary>
+            public readonly List<KeyValuePair<string, string>> Notes = new List<KeyValuePair<string, string>>();
+        }
+        public const int MaxNotesChars = 20000, MaxNotesReleases = 10;
 
         /// <summary>The newest release this build should offer, from GitHub's /releases JSON, or null.</summary>
         public static Offer Pick(string json, string current)
@@ -49,6 +56,22 @@ namespace Conjunction.Launcher.Sync
                 if (o.ExeUrl.Length == 0 || o.SumsUrl.Length == 0 || o.SigUrl.Length == 0) continue; // unsigned: never offered
                 if (best == null || ReleaseVersion.Compare(v, best.Version) > 0) best = o;
             }
+            if (best == null) return null;
+            // the notes of every release this update skips over, up to the one offered (playtest feedback 2026-12-07)
+            var notes = new List<KeyValuePair<string, string>>();
+            foreach (var r in list)
+            {
+                if (MiniJson.Str(r, "draft") == "true") continue;
+                string v = (MiniJson.Str(r, "tag_name") ?? "").TrimStart('v', 'V');
+                if (!ReleaseVersion.IsPublishable(v) || ReleaseVersion.Compare(v, current) <= 0 || ReleaseVersion.Compare(v, best.Version) > 0) continue;
+                bool pre = MiniJson.Str(r, "prerelease") == "true" || ReleaseVersion.IsPre(v);
+                if (!ReleaseVersion.Offers(current, v, pre) && v != best.Version) continue;
+                string body = MiniJson.Str(r, "body") ?? "";
+                if (body.Length > MaxNotesChars) body = body.Substring(0, MaxNotesChars) + "\n…";
+                if (!notes.Any(n => n.Key == v)) notes.Add(new KeyValuePair<string, string>(v, body));
+            }
+            notes.Sort((a, b) => ReleaseVersion.Compare(b.Key, a.Key));
+            best.Notes.AddRange(notes.Take(MaxNotesReleases));
             return best;
         }
 
@@ -61,6 +84,32 @@ namespace Conjunction.Launcher.Sync
                 if (!res.IsSuccessStatusCode) return null; // private repo, rate limit: no offer
                 return Pick(await res.Content.ReadAsStringAsync().ConfigureAwait(false), current);
             }
+        }
+
+        public enum NoteKind { Heading, Bullet, Text }
+
+        /// <summary>A release body (GitHub markdown) as plain lines to show: headings, bullets, text. Links keep their text,
+        /// emphasis and HTML comments go; nothing is rendered as HTML.</summary>
+        public static List<KeyValuePair<NoteKind, string>> NoteLines(string md)
+        {
+            var r = new List<KeyValuePair<NoteKind, string>>();
+            md = Regex.Replace(md ?? "", "<!--.*?-->", "", RegexOptions.Singleline).Replace(((char)13).ToString(), "");
+            foreach (var raw in md.Split((char)10))
+            {
+                string t = raw.TrimEnd();
+                if (t.Trim().Length == 0) continue;
+                string plain(string s) => Regex.Replace(Regex.Replace(s, @"\[([^\]]*)\]\([^)]*\)", "$1"), @"\*\*|__|`|<[^>]+>", "").Trim();
+                var h = Regex.Match(t, @"^\s*#{1,6}\s+(.*)$");
+                if (h.Success) { r.Add(new KeyValuePair<NoteKind, string>(NoteKind.Heading, plain(h.Groups[1].Value))); continue; }
+                var b = Regex.Match(t, @"^\s*[-*+]\s+(.*)$");
+                if (b.Success) { r.Add(new KeyValuePair<NoteKind, string>(NoteKind.Bullet, plain(b.Groups[1].Value))); continue; }
+                string p = plain(t);
+                // a wrapped line continues the line above it
+                if (r.Count > 0 && r[r.Count - 1].Key != NoteKind.Heading && raw.StartsWith("  ")) r[r.Count - 1] = new KeyValuePair<NoteKind, string>(r[r.Count - 1].Key, r[r.Count - 1].Value + " " + p);
+                else if (r.Count > 0 && r[r.Count - 1].Key == NoteKind.Text) r[r.Count - 1] = new KeyValuePair<NoteKind, string>(NoteKind.Text, r[r.Count - 1].Value + " " + p);
+                else r.Add(new KeyValuePair<NoteKind, string>(NoteKind.Text, p));
+            }
+            return r;
         }
 
         /// <summary>The SHA-256 line for one file in a SHA256SUMS text, or null.</summary>

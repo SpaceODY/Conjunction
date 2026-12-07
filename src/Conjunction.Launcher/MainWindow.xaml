@@ -533,6 +533,27 @@
       </Border>
     </Grid>
 
+    <!-- update offer: what the player gets (release notes up to the offered version) before anything is downloaded -->
+    <Grid x:Name="UpdateOverlay" Background="#B3090D14" Visibility="Collapsed">
+      <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="640" Padding="32,28" VerticalAlignment="Center" MaxHeight="640" Margin="0,16">
+        <Border.Effect><DropShadowEffect BlurRadius="60" ShadowDepth="20" Direction="270" Color="#03060A" Opacity="0.55"/></Border.Effect>
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top">
+            <TextBlock x:Name="UpdateTitle" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="SemiBold"/>
+            <TextBlock x:Name="UpdateSub" Foreground="{StaticResource Muted}" FontSize="13.5" TextWrapping="Wrap" Margin="0,4,0,16"/>
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button Content="Release page" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="UpdatePage_Click"/>
+            <Button Content="Not now" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="UpdateLater_Click"/>
+            <Button x:Name="UpdateNow" Content="Update now" Style="{StaticResource Primary}" Click="UpdateNow_Click"/>
+          </StackPanel>
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="UpdateNotes"/>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </Grid>
+
     <!-- in-window question (crash report, data move): stays with the window, unlike a system message box -->
     <Grid x:Name="DialogOverlay" Background="#B3090D14" Visibility="Collapsed">
       <Border Background="{StaticResource GlassSolid}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="{StaticResource R}" Width="560" Padding="28,24" VerticalAlignment="Center">

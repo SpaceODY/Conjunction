@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using Conjunction.Launcher.Sync;
 
 namespace Conjunction.Launcher
@@ -24,7 +25,8 @@ namespace Conjunction.Launcher
                     SelfInstall.Install(Version(), ShortcutArgs());
             }
             catch (Exception) { }
-            if (Dev || DevKsp || Array.IndexOf(Environment.GetCommandLineArgs(), "--shot") >= 0) return;
+            bool fakeGitHub = LauncherUpdate.ApiBase.StartsWith("http://127.0.0.1", StringComparison.Ordinal); // tests only
+            if (!fakeGitHub && (Dev || DevKsp || Array.IndexOf(Environment.GetCommandLineArgs(), "--shot") >= 0)) return;
             string mine = Version();
             Task.Run(async () =>
             {
@@ -45,11 +47,55 @@ namespace Conjunction.Launcher
         {
             _offer = o;
             UpdateBtn.Content = "Update to " + o.Version + (o.Pre ? " (beta)" : "");
-            UpdateBtn.ToolTip = "Downloads the Conjunction " + o.Version + " launcher from GitHub, checks its SHA-256 hash and restarts. The new launcher updates Conjunction in your KSP.";
+            UpdateBtn.ToolTip = "Shows what is new in " + o.Version + ", then downloads the launcher from GitHub, checks its SHA-256 hash and restarts. The new launcher updates Conjunction in your KSP.";
             UpdateBtn.Visibility = Visibility.Visible;
         }
 
-        private async void Update_Click(object sender, RoutedEventArgs e)
+        // The offer first shows the release notes of every version up to the offered one (playtest feedback 2026-12-07).
+        private void Update_Click(object sender, RoutedEventArgs e)
+        {
+            if (_offer == null || _updating) return;
+            UpdateTitle.Text = "Update to " + _offer.Version;
+            UpdateSub.Text = "You have " + Version() + ". The launcher and Conjunction in your KSP update together, and we recommend always staying on the newest version."
+                           + (_offer.Notes.Count > 1 ? " What changed in each version since yours:" : "");
+            UpdateNotes.Children.Clear();
+            foreach (var n in _offer.Notes)
+            {
+                if (_offer.Notes.Count > 1)
+                    UpdateNotes.Children.Add(new TextBlock { Text = n.Key, FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, UpdateNotes.Children.Count == 0 ? 0 : 18, 0, 4) });
+                var lines = LauncherUpdate.NoteLines(n.Value);
+                if (lines.Count == 0) UpdateNotes.Children.Add(Note("No release notes for this version.", false, true));
+                foreach (var l in lines)
+                {
+                    if (l.Key == LauncherUpdate.NoteKind.Heading)
+                        UpdateNotes.Children.Add(new TextBlock { Text = l.Value, FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 4) });
+                    else UpdateNotes.Children.Add(Note(l.Value, l.Key == LauncherUpdate.NoteKind.Bullet, false));
+                }
+            }
+            if (_offer.Notes.Count == 0) UpdateNotes.Children.Add(Note("No release notes came with this update. Release page shows it on GitHub.", false, true));
+            UpdateOverlay.Visibility = Visibility.Visible;
+        }
+
+        private UIElement Note(string text, bool bullet, bool muted)
+        {
+            var t = new TextBlock { Text = text, FontSize = 14, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(bullet ? 16 : 0, 0, 0, 5) };
+            if (muted) t.Foreground = (System.Windows.Media.Brush)FindResource("Muted");
+            if (!bullet) return t;
+            var g = new System.Windows.Controls.Grid();
+            g.Children.Add(new TextBlock { Text = "•", FontSize = 14, Margin = new Thickness(2, 0, 0, 0), Foreground = (System.Windows.Media.Brush)FindResource("Accent") });
+            g.Children.Add(t);
+            return g;
+        }
+
+        private void UpdateLater_Click(object sender, RoutedEventArgs e) { UpdateOverlay.Visibility = Visibility.Collapsed; }
+        private void UpdatePage_Click(object sender, RoutedEventArgs e)
+        {
+            if (_offer != null && _offer.PageUrl.StartsWith("https://github.com/", StringComparison.Ordinal))
+                try { Process.Start(new ProcessStartInfo(_offer.PageUrl) { UseShellExecute = true }); } catch (Exception) { }
+        }
+        private void UpdateNow_Click(object sender, RoutedEventArgs e) { UpdateOverlay.Visibility = Visibility.Collapsed; DoUpdate(); }
+
+        private async void DoUpdate()
         {
             if (_offer == null || _updating) return;
             if (KspRunning()) { UpdateBtn.Content = "Close KSP, then update"; return; }
