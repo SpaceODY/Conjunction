@@ -7,37 +7,45 @@
 You may use, copy, change and share Conjunction's source code under the [MIT license](LICENSE), including in your
 own projects and forks. Nothing here takes that away.
 
-## The brand is not part of the license
+## Pull requests first, forks welcome
 
-The MIT license covers the code. It does not give you the right to use these:
+The best way to change Conjunction is to change it here: open an [issue](https://github.com/SpaceODY/Conjunction/issues)
+with your idea or send a pull request (see [CONTRIBUTING.md](CONTRIBUTING.md)), so every player gets the fix. Forks are
+allowed too.
 
-- the names **Conjunction**, **SpaceODY** and **ODY Studios**;
-- the ODY logo and any other Conjunction or SpaceODY logo or artwork;
-- the words **official build**, or anything that suggests a build comes from SpaceODY.
+## What stays SpaceODY's
 
-Conjunction is made by SpaceODY / ODY Studios. ODY Studios is SpaceODY's tech and publishing brand, used across
-other projects too. These names and marks belong to SpaceODY.
+*Conjunction* is the project's title, not a protected brand. The MIT license does not give you the right to use these:
+
+- the names **SpaceODY** and **ODY Studios**;
+- the ODY logo, the ODY wordmark and other SpaceODY artwork;
+- the words **official** or **official build**, or anything that suggests a build or server comes from or is endorsed
+  by SpaceODY.
+
+Conjunction is made by SpaceODY / ODY Studios. ODY Studios is SpaceODY's tech and publishing brand, used across other
+projects too.
 
 ## What is fine without asking
 
-- Saying your project is *based on Conjunction* or *a fork of Conjunction*, or that it *works with Conjunction*.
+- Calling your project a fork of Conjunction, *based on Conjunction*, or keeping the Conjunction name in it.
 - Linking to this repository and naming SpaceODY as the original author, as the MIT license asks.
 - Writing about, reviewing, streaming or making videos of Conjunction.
-- Running a Conjunction server built from the official releases and calling it a Conjunction server.
+- Running a Conjunction server and calling it a Conjunction server.
 
-## What needs a new name
+## If you publish a modified version
 
-If you publish a modified version (a fork, a repack, a server build with your own changes):
+For a fork, a repack or a server build with your own changes:
 
-- give it a **different name** that is not confusingly close to *Conjunction*;
-- **remove the logos and branding** listed above;
-- do not present it as **official**, as made or endorsed by SpaceODY, or as a Conjunction release;
+- **remove the ODY and SpaceODY logos and branding** listed above;
+- do not present it as **official**, or as made or endorsed by SpaceODY;
 - keep the MIT license and copyright notice, as the license requires.
+
+Server names containing "Official" or "SpaceODY" stay reserved on the public server list.
 
 ## Donations and support links
 
 Donation, sponsor and support links in official builds and in this repository belong to SpaceODY. A fork may have its
-own links under its own name, but must not ask for money in Conjunction's or SpaceODY's name.
+own links under its own name, but must not ask for money in SpaceODY's name.
 
 ## Questions
 
