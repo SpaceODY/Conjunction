@@ -30,7 +30,8 @@ Conjunction is a new codebase with a different design underneath:
 | **Time** | Everyone still warps freely, but time never moves backwards. Ships changed in your future show as labelled ghosts until you press Sync; players within about 2 minutes of each other sync automatically. |
 | **Space race** | Funds, science and the tech tree belong to your nation, and a board credits the first nation to reach each stock milestone. |
 | **Permissions** | Access levels for each vessel and kerbal (Hidden, Track, Interact, Fly, Manage) by nation or player, enforced by the server. A hidden vessel is never sent to players who may not see it. |
-| **Launcher** | Pick a server from the public list and the launcher installs exactly that server's mods from their original sources (using CKAN's index), keeps your own visual mods, and updates itself. |
+| **Mod sync** | No matching a server's mod list by hand. Each server publishes its required mods (names and versions only). When you press Join server, the launcher compares your `GameData` with that list: green when it matches, amber for extra mods that may cause trouble, red with the reason for a wrong KSP version or a missing or mismatched mod. **Install mods** then fetches exactly what is missing from each mod's own download site through CKAN's index, checks every file's checksum, and swaps mod sets when you switch servers without touching mods you installed yourself. On connect, the server checks the protocol, KSP version, DLC and part set again. |
+| **Launcher** | A public server list, saved servers and direct connect. It keeps your own visual mods and updates itself, with signed releases. |
 | **Server** | Windows and Linux (x64 and arm64), with a web admin page. |
 
 ### How it's built

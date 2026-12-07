@@ -290,7 +290,11 @@ function homeBody() {
         press Sync; players within about 2 minutes of each other sync automatically.</dd>
         <dt>Space race</dt><dd>Funds, science and the tech tree belong to your nation, and a board credits the first nation to each stock milestone.</dd>
         <dt>Permissions</dt><dd>Hidden, Track, Interact, Fly and Manage for each vessel and kerbal, by nation or player, enforced by the server.</dd>
-        <dt>Launcher</dt><dd>Installs exactly each server's mods from their original sources through CKAN's index, and keeps your own visual mods.</dd>
+        <dt>Mod sync</dt><dd>No matching a server's mod list by hand. Press Join server and the launcher compares your GameData with the
+        server's list (green, amber or red, with the reason), then <b>Install mods</b> fetches exactly what is missing from each mod's own
+        site through CKAN's index, checks every checksum, and swaps mod sets when you switch servers. Mods you installed yourself are
+        never touched, and the server checks KSP version, DLC and part set again on connect.</dd>
+        <dt>Launcher</dt><dd>A public server list, saved servers and direct connect. It keeps your own visual mods and updates itself, with signed releases.</dd>
       </dl>
       <h2 class="built">How it's built</h2>
       <p>Conjunction is built with AI assistance (Claude), which wrote most of the code. I designed the architecture, set the
