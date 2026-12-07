@@ -1,5 +1,5 @@
 CJCOMPAT1
-issued 1796590584
+issued 1796603798
 {
  "mods": [
   {
@@ -189,7 +189,6 @@ issued 1796590584
   {
    "id": "AstronomersVisualPack",
    "kind": "visual",
-   "quick": true,
    "name": "Astronomer's Visual Pack",
    "blurb": "A complete cloud and planet look for EVE and Scatterer."
   },
@@ -217,7 +216,6 @@ issued 1796590584
   {
    "id": "PlanetShine",
    "kind": "visual",
-   "quick": true,
    "name": "PlanetShine",
    "blurb": "Light reflected from the planet below."
   },
@@ -291,4 +289,4 @@ issued 1796590584
   "ModTerrainColliders": "off"
  }
 }
-AMhRl0kBcjXQBMoXg3cTw9uQGg/vF3Hde+aMwPNC1EGK4jp5gskfuARg0S9tPga3HvtGPwuDs3oMyO51hd+UCg==
+WbJf7BGXf/U/omm1GCCKeSbQPKeOOcoTO3reS8dTDHPLm+AfdM6Bu32VYHt7DmNz8rZI4CnYEjdAGg/9u32AAw==
