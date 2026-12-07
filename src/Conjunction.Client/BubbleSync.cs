@@ -577,6 +577,25 @@ namespace Conjunction
         /// faster one, and takes it back when they separate. Close contact then happens inside ONE physics simulation.
         /// (Before 2026-12-05: the lower player id simulated.)
         /// </summary>
+        private float _ladderLog;
+        private readonly Dictionary<Guid, float> _custodySent = new Dictionary<Guid, float>();
+        /// <summary>My ships nobody flies right next to my kerbal (the one it just left) go into the simulation the kerbal is in:
+        /// there they would otherwise be copies nothing can hold on to or board (2026-12-07, out of the hatch right after boarding).</summary>
+        private void ShipsWithKerbal(Vessel kerbal, int me, int sim)
+        {
+            var loaded = FlightGlobals.VesselsLoaded;
+            float now = Time.realtimeSinceStartup;
+            for (int i = 0; i < loaded.Count; i++)
+            {
+                var lv = loaded[i];
+                if (lv == kerbal || lv.isEVA || _session.ControllerOf(lv.id) != 0 || _session.CustodianOf(lv.id) != me) continue;
+                if ((lv.vesselTransform.position - kerbal.vesselTransform.position).sqrMagnitude > 100.0 * 100.0) continue;
+                float t; if (_custodySent.TryGetValue(lv.id, out t) && now < t) continue;
+                _custodySent[lv.id] = now + 2f;
+                Debug.Log("[Conjunction] " + lv.vesselName + " goes with my kerbal into player " + sim + "'s simulation");
+                _session.SendCustodyTo(lv.id, sim);
+            }
+        }
         private void DecideDelegation(Vessel active, int me, int currentSim)
         {
             if ((_step % 5) != 0 && _inheritSim == 0) return;
@@ -615,11 +634,26 @@ namespace Conjunction
                     var pv = FlightGlobals.FindVessel(p.Id);
                     if (pv != null && p.Distance < Radius(active) + Radius(pv) + 2f) return;
                 }
+                // A kerbal on the ladder of a ship simulated here stays here with it: on the other PC that ship is a copy that
+                // nothing can hold on to, and the kerbal fell off (2026-12-07, out of the hatch right after boarding, before my
+                // ship had rejoined). It joins once it lets go, or with the ship when I board it.
+                if (active.isEVA)
+                {
+                    if (KerbalPose.Settling(active)) return; // first see whether it grabs its ship's ladder
+                    ShipsWithKerbal(active, me, target);
+                    var held = KerbalPose.LadderVessel(active);
+                    if (held != null && held != active && !SimulatedElsewhere(held))
+                    {
+                        if (Time.realtimeSinceStartup > _ladderLog) { _ladderLog = Time.realtimeSinceStartup + 10f; Debug.Log("[Conjunction] " + active.vesselName + " holds on to " + held.vesselName + ", simulated here: not joining player " + target + "'s simulation yet"); }
+                        return;
+                    }
+                }
                 Debug.Log("[Conjunction] Close approach (" + near.ToString("F0") + " m): the server puts my vessel in player " + target + "'s simulation");
                 _session.SendDelegate(active.id, target);
             }
             else if (currentSim != me)
             {
+                if (active.isEVA) ShipsWithKerbal(active, me, currentSim); // custody of the ship it left reaches me a moment later
                 // Leave when their vessel is far. When they have no vessel of their own any more (it docked into mine, so
                 // we now share one ship and their machine still simulates it) stay for as long as their states keep coming.
                 // Their bubble = their own vessels and their other guests: I stay while one of those is near, but never

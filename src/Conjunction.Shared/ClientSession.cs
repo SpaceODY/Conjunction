@@ -537,6 +537,14 @@ namespace Conjunction.Shared
 
         /// <summary>Tell the server which vessel this player is flying (Guid.Empty = none).</summary>
         /// <summary>Ask the pilot of the ship I am aboard to hand it over (they approve or deny).</summary>
+        /// <summary>I keep this ship nobody flies (custodian): hand it to player `to`, whose simulation my kerbal is joining.</summary>
+        public void SendCustodyTo(Guid id, int to)
+        {
+            if (!CanSend || !InUniverse || id == Guid.Empty || to <= 0) return;
+            _writer.Reset(); _writer.Put((byte)MsgType.CustodyTo); Wire.PutGuid(_writer, id); _writer.Put(to);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+        }
+
         public void SendControlRequest(Guid id)
         {
             if (!CanSend || !InUniverse || id == Guid.Empty) return;

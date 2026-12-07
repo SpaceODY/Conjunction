@@ -106,6 +106,7 @@ namespace Conjunction.Shared
         DiagDelete = 62,     // C->S reliable: delete everything this player's identity key sent here
         DiagReply = 63,      // S->C reliable: DiagResult, long value
         NationManage = 64,   // C->S reliable: byte op (NationOp), string arg. Founder only: remove a member, join password, rename, colour, hand over, let back in
+        CustodyTo = 65,      // C->S reliable: vessel, int player. The custodian of a ship nobody flies hands it to the PC simulating the bubble its pilot's kerbal joins; older servers ignore it
         Reference = 60       // C->S reliable: int length + deflated JSON {partsHash, parts[], techs{id:cost}} once per entering (limits.md anti-exploit); older servers ignore it
     }
 

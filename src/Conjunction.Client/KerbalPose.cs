@@ -163,6 +163,7 @@ namespace Conjunction
             var t = typeof(KerbalPose);
             foreach (var m in new[] { "Update", "FixedUpdate", "LateUpdate" })
                 h.Patch(AccessTools.Method(typeof(KerbalEVA), m), prefix: new HarmonyMethod(t, nameof(Shut)) { priority = Priority.First });
+            h.Patch(AccessTools.Method(typeof(Krakensbane), "FixedUpdate"), prefix: new HarmonyMethod(t, nameof(KrakensbanePrefix)));
         }
 
         /// <summary>A packed copy whose pose comes from another PC: KerbalEVA would only fight the pose with its own animations.</summary>
@@ -175,6 +176,29 @@ namespace Conjunction
             return !Bubble.SimulatedElsewhere(v);
         }
 
+        // ---------------------------------------------------------------- Krakensbane while my vessel is followed
+
+        /// <summary>
+        /// While my vessel follows another PC's simulation it is packed, and Krakensbane would take a packed active vessel's
+        /// velocity as "excess" and strip it from every physical vessel here (Vessel.ChangeWorldVelocity(-excess)). Normally
+        /// nothing else here is physical then; but out of a hatch right after boarding, my own ship was still simulated here and
+        /// lost its orbital speed (0.3 m/s left), fell out of its orbit, was put on an escape trajectory and removed
+        /// (2026-12-07, scenario-eva FAST). While followed: the velocity frame is reset once (stock Zero() gives the frame
+        /// velocity back to every physical vessel) and Krakensbane stays off.
+        /// </summary>
+        private static bool KrakensbanePrefix(Krakensbane __instance)
+        {
+            var a = FlightGlobals.ActiveVessel;
+            if (a == null || !a.packed || Bubble == null || !Bubble.Following) return true;
+            if (!Krakensbane.GetFrameVelocity().IsZero())
+            {
+                Debug.Log("[Conjunction] My vessel is followed: Krakensbane frame (" + Krakensbane.GetFrameVelocity().magnitude.ToString("F0") + " m/s) reset and held off");
+                Krakensbane.ResetVelocityFrame(true);
+                if (!Krakensbane.GetFrameVelocity().IsZero()) Krakensbane.ResetVelocityFrame(false);
+            }
+            return false;
+        }
+
         // ---------------------------------------------------------------- ladder after a hand-over
 
         private sealed class Grab { public Vessel V; public float Until; public int Tries, Unpacked; }
@@ -184,6 +208,30 @@ namespace Conjunction
         private static AccessTools.FieldRef<KerbalEVA, List<Collider>> FieldOrNull(string name)
         {
             try { return AccessTools.FieldRefAccess<KerbalEVA, List<Collider>>(name); } catch (Exception) { return null; }
+        }
+
+        private static readonly AccessTools.FieldRef<KerbalEVA, Part> _ladderPart = PartRefOrNull("_currentLadderPart");
+        private static AccessTools.FieldRef<KerbalEVA, Part> PartRefOrNull(string name)
+        {
+            try { return AccessTools.FieldRefAccess<KerbalEVA, Part>(name); } catch (Exception) { return null; }
+        }
+
+        /// <summary>Kerbal v has just left a hatch and KSP has not finished setting it up (stock grabs the hatch ladder then).</summary>
+        public static bool Settling(Vessel v)
+        {
+            if (v == null || !v.isEVA || !v.loaded || v.rootPart == null) return false;
+            var k = v.rootPart.FindModuleImplementing<KerbalEVA>();
+            return k != null && (!k.Ready || k.fsm == null || k.fsm.CurrentState == null);
+        }
+
+        /// <summary>The vessel whose ladder kerbal v is on (null when not on a ladder).</summary>
+        public static Vessel LadderVessel(Vessel v)
+        {
+            if (v == null || !v.loaded || v.rootPart == null) return null;
+            var k = v.rootPart.FindModuleImplementing<KerbalEVA>();
+            if (k == null || k.fsm == null || k.fsm.CurrentState == null || !k.fsm.CurrentState.name.StartsWith("Ladder", StringComparison.Ordinal)) return null;
+            var p = _ladderPart != null ? _ladderPart(k) : null;
+            return p != null ? p.vessel : null;
         }
 
         /// <summary>This machine just started simulating kerbal v. If its previous machine last had it on a ladder, grab again.</summary>

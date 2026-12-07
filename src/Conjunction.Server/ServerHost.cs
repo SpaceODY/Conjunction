@@ -899,6 +899,19 @@ namespace Conjunction.Server
                     }
                     break;
                 }
+                case MsgType.CustodyTo:
+                {
+                    // Only the current custodian of a ship nobody flies, to a player in the universe who may Interact with it.
+                    if (!c.InUniverse) break;
+                    var id = Wire.GetGuid(r); int to = r.GetInt();
+                    VesselRecord rec; var target = ById(to);
+                    if (!_vessels.TryGetValue(id, out rec) || rec.Custodian != c.Id || ControllerOf(id) != null) break;
+                    if (target == null || target == c || !target.InUniverse || LevelOf(target.Name, id) < Access.Interact) break;
+                    rec.Custodian = to; rec.LastWriteUs = MonoClock.NowUs;
+                    Log(c.Name + " handed custody of " + NameOf(id) + " to " + target.Name);
+                    BroadcastControl();
+                    break;
+                }
                 case MsgType.ControlRequest:
                 {
                     if (!c.InUniverse) break;
