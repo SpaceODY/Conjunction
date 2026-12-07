@@ -33,7 +33,7 @@ namespace Conjunction
                 _privItems = LocalData.Inventory(ClientPaths.Places(_profile));
                 _privAt = Time.realtimeSinceStartup;
             }
-            UiStyle.Hint("Conjunction has no accounts and sends nothing to SpaceODY. Servers you join keep their own copy of your name, identity key, IP address and what you build: ask the host to remove it (Forget player).");
+            UiStyle.Hint("Conjunction has no accounts and sends nothing to SpaceODY unless you turn on diagnostics below (official server only). Servers you join keep their own copy of your name, identity key, IP address and what you build: ask the host to remove it (Forget player).");
             foreach (var it in _privItems)
             {
                 string state = it.Exists ? UiStyle.C(UiStyle.Good, it.Files > 1 ? it.Files + " files, " + LocalData.Size(it.Bytes) : LocalData.Size(it.Bytes)) : UiStyle.C(UiStyle.Dim, "none");

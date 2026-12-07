@@ -31,6 +31,7 @@ namespace Conjunction.Server
             public int Firsts; public long FirstsSinceUs = MonoClock.NowUs; // security: space-race firsts claimed this 10 min
             public float Perf = -1; public long FasterSinceUs; public long UtReportUs;
             public double ChatTokens = Chat.Burst; public long ChatUs = MonoClock.NowUs; // chat rate limit (ServerHost.Chat.cs)
+            public double DiagTokens = Diagnostics.UploadBurst; public long DiagUs; // opt-in diagnostics rate limit (ServerHost.Diagnostics.cs)
             public long LostVesselUs; public Guid PendingClaim; public long PendingClaimUs; public Guid Aboard; public long AboardUs; public int BadMessages; // Aboard: the vessel their game is in (last claim, granted or not) // M7: arriving aboard by docking / boarding
             // physics speed score; since when clearly faster than the player ranked above
             public int DockCredit; public long DockCreditUs; public double ResearchCredit; public long ResearchCreditUs; // limits.md
@@ -455,6 +456,7 @@ namespace Conjunction.Server
             if (_lastClockUs != 0 && InUniverseCount > 0) { Universe.CommonTime += (now - _lastClockUs) / 1000000.0; _universeDirty = true; }
             _lastClockUs = now;
             try { DebrisTick(now); } catch (Exception e) { Log("ERROR in the debris cleanup: " + e.Message); }
+            DiagTick(now);
             if (now >= _nextFlushUs) { _nextFlushUs = now + 5000000; FlushVessels(); }
             if (now >= _nextFindUs) { _nextFindUs = now + 1000000; FlushKerbals(); try { FindHidden(); } catch (Exception e) { Log("ERROR finding hidden vessels: " + e.Message); } }
             if (Config.BackupMinutes > 0 && InUniverseCount > 0)
@@ -697,6 +699,8 @@ namespace Conjunction.Server
                     break;
                 }
                 case MsgType.ChatSend: HandleChat(c, r); break;
+                case MsgType.DiagUpload: HandleDiagUpload(c, r); break;
+                case MsgType.DiagDelete: HandleDiagDelete(c); break;
 
                 case MsgType.NationJoin:
                 {

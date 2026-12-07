@@ -249,6 +249,8 @@ namespace Conjunction.Shared
         private string _myName = "";
         /// <summary>The server's identity fingerprint for this connection ("" before the key exchange).</summary>
         public string ServerFingerprint { get; private set; } = "";
+        /// <summary>The server's identity key as verified in the key exchange (null before it). Diagnostics: official check.</summary>
+        public byte[] ServerKey { get; private set; }
         /// <summary>True when the server's key differs from the one remembered for this address (connection refused).</summary>
         public bool ServerKeyChanged { get; private set; }
         public SecureLayer Layer => _layer;
@@ -319,7 +321,7 @@ namespace Conjunction.Shared
             ChatMuted = false; ChatMuteText = ""; // the server says again on join
             Disconnect();
             RefuseReason = RefuseReason.None;
-            ServerKeyChanged = false; ServerFingerprint = ""; _myName = "";
+            ServerKeyChanged = false; ServerFingerprint = ""; ServerKey = null; _myName = "";
             Players.Clear();
             Clock.Reset();
             ResetUniverse();
@@ -430,6 +432,7 @@ namespace Conjunction.Shared
                 return;
             }
             ServerFingerprint = Crypto.Fingerprint(keys.ServerId);
+            ServerKey = keys.ServerId;
             if (_known != null && _known.Check(_host, _port, keys.ServerId) == KnownServers.Result.Changed)
             {
                 ServerKeyChanged = true;
@@ -542,6 +545,27 @@ namespace Conjunction.Shared
 
         /// <summary>Control requests for ships I fly, oldest first (UniverseSync shows them).</summary>
         public readonly Queue<ControlAskInfo> ControlAsks = new Queue<ControlAskInfo>();
+
+        // ---- Opt-in diagnostics (protocol 19, Diagnostics.cs). The game layer decides whether the player agreed and the server is official ----
+        /// <summary>The server's last answer about diagnostics (0 = none yet this connection), and its value.</summary>
+        public DiagResult DiagLast { get; private set; }
+        public long DiagValue { get; private set; }
+        public int DiagReplies { get; private set; }
+        public bool DiagSpoken => CanSend && Negotiated >= Diagnostics.FirstProtocol;
+        public bool SendDiag(string kind, byte[] deflated)
+        {
+            if (!DiagSpoken || deflated == null || deflated.Length == 0 || deflated.Length > Diagnostics.MaxCompressed) return false;
+            _writer.Reset(); Diagnostics.WriteUpload(_writer, kind, deflated);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+            return true;
+        }
+        public bool SendDiagDelete()
+        {
+            if (!DiagSpoken) return false;
+            _writer.Reset(); _writer.Put((byte)MsgType.DiagDelete);
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+            return true;
+        }
 
         public void SendControl(Guid id)
         {
@@ -903,6 +927,12 @@ namespace Conjunction.Shared
                 {
                     var a = new ControlAskInfo { Vessel = Wire.GetGuid(r), From = r.GetInt(), Name = Plain(r.GetString(64)) };
                     if (ControlAsks.Count < 8) ControlAsks.Enqueue(a);
+                    break;
+                }
+                case MsgType.DiagReply:
+                {
+                    var res = (DiagResult)r.GetByte(); long v = r.GetLong();
+                    DiagLast = res; DiagValue = v; DiagReplies++;
                     break;
                 }
                 case MsgType.ChatState:

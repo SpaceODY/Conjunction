@@ -39,9 +39,10 @@ namespace Conjunction.Server
             public NewerDataException(string m) : base(m) { }
         }
 
-        /// <summary>Folders and files that belong to the program run, not to the world: never copied into or restored from a snapshot.</summary>
+        /// <summary>Folders and files that belong to the program run, not to the world: never copied into or restored from a snapshot.
+        /// diagnostics/ (opt-in player diagnostics) is kept out on purpose: a deleted upload must not live on in an upgrade copy.</summary>
         private static readonly HashSet<string> NotData = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            { "backups", "upgrade-backups", "cache", Updater.PendingFile, MarkerFile, "commands.txt", "command-output.txt" };
+            { "backups", "upgrade-backups", "cache", "diagnostics", Updater.PendingFile, MarkerFile, "commands.txt", "command-output.txt" };
         public static bool IsData(string name) => !NotData.Contains(name) && !name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
 
         public static Stamp Read(string dir)

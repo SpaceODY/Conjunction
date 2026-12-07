@@ -19,6 +19,7 @@ namespace Conjunction.Launcher
         private OfficialServers.List _official;
         private DateTime _officialFetchedUtc = DateTime.MinValue;
         private bool _officialBusy;
+        private string _officialText; // the signed text of _official: copied into GameData for the game's diagnostics check
 
         private IEnumerable<string> OfficialSources()
         {
@@ -38,7 +39,11 @@ namespace Conjunction.Launcher
             _officialFetchedUtc = DateTime.UtcNow;
             var l = OfficialServers.ParseNewest(texts, LaunchTicket.NowUnix());
             // none valid this time (offline): keep what we had unless it has expired since
-            if (l != null || (_official != null && LaunchTicket.NowUnix() > _official.Expires)) _official = l;
+            if (l != null || (_official != null && LaunchTicket.NowUnix() > _official.Expires))
+            {
+                _official = l; _officialText = null;
+                if (l != null) foreach (var t in texts) { string err; var p = t == null ? null : OfficialServers.Parse(t, LaunchTicket.NowUnix(), out err); if (p != null && p.Issued == l.Issued) { _officialText = t; break; } }
+            }
             ApplyOfficial();
             // the card needs the demo's row from the public list, even while another tab is shown
             if (_official != null && _official.Servers.Count > 0 && DemoRow() == null) RefreshPublic(_tab == Tab.Public);
@@ -60,6 +65,15 @@ namespace Conjunction.Launcher
                 }
             }
             catch (Exception) { return null; }
+        }
+
+        /// <summary>Before KSP starts: the signed list goes to GameData/Conjunction/PluginData, where the game checks it (signature,
+        /// expiry) before it ever sends opt-in diagnostics (Diagnostics.MaySendTo). No list known: an older copy stays, or none.</summary>
+        private void WriteOfficialForGame()
+        {
+            if (string.IsNullOrEmpty(_officialText) || string.IsNullOrEmpty(_kspDir)) return;
+            try { var p = Diagnostics.OfficialFileIn(_kspDir); System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(p)); System.IO.File.WriteAllText(p, _officialText); }
+            catch (Exception) { }
         }
 
         private bool IsOfficial(ServerItem it) => _official != null && it.Key.Length > 0 && _official.IsOfficial(it.Key);

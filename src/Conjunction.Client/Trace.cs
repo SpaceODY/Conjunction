@@ -17,6 +17,11 @@ namespace Conjunction
     public static class Trace
     {
         public static bool On;
+        /// <summary>Also recording because the player sends opt-in diagnostics to an official server (Diagnostics.cs).</summary>
+        public static bool ForDiagnostics;
+        public static bool Active => On || ForDiagnostics;
+        /// <summary>Lines recorded since KSP started (the ring keeps the last MaxLines of them).</summary>
+        public static long Total;
         public static string FileName = "trace.log"; // per profile, set by the window (test slots share one folder)
         public const int MaxLines = 40000;
         public const double JumpMetres = 100, Near = 30000;
@@ -36,17 +41,28 @@ namespace Conjunction
 
         public static void Line(string s)
         {
-            if (!On) return;
+            if (!Active) return;
             string l = DateTime.UtcNow.ToString("HH:mm:ss.fff") + " " + s;
             _ring.Enqueue(l); while (_ring.Count > MaxLines) _ring.Dequeue();
-            _pending.Add(l);
+            _pending.Add(l); Total++;
         }
 
-        public static void Sent(Guid id) { if (!On) return; int n; _sent.TryGetValue(id, out n); _sent[id] = n + 1; }
+        /// <summary>Lines recorded after seq (a Total value), oldest first; seq moves to Total. Lines already pushed out of
+        /// the ring are skipped.</summary>
+        public static List<string> Since(ref long seq)
+        {
+            var list = new List<string>();
+            long first = Total - _ring.Count, i = first;
+            foreach (var l in _ring) { if (i >= seq) list.Add(l); i++; }
+            seq = Total;
+            return list;
+        }
+
+        public static void Sent(Guid id) { if (!Active) return; int n; _sent.TryGetValue(id, out n); _sent[id] = n + 1; }
 
         public static string Dump()
         {
-            if (_ring.Count == 0) return On ? "(trace on, nothing recorded yet)" : "(detailed trace was off; turn it on under Options to include one)";
+            if (_ring.Count == 0) return Active ? "(trace on, nothing recorded yet)" : "(detailed trace was off; turn it on under Options to include one)";
             var sb = new StringBuilder();
             foreach (var l in _ring) sb.AppendLine(l);
             return sb.ToString();
@@ -60,7 +76,7 @@ namespace Conjunction
         /// <summary>From BubbleSync.Step, once per physics step.</summary>
         public static void Step(ClientSession s, Vessel active, double ut, bool following, bool guest)
         {
-            if (!On || active == null) return;
+            if (!Active || active == null) return;
             float now = Time.realtimeSinceStartup;
             if (active.id != _active) { Line("ACTIVE " + Name(active) + " (was " + (_active == Guid.Empty ? "none" : Id(_active)) + ")"); _active = active.id; _rel.Clear(); }
             double dt = double.IsNaN(_lastUt) ? 0 : ut - _lastUt;

@@ -146,6 +146,7 @@ namespace Conjunction
             Guarded(WindowBrand.Update, "window brand");
             _session.SetScene(HighLogic.LoadedScene.ToString());
             _session.Update();
+            Guarded(DiagUpdate, "diagnostics");
             try
             {
                 LaunchGate.MenuUpdate();

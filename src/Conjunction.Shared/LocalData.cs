@@ -64,7 +64,7 @@ namespace Conjunction.Shared
             l.Add(FileItem("Settings (player name, last server, server password if saved)", Path.Combine(p.Client, set), Join(p.ClientShown, set), ""));
             l.Add(FileItem("Window layout and display choices", Path.Combine(p.Client, ui), Join(p.ClientShown, ui), ""));
             l.Add(FileItem("Chat: players you muted, filter choice", Path.Combine(p.Client, chat), Join(p.ClientShown, chat), "Chat messages themselves are not saved."));
-            l.Add(FolderItem("Issue reports you made (scrubbed zips)", Path.Combine(p.Client, "reports"), Join(p.ClientShown, "reports"), ""));
+            l.Add(FolderItem("Issue reports you made, and diagnostics you sent (scrubbed)", Path.Combine(p.Client, "reports"), Join(p.ClientShown, "reports"), ""));
             l.Add(FileItem("Launch ticket from the launcher (one use)", Path.Combine(p.PluginData, LaunchTicket.FileName), Join(p.PluginDataShown, LaunchTicket.FileName),
                 "Deleted as soon as the game reads it."));
             var mig = new Item { What = "Old settings copies from before 0.11 (*.migrated)", Where = Join(p.PluginDataShown, "*.migrated") };

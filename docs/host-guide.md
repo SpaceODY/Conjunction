@@ -205,6 +205,7 @@ them before you open the server to real players. Nations, the space race and shi
 | `UpdateCheck` | `true` | Ask GitHub every 6 hours whether a newer release is out |
 | `AllowUpgrade` | `false` | Let the web admin page install a release ([section 10](#10-updates)) |
 | `AntiExploit` | `auto` | `auto` (on when listed publicly), `on` or `off`: refuse vessels with parts the server's part list lacks, research only with the science paid, report impossible position jumps to you (never an automatic kick) |
+| `Diagnostics` / `DiagnosticsDays` / `DiagnosticsMaxMB` | `false` / `30` / `512` | Keep diagnostics players chose to send. Games send them only to SpaceODY's official servers (signed list), so this is for the official demo server; on any other server nothing arrives. Kept per player under a hashed ID in `diagnostics/`, at most 30 days, never in backups; players can delete theirs from the game, and Forget player deletes them too. See [PRIVACY.md](../PRIVACY.md#optional-diagnostics-official-server-only) |
 | `VesselCollisions` | `true` | Ships other players are flying are solid. `false`: players fly through each other's flown ships (no bumps, and never the short input lag of sharing physics after a bump); empty and parked (base-anchored) ships stay solid, and docking ports still dock |
 
 **The reference install.** The first player who ever joins sets the standard: KSP version, DLC and part set. Others

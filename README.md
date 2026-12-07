@@ -235,7 +235,8 @@ See [Feature status](docs/status.md).
 
 Use the [issue templates](../../issues/new/choose):
 - **Bug report:** what happened, steps to reproduce, the Conjunction version, your other mods, and the zip from
-  *Report an issue* (Esc menu) or `KSP.log`. Server hosts, please add the server log.
+  *Report an issue* (Esc menu) or `KSP.log`. Server hosts, please add the server log. If you turned on the optional
+  diagnostics on the official server, add your diagnostics ID (Options > Privacy and your data).
 - **Mod support request:** the mod, its version and link, and what goes wrong in multiplayer. Mod support is best
   effort (see [What to expect](#what-to-expect)).
 
@@ -278,8 +279,11 @@ Branches: open pull requests against `dev`. See [CONTRIBUTING.md](CONTRIBUTING.m
 - **Other mods.** Third-party mods keep their own licenses. Conjunction does not host or redistribute them: the
   launcher downloads each one from its author's own release. Mod information comes from
   [CKAN-meta](https://github.com/KSP-CKAN/CKAN-meta) (CC0).
-- **Privacy.** Servers are run by players, not by SpaceODY, and each host is responsible for the data on their server.
-  See [PRIVACY.md](PRIVACY.md) for what players, hosts and the public server list handle.
+- **Privacy.** Servers are run by players, plus one official demo server run by SpaceODY, and each host is responsible
+  for the data on their server. On the official server only, the game asks once whether you want to send diagnostics
+  (Conjunction's own log lines and trace, scrubbed, kept 30 days); it is off unless you say yes, and you can turn it off
+  or delete what was sent under Options > Privacy and your data. See [PRIVACY.md](PRIVACY.md) for what players, hosts
+  and the public server list handle.
 - **Content from other players.** Server names, player and nation names, vessel names and chat are written
   by other players and hosts. SpaceODY does not review or moderate any of it, and you see it at your own risk. The
   built-in word filter only hides common swear words and is no guarantee. Each

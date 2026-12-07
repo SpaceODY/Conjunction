@@ -1,15 +1,17 @@
 # Privacy
 
 *Plain-English notice for Conjunction, a free multiplayer mod for Kerbal Space Program. It is not legal advice.
-Last updated 2026-12-06 for Conjunction 0.12.*
+Last updated 2026-12-07 for Conjunction 0.12 and the next release (opt-in diagnostics).*
 
-Conjunction has no accounts, no analytics and no tracking. SpaceODY does not run game servers and does not receive
-your game data. What there is to know is below: what stays on your PC, what a server you join sees, and the few
-outside services involved.
+Conjunction has no accounts, no analytics and no tracking. Game servers are run by players, plus one official demo
+server run by SpaceODY. SpaceODY does not receive your game data, except optional diagnostics that you can choose to
+send while you play on the official server ([below](#optional-diagnostics-official-server-only)). What there is to
+know is below: what stays on your PC, what a server you join sees, and the few outside services involved.
 
 - [Summary for players](#summary-for-players)
 - [Summary for server hosts](#summary-for-server-hosts)
 - [For players](#for-players)
+- [Optional diagnostics (official server only)](#optional-diagnostics-official-server-only)
 - [For server hosts](#for-server-hosts)
 - [The public server list](#the-public-server-list)
 - [Outside services](#outside-services)
@@ -26,7 +28,8 @@ outside services involved.
 > your identity key, your IP address and an anonymous ID of your PC (used only for bans), and keeps your vessels and
 > progress. Everything you do in that universe can be seen by the server's host and, depending on permissions, by
 > other players. Your identity key stays on your PC: back it up and never share it. Downloads of mods come straight
-> from each mod's own website. Read the full privacy notice: https://github.com/SpaceODY/Conjunction/blob/HEAD/PRIVACY.md
+> from each mod's own website. On SpaceODY's official server only, the game asks once whether you want to send
+> diagnostics to help fix bugs; nothing is sent unless you say yes. Read the full privacy notice: https://github.com/SpaceODY/Conjunction/blob/HEAD/PRIVACY.md
 
 ## Summary for server hosts
 
@@ -50,7 +53,7 @@ outside services involved.
 | Identity key: your private key (`identity.cjid`), and the keys of servers you have joined (`known_servers.txt`) | Windows `%APPDATA%\Conjunction\`, Linux `~/.config/conjunction/`, macOS `~/Library/Application Support/Conjunction/` |
 | Launcher settings: your server list and KSP folder | Windows `%APPDATA%\Conjunction\launcher.json` |
 | Launcher download cache | Windows `%LOCALAPPDATA%\Conjunction\cache\` |
-| Issue reports you create | `reports\` in the settings folder |
+| Issue reports you create, and a copy of any diagnostics you sent (`diagnostics-sent.log`) | `reports\` in the settings folder |
 
 These are the default places, used when you press **Accept** on the launcher's first-run notice. Nothing is written
 before you choose. If you press **Decline** and choose **Keep my data in the KSP folder**, all of it (launcher
@@ -105,6 +108,31 @@ server address, IP addresses, e-mail addresses, user folders in paths, and long 
 it opens a GitHub form for you, and you choose whether to attach the zip. Open it first if you want to check it.
 GitHub issues are public.
 
+### Optional diagnostics (official server only)
+
+**Off unless you say yes.** The first time you play on one of SpaceODY's official servers, the game asks whether you
+want to send diagnostics to help fix bugs. Nothing is sent before you answer, and nothing is sent if you say no.
+
+- **Only to SpaceODY's official servers.** The game checks the server's identity key against SpaceODY's signed list of
+  official servers (the same list behind the launcher's Official badge). Any other server, including one that copies
+  the official server's name, never receives diagnostics, even if its host asks for them.
+- **What is sent:** Conjunction's own lines from `KSP.log` (and errors whose stack names Conjunction), and Conjunction's
+  detailed trace: ship positions near you, who simulates each ship, and connection numbers. Also the Conjunction and
+  KSP version. **Not sent:** your full `KSP.log`, other mods' log lines, saves, crafts, hardware details or your mod list.
+- **Scrubbed twice:** your game removes player names, passwords, server addresses, IP addresses, e-mail addresses,
+  user folders in paths and long tokens before sending, the same way as *Report an issue*. The server scrubs again
+  before it stores anything.
+- **How it is filed:** under a diagnostics ID, a one-way hash of your public identity key, never under your name.
+  **Options > Privacy and your data** shows your diagnostics ID, so you can quote it in a bug report.
+- **See what was sent:** each upload is also written, exactly as sent, to `diagnostics-sent.log` in your `reports`
+  folder. *Show what was sent* in Options opens it.
+- **How often:** about every 5 minutes while you play there, limited in size per upload and per day.
+- **How long it is kept:** 30 days, then deleted automatically. It is not included in the server's backups.
+- **Turn it off or delete it:** **Options > Privacy and your data**. *Send diagnostics* turns it off at once; *Delete the
+  diagnostics I sent* deletes everything filed under your ID (at once if you are connected to the official server,
+  otherwise the next time you join it). You can also ask through the private report form below, quoting your ID.
+- **Who sees it:** SpaceODY, to find and fix bugs. It is never sold or shared, and never used for anything else.
+
 ### The launcher
 
 - Reads the list of mods from CKAN's open mod index on GitHub, and downloads each mod directly from its author's own
@@ -116,6 +144,8 @@ GitHub issues are public.
 - **Tested-mods list:** once each time it starts, downloads SpaceODY's signed list of mods tested with Conjunction
   from this project's GitHub repository (GitHub sees your IP address).
 - Shows the public server list, if you open it ([below](#the-public-server-list)).
+- Copies SpaceODY's signed list of official servers into `GameData\Conjunction\PluginData\` when it starts KSP, so the
+  game can check that a server is official before it ever sends diagnostics.
 
 ---
 
@@ -142,10 +172,11 @@ server program.
 | Automatic backups | The newest `BackupKeep` (default 12); upgrade snapshots keep 3 |
 | Server log | On screen or in your service log (for example the systemd journal), and in `command-output.txt` until the next start. It includes player names, and IP addresses of refused connections |
 | Issue reports you create in the web admin | In `reports/` until you delete them; scrubbed like player reports |
+| Player diagnostics, only with `Diagnostics = true` | In `diagnostics/<diagnostics ID>/`, at most `DiagnosticsDays` (30) days; never in backups. Games send them only to SpaceODY's official servers, so on any other server this stays empty |
 
 To remove one player's data, use **Forget player** on the web admin's Players page (the player must be offline). It
 deletes their record: name, identity key, last IP address, PC ID and progress, and their name wherever the universe
-still holds it. What they built stays in the game, owned by nobody. Bans, logs and backups are not changed: lift a ban
+still holds it, and any diagnostics they sent. What they built stays in the game, owned by nobody. Bans, logs and backups are not changed: lift a ban
 separately, and backups keep their copies until they are rotated out.
 
 ### Your own privacy as a host
@@ -200,6 +231,7 @@ or abuses the list, but is not obliged to. Hosts are responsible for their serve
 | GitHub releases API | Server | Update check, unless turned off | The server's IP address |
 | GitHub releases API | Launcher | Update check, at each start | Your IP address, launcher version |
 | GitHub (this project's repository) | Launcher, server | Tested-mods list, at each start | Your IP address |
+| SpaceODY's official server | Players who opt in to diagnostics | Every few minutes while playing there | The scrubbed diagnostics above |
 | GitHub issues | Players and hosts | Only when you open the form yourself | What you choose to submit |
 | Cloudflare (public server list) | Launcher, listed servers | Browsing the list; heartbeats from listed servers | IP addresses, the entries above |
 | Servers on your list or the public list | Launcher | Status checks before you join | Your IP address |
@@ -211,7 +243,8 @@ Each service has its own privacy policy.
 ## Children
 
 Conjunction does not knowingly collect personal data from children under 13. SpaceODY collects no personal data
-from players; the public server list holds only what listed servers publish. Server hosts run their own communities
+from players apart from opt-in diagnostics on its official server, which are filed under a hashed ID and deleted after
+30 days; the public server list holds only what listed servers publish. Server hosts run their own communities
 and are responsible for who plays on their servers and for following the rules that apply to them.
 
 ## Changes and contact
@@ -222,5 +255,7 @@ This notice changes with Conjunction; the date at the top says when.
 - **Anything private** (a privacy request, a report about a public server list entry, or a security problem): use
   GitHub's [private report form](https://github.com/SpaceODY/Conjunction/security/advisories/new). Only the
   maintainers can see it. See [SECURITY.md](SECURITY.md).
+- **Diagnostics you sent:** delete them in game (Options > Privacy and your data), or ask through the private report
+  form with your diagnostics ID.
 - **Data on a server** is held by that server's host, not by SpaceODY. To have it removed, ask the host; they can use
   *Forget player*.

@@ -887,6 +887,7 @@ namespace Conjunction.Launcher
                 string path = LaunchTicket.PathIn(_kspDir);
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 File.WriteAllText(path, t.Write());
+                WriteOfficialForGame();
                 // CONJ_KSP_ARGS: dev tests only (extra KSP arguments, window started minimized without focus); players never set it
                 string dev = Environment.GetEnvironmentVariable("CONJ_KSP_ARGS");
                 _ksp = Process.Start(new ProcessStartInfo

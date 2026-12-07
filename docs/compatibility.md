@@ -38,3 +38,8 @@ The server's data folder records its format in `data-version.json`. Every releas
 - A release refuses a folder in a newer format than it knows, and changes nothing in it.
 - Within one format, fields and file contents a release does not know are kept when it saves, so going back one release
   and forward again loses nothing.
+- `diagnostics/` (optional player diagnostics, from protocol 19) is not world data: it is optional, never in backups or
+  upgrade copies, and an older release ignores it. It does not change the format.
+
+Protocol 19 (next release, on `dev`) only adds the optional diagnostics messages. Its range is 18 to 19, so it plays
+with 0.12.0-b and 0.12.1-b in both directions; diagnostics are used only when both sides speak 19.

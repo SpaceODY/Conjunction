@@ -371,6 +371,8 @@ namespace Conjunction
                 if (bool.TryParse(n.GetValue("trace"), out b)) Trace.On = b;
                 Trace.FileName = "trace" + (_profile.Length > 0 ? "-" + _profile : "") + ".log";
                 int k; if (int.TryParse(n.GetValue("reportsKeepDays"), out k)) _reportsKeepDays = Mathf.Clamp(k, 0, 3650);
+                if (int.TryParse(n.GetValue("sendDiagnostics"), out k)) _diagChoice = Mathf.Clamp(k, 0, 2);
+                if (bool.TryParse(n.GetValue("diagDeletePending"), out b)) _diagDeletePending = b;
                 try { _tab = (Tab)Enum.Parse(typeof(Tab), n.GetValue("tab") ?? "Players"); } catch (Exception) { }
                 TrackingFilter.Load(n);
             }
@@ -391,6 +393,7 @@ namespace Conjunction
                 n.AddValue("scale", _scaleMul.ToString("F2", inv)); n.AddValue("openInGame", _openGame);
                 n.AddValue("strip", _showStrip); n.AddValue("alwaysPing", _alwaysPing); n.AddValue("diagnostics", _showDiag); n.AddValue("trace", Trace.On); n.AddValue("tab", _tab.ToString());
                 n.AddValue("reportsKeepDays", _reportsKeepDays);
+                n.AddValue("sendDiagnostics", _diagChoice); n.AddValue("diagDeletePending", _diagDeletePending);
                 TrackingFilter.Save(n);
                 n.Save(UiPath);
             }

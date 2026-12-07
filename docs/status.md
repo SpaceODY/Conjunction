@@ -73,6 +73,7 @@ only** in 0.12.1-b. The issues below came from the first two-player sessions.
 | Loose .cfg files in Personal GameData ([#9](https://github.com/SpaceODY/Conjunction/issues/9)), leftover dependency folders ([#10](https://github.com/SpaceODY/Conjunction/issues/10)) | Fixed on dev | |
 | Pick several Personal mods and install them together ([#20](https://github.com/SpaceODY/Conjunction/issues/20)) | Fixed on dev | |
 | Official badge and demo server card | Untested | In 0.12.1-b; not yet checked against the live signed list |
+| Optional diagnostics on the official server (off unless you say yes) | Untested | On dev (protocol 19); unit-tested, not yet checked in game. See [PRIVACY.md](../PRIVACY.md#optional-diagnostics-official-server-only) |
 | Identity key pair, encrypted connection, server key pinning | Working | |
 
 ## Hosting

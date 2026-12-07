@@ -167,6 +167,7 @@ namespace Conjunction
                 }
             }
             DrawPrivacy();
+            DrawDiagnosticsOption();
             if (_session.State == SessionState.Connected && !InMenu)
             {
                 UiStyle.Section("Connection");

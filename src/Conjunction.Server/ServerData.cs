@@ -100,6 +100,15 @@ namespace Conjunction.Server
         /// <summary>"auto" (on when Public), "on" or "off": refuse vessels with parts the server's part list lacks, research
         /// only with the science paid, flag impossible position jumps to the admin.</summary>
         public string AntiExploit { get; set; } = "auto";
+
+        // Opt-in player diagnostics (diagnostics.md, PRIVACY.md). Off by default. Games send diagnostics only to servers on
+        // SpaceODY's signed official list, so turning this on anywhere else stores nothing: it is for the official demo server.
+        /// <summary>Keep diagnostics that players chose to send (official servers only).</summary>
+        public bool Diagnostics { get; set; } = false;
+        /// <summary>Diagnostics are deleted after this many days (at most 30).</summary>
+        public int DiagnosticsDays { get; set; } = Shared.Diagnostics.RetentionDays;
+        /// <summary>Largest the diagnostics folder may grow (MB); uploads are refused beyond it.</summary>
+        public long DiagnosticsMaxMB { get; set; } = Shared.Diagnostics.DefaultStoreMB;
     }
 
     /// <summary>

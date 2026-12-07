@@ -8,7 +8,8 @@ namespace Conjunction.Server
     /// "Forget player" (webadmin.md, Privacy): on request the host removes one player's personal data from the live server:
     /// the player record (name, identity check value and key, last address, machine fingerprint, progress), and the name
     /// wherever the universe still holds it. Their vessels and astronauts stay in the game but belong to nobody who can
-    /// claim them, so a newcomer taking the free name inherits nothing. Bans, logs and backups are not edited (the page says so).
+    /// claim them, so a newcomer taking the free name inherits nothing. Opt-in diagnostics they sent are deleted too.
+    /// Bans, logs and backups are not edited (the page says so).
     /// </summary>
     public partial class ServerHost
     {
@@ -24,6 +25,7 @@ namespace Conjunction.Server
             if (OnlineByName(name) != null) return name + " is online. Kick them first, then forget them";
             string real = name; foreach (var key in Universe.Players.Keys) if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase)) { real = key; break; }
             Universe.Players.Remove(real);
+            int diag = DeleteDiagnostics(k.PublicKey); // opt-in diagnostics filed under their key
 
             int vessels = 0, kerbals = 0;
             string finder = "~" + real;
@@ -42,7 +44,7 @@ namespace Conjunction.Server
             foreach (var f in Universe.Firsts)
                 if (string.Equals(f.Player, real, StringComparison.OrdinalIgnoreCase)) f.Player = ForgottenOwner;
             SaveUniverse();
-            Log(by + " forgot a player's personal data (" + vessels + " vessel(s) and " + kerbals + " astronaut(s) kept, now owned by nobody)");
+            Log(by + " forgot a player's personal data (" + vessels + " vessel(s) and " + kerbals + " astronaut(s) kept, now owned by nobody" + (diag > 0 ? "; " + diag + " diagnostics file(s) deleted" : "") + ")");
             return null;
         }
     }
