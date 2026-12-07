@@ -107,7 +107,7 @@ namespace Conjunction
             if (_dlg == null) return;
             InputLockManager.SetControlLock(ControlTypes.KEYBOARDINPUT | ControlTypes.KSC_FACILITIES | ControlTypes.TIMEWARP | ControlTypes.PAUSE | ControlTypes.QUICKSAVE | ControlTypes.QUICKLOAD | ControlTypes.MISC, LockId);
             var me = _dlg;
-            _dlg.onDestroy.AddListener(() => { if (_dlg == me) _dlg = null; _pw = ""; InputLockManager.RemoveControlLock(LockId); });
+            _dlg.onDestroy.AddListener(() => { if (_dlg == me) _dlg = null; if (_dlg != null) return; _pw = ""; InputLockManager.RemoveControlLock(LockId); });   // a rebuilt window is already open: keep its lock
             NationChoice.Mask(pwIn);
             Debug.Log("[Conjunction] Nation management opened (" + members.Count + " other members)");
         }

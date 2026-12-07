@@ -115,7 +115,8 @@ namespace Conjunction
             _dlg = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, false);
             if (_dlg == null) return;
             InputLockManager.SetControlLock(ControlTypes.KEYBOARDINPUT | ControlTypes.KSC_FACILITIES | ControlTypes.TIMEWARP | ControlTypes.PAUSE | ControlTypes.QUICKSAVE | ControlTypes.QUICKLOAD | ControlTypes.MISC, LockId);
-            _dlg.onDestroy.AddListener(() => { _dlg = null; _swatch = null; _hexField = null; InputLockManager.RemoveControlLock(LockId); });
+            var me = _dlg;   // a rebuild closes and reopens in one frame; the old dialog's destroy comes later and must leave the new one alone
+            _dlg.onDestroy.AddListener(() => { if (_dlg == me) _dlg = null; if (_dlg != null) return; _swatch = null; _hexField = null; InputLockManager.RemoveControlLock(LockId); });
             _swatch = swatch.uiItem != null ? swatch.uiItem.GetComponent<UnityEngine.UI.Graphic>() : null;
             _hexField = hex.uiItem != null ? hex.uiItem.GetComponentInChildren<TMPro.TMP_InputField>() : null;
             Mask(pwIn);
@@ -163,6 +164,7 @@ namespace Conjunction
             if (was.Length == 0 || now.Length > 0) return;
             string by = RemovedFrom();
             if (by == null) return;
+            _autoShown = true;   // this popup asks instead: the choice must not also pop up behind it
             var dlg = new MultiOptionDialog("ConjNationRemoved", "", "Removed from your nation", HighLogic.UISkin, 360,
                 new DialogGUILabel("The founder of " + by + " removed you. Your ships and astronauts stay yours. You can found your own nation or join another one.", 340, 60),
                 new DialogGUIButton("Choose a nation", () => Open(), true),
