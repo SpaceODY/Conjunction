@@ -116,6 +116,7 @@ namespace Conjunction
             h.Patch(AccessTools.Method(typeof(KerbalEVA), "proceedAndBoard"), prefix: new HarmonyMethod(t, nameof(BoardPrefix)), finalizer: new HarmonyMethod(t, nameof(BoardFinalizer)));
             h.Patch(AccessTools.Method(typeof(FlightGlobals), nameof(FlightGlobals.ForceSetActiveVessel)), prefix: new HarmonyMethod(t, nameof(NotWhileRemoteBoard)));
             h.Patch(AccessTools.Method(typeof(FlightInputHandler), nameof(FlightInputHandler.ResumeVesselCtrlState)), prefix: new HarmonyMethod(t, nameof(NotWhileRemoteBoard)));
+            KerbalPose.Hook(h);
             Hooked = true;
             Debug.Log("[Conjunction] EVA hooks installed");
         }
@@ -140,7 +141,7 @@ namespace Conjunction
             if (k == null) return " eva=none";
             Remote r; _remote.TryGetValue(v.id, out r);
             return " eva=" + (k.fsm != null && k.fsm.CurrentState != null ? k.fsm.CurrentState.name : "-") + " jetpack=" + k.JetpackDeployed
-                 + (r != null ? " held=" + r.Held.ToString("X") + " feeds=" + r.Feeds + " downs=" + r.Downs + " ctx=" + r.Ctx : " remote=no");
+                 + (r != null ? " held=" + r.Held.ToString("X") + " feeds=" + r.Feeds + " downs=" + r.Downs + " ctx=" + r.Ctx : " remote=no") + KerbalPose.Describe(v);
         }
         private static void LeaveU() { var r = _ctx; _ctx = null; if (r != null) { r.SeenU = true; Consume(r); } }
         private static void LeaveL() { var r = _ctx; _ctx = null; if (r != null) { r.SeenL = true; Consume(r); } }

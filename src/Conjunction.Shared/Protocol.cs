@@ -189,8 +189,8 @@ namespace Conjunction.Shared
     /// </summary>
     public struct VesselState
     {
-        public const byte FlagSurface = 1, FlagLanded = 2, FlagSplashed = 4, FlagHasAnchor = 8, FlagEngines = 16, FlagLaunching = 32; // 32: in its launch bubble (LaunchBubble); older peers ignore it
-        public const int MaxEngines = 48;
+        public const byte FlagSurface = 1, FlagLanded = 2, FlagSplashed = 4, FlagHasAnchor = 8, FlagEngines = 16, FlagLaunching = 32, FlagKerbal = 64; // 32: in its launch bubble (LaunchBubble); 64: kerbal pose. Older peers ignore both
+        public const int MaxEngines = 48, MaxKerbal = 512;
 
         public Guid Vessel;
         public long ServerUs;      // sender's estimate of server time when sampled (for latency)
@@ -205,6 +205,7 @@ namespace Conjunction.Shared
         public double Rx, Ry, Rz;  // root - anchor root, in the axis system
         public float RVx, RVy, RVz;// velocity - anchor velocity
         public byte[] Engines;     // only with FlagEngines: per running engine part, flightID (uint, little-endian) + output 0..255
+        public byte[] Kerbal;      // only with FlagKerbal: an EVA kerbal's pose (client KerbalPose: animation, helmet, lamp, jetpack, FSM state)
 
         public bool Surface => (Flags & FlagSurface) != 0;
         public bool HasAnchor => (Flags & FlagHasAnchor) != 0;
@@ -216,6 +217,7 @@ namespace Conjunction.Shared
             w.Put(Fx); w.Put(Fy); w.Put(Fz); w.Put(Ux); w.Put(Uy); w.Put(Uz);
             if (HasAnchor) { Wire.PutGuid(w, Anchor); w.Put(Rx); w.Put(Ry); w.Put(Rz); w.Put(RVx); w.Put(RVy); w.Put(RVz); }
             if ((Flags & FlagEngines) != 0) w.PutBytesWithLength(Engines ?? new byte[0]);
+            if ((Flags & FlagKerbal) != 0) w.PutBytesWithLength(Kerbal ?? new byte[0]);
         }
 
         /// <summary>Security: finite and physically possible numbers only (a NaN or 1e300 position would break every receiver).</summary>
@@ -244,6 +246,8 @@ namespace Conjunction.Shared
             if (s.HasAnchor) { s.Anchor = Wire.GetGuid(r); s.Rx = r.GetDouble(); s.Ry = r.GetDouble(); s.Rz = r.GetDouble(); s.RVx = r.GetFloat(); s.RVy = r.GetFloat(); s.RVz = r.GetFloat(); }
             // Engine output (0.10.1; older clients stop reading before it). Bounded: never more than MaxEngines entries.
             if ((s.Flags & FlagEngines) != 0 && r.AvailableBytes >= 2) { var e = r.GetBytesWithLength(); if (e.Length % 5 == 0 && e.Length <= MaxEngines * 5) s.Engines = e; }
+            // Kerbal pose (0.13; after the engines, so older clients stop before it). Parsed by the client, bounded here.
+            if ((s.Flags & FlagKerbal) != 0 && r.AvailableBytes >= 2) { var k = r.GetBytesWithLength(); if (k.Length <= MaxKerbal) s.Kerbal = k; }
             return s;
         }
     }

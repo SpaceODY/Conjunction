@@ -99,7 +99,7 @@ namespace Conjunction
             Requirements.Check();
             _universe = new UniverseSync(_session);
             PilotActions.Session = _session; PilotActions.Bubble = _universe.Bubble; PilotActions.Install();
-            EvaSync.Session = _session; EvaSync.Bubble = _universe.Bubble; EvaSync.Install();
+            EvaSync.Session = _session; EvaSync.Bubble = _universe.Bubble; KerbalPose.Bubble = _universe.Bubble; EvaSync.Install();
             Ghosts.Session = _session; Ghosts.Install();
             NationView.Session = _session;
             RaceBoard.Session = _session;

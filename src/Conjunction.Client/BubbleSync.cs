@@ -200,6 +200,7 @@ namespace Conjunction
             if (Following && !following)
             {
                 _lastHandBack = Time.realtimeSinceStartup;
+                if (active.isEVA) KerbalPose.Regrab(active, KerbalPose.LastFsm(active.id));
                 // The simulator's last state carries the absolute velocity whatever the anchor was: use it. (A copy followed
                 // for under a second has no settled puppet velocity: seen 2026-12-05, a 350 m/s plane handed back at 4 m/s.)
                 ReceivedState hs;
@@ -332,6 +333,7 @@ namespace Conjunction
             if (Following) PilotActions.FlushFields();
             if (iFly && (_step % 25) == 0) ReportNear(active, me);
             TrackSettle(active);
+            KerbalPose.Tick();
             if (iFly) DecideDelegation(active, me, activeSim);
 
             if (Time.realtimeSinceStartup >= _nextReport) { _nextReport = Time.realtimeSinceStartup + 2f; Report(active); }
@@ -420,6 +422,7 @@ namespace Conjunction
                 var rv = ToAxes(surface, body, myVel - anchorVel); st.RVx = (float)rv.x; st.RVy = (float)rv.y; st.RVz = (float)rv.z;
             }
             PutEngines(a, ref st);
+            KerbalPose.Put(a, ref st);
             _session.SendState(ref st);
             Trace.Sent(a.id);
         }
@@ -968,6 +971,7 @@ namespace Conjunction
                     a.FixSurface = ts.State.Surface; a.FixV = a.FixSurface ? FromBody(tb, tv) : FromFixed(tv); a.FixVel = true;
                 }
                 _puppets.Remove(v.id);
+                if (v.isEVA) KerbalPose.Regrab(v, KerbalPose.LastFsm(v.id)); // its FSM here never saw the ladder its pilot's held
                 Debug.Log("[Conjunction] Now simulating " + v.vesselName + " for player " + _session.ControllerOf(v.id));
             }
             if (_step < a.ReadyStep) return;
@@ -1493,6 +1497,7 @@ namespace Conjunction
 
             p.PosNow = root; p.Vel = vel; p.Surface = surface; p.Relative = relative; p.Placed = true; p.Age = age;
             ShowEngines(v, st);
+            KerbalPose.Show(v, st, utNow - st.UT);
             if (!self) Measure(p, root - (Vector3d)active.vesselTransform.position, rs);
         }
 
