@@ -48,7 +48,7 @@ namespace Conjunction
             // stock screen's own instance decides
             var adm = KSP.UI.Screens.Administration.Instance;
             if (_inAdmin && (adm == null || HighLogic.LoadedScene != GameScenes.SPACECENTER) && Time.frameCount > _openAt + 10) { _inAdmin = false; _tab = null; }
-            if (_dlg != null && (!On || !_inAdmin || _builtFor != Session.MyNation)) Close();
+            if (_dlg != null && (!On || !_inAdmin || _builtFor != Session.MyNation || _builtFounder != NationManage.IsFounder)) Close();   // founder handed over: button follows
             if (_dlg == null && _inAdmin && adm != null && On && _openAt >= 0 && Time.frameCount >= _openAt) Open();
             if (_dlg == null) return;
             // it sits in the strategy-detail panel's idle space: out of the way while a strategy is selected there
@@ -60,6 +60,7 @@ namespace Conjunction
         }
 
         private static string _builtFor = "";
+        private static bool _builtFounder;
         private static float _nextPlace;
 
         // The stock screen's upper-right list (strategy details; "Nothing selected" when idle), or null.
@@ -156,6 +157,7 @@ namespace Conjunction
                 PageButton(Page.Nation, "Nation", (W - 30) / 3), PageButton(Page.Players, "Players", (W - 30) / 3), PageButton(Page.Race, "Space race", (W - 30) / 3));
             var items = new List<DialogGUIBase> { tabs };
             bool founder = !none && NationManage.IsFounder;
+            _builtFounder = founder;
             float scrollH = H - 100 - (none || founder ? 36 : 0);
             items.Add(new DialogGUIScrollList(new Vector2(W - 20, scrollH), false, true,
                 new DialogGUIVerticalLayout(10, 100, 4, new RectOffset(6, 24, 6, 6), TextAnchor.UpperLeft,
@@ -232,6 +234,8 @@ namespace Conjunction
             }
             else
             {
+                string removedFrom = NationChoice.RemovedFrom();
+                if (removedFrom != null) sb.Append(C(Dim, "The founder of " + removedFrom + " removed you from it.")).Append('\n');
                 sb.Append("<b>You have not chosen a nation yet.</b>\n");
                 sb.Append(C(Dim, "Found your own or join one. You share its career, funds and science. The choice is permanent.")).Append('\n');
             }

@@ -17,7 +17,9 @@ namespace Conjunction
         public static ClientSession Session;
         private static PopupDialog _dlg, _confirm;
         private static string _name = "", _pw = "", _joinPw = "";
-        private static int _access = -1; // founding: -1 not chosen yet, 0 anyone may join, 1 password
+        private static int _access = -1;
+        private static bool _rebuild;
+        private static string _lastNation = ""; // founding: -1 not chosen yet, 0 anyone may join, 1 password
         private static int _nationsShown = -1;
         private static float _h = 0.98f, _s = 0.75f, _v = 0.9f;   // picker state (HSV); starts on the first preset's red
         private static string _hex = "";
@@ -42,7 +44,9 @@ namespace Conjunction
             if (!On) { _autoShown = false; if (_dlg != null) Close(); if (_confirm != null) _confirm.Dismiss(); return; }
             if (_dlg != null && Session.MyNation.Length > 0) Close();
             if (_dlg != null && _nationsShown != Session.Nations.Count) { Close(); Open(); }   // someone founded one meanwhile
+            if (_dlg != null && _rebuild) { _rebuild = false; Close(); Open(); }   // "who can join" changed: show or hide the password row
             if (_dlg != null) UpdatePicker();
+            CheckRemoved();
             if (HighLogic.LoadedScene != _scene) { _scene = HighLogic.LoadedScene; _sceneAt = Time.realtimeSinceStartup; }
             if (!_autoShown && Session.InUniverse && Session.MyNation.Length == 0 && _scene == GameScenes.SPACECENTER && Time.realtimeSinceStartup - _sceneAt > 2f)
             {
@@ -77,11 +81,14 @@ namespace Conjunction
             // who may join: a required choice when founding (changeable later in Manage my nation...)
             items.Add(new DialogGUIHorizontalLayout(false, false, 4, new RectOffset(), TextAnchor.MiddleLeft,
                 new DialogGUILabel("Who can join", 90, 28),
-                new DialogGUIToggleButton(() => _access == 0, "Anyone", on => { if (on) _access = 0; }, (W - 100) / 2, 28),
-                new DialogGUIToggleButton(() => _access == 1, "Only with a password", on => { if (on) _access = 1; }, (W - 100) / 2, 28)));
-            var pwIn = new DialogGUITextInput(_pw, false, NationInfo.MaxPasswordLength, t => { _pw = t ?? ""; return _pw; }, W - 100, 28);
-            items.Add(new DialogGUIHorizontalLayout(false, false, 4, new RectOffset(), TextAnchor.MiddleLeft,
-                new DialogGUILabel(() => _access == 1 ? "Password" : "<color=#9aa4ad>Password</color>", 90, 28), pwIn));
+                new DialogGUIToggleButton(() => _access == 0, "Anyone", on => { if (on && _access != 0) { _access = 0; _rebuild = true; } }, (W - 100) / 2, 28),
+                new DialogGUIToggleButton(() => _access == 1, "Only with a password", on => { if (on && _access != 1) { _access = 1; _rebuild = true; } }, (W - 100) / 2, 28)));
+            DialogGUITextInput pwIn = null;
+            if (_access == 1)   // only asked for when it will be used
+            {
+                pwIn = new DialogGUITextInput(_pw, false, NationInfo.MaxPasswordLength, t => { _pw = t ?? ""; return _pw; }, W - 100, 28);
+                items.Add(new DialogGUIHorizontalLayout(false, false, 4, new RectOffset(), TextAnchor.MiddleLeft, new DialogGUILabel("Password", 90, 28), pwIn));
+            }
             items.Add(new DialogGUILabel("<color=#9aa4ad><size=11>Pick one. With a password (4+ characters) only friends you give it to can join. As founder you can change this, the name and the colour, remove members or hand the nation over at any time, in the Administration building.</size></color>", W, 44));
             items.Add(new DialogGUIButton(() => "Found " + (Name.Length > 0 ? "<color=" + Col + ">" + ClientSession.Plain(Name) + "</color>" : "nation"),
                 () => { string n = Name, c = Col, pw = _access == 1 ? _pw : ""; Confirm("Found " + n, "Found the nation " + n + (pw.Length > 0 ? ", locked with your password" : ", open to anyone") + "? You lead it, and you cannot change nation later.", "Found", () => { Session.SendNationJoin(n, c, "", pw); _pw = ""; }, false); },
@@ -129,12 +136,39 @@ namespace Conjunction
             if (_confirm != null) _confirm.Dismiss();
             _joinPw = "";
             var input = new DialogGUITextInput("", false, NationInfo.MaxPasswordLength, t => { _joinPw = t ?? ""; return _joinPw; }, 300, 28);
-            var dlg = new MultiOptionDialog("ConjNationPassword", nation + " is locked. Enter the password its founder gave you. You share its career, funds and science, and you cannot change nation later.", "Join " + nation, HighLogic.UISkin, 340,
+            var dlg = new MultiOptionDialog("ConjNationPassword", "", "Join " + nation, HighLogic.UISkin, 340,
+                new DialogGUISpace(4),
+                new DialogGUILabel(nation + " is locked. Enter the password its founder gave you. You share its career, funds and science, and you cannot change nation later.", 320, 60),
                 input,
                 new DialogGUIButton("Join", () => { Session.SendNationJoin(nation, "", "", _joinPw); _joinPw = ""; Close(); }, () => _joinPw.Length > 0, true),
                 new DialogGUIButton("Cancel", () => { _joinPw = ""; }, true));
             _confirm = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, true);
             if (_confirm != null) { _confirm.onDestroy.AddListener(() => _confirm = null); Mask(input); }
+        }
+
+        /// <summary>The nation that removed me (its founder did), or null.</summary>
+        public static string RemovedFrom()
+        {
+            if (!On) return null;
+            foreach (var n in Session.Nations.Values) if (Removed(n)) return n.Name;
+            return null;
+        }
+
+        // I was in a nation and now am not, and a founder removed me: say so in a popup, not only in the message app.
+        private static void CheckRemoved()
+        {
+            string now = Session.MyNation;
+            if (now == _lastNation) return;
+            string was = _lastNation; _lastNation = now;
+            if (was.Length == 0 || now.Length > 0) return;
+            string by = RemovedFrom();
+            if (by == null) return;
+            var dlg = new MultiOptionDialog("ConjNationRemoved", "", "Removed from your nation", HighLogic.UISkin, 360,
+                new DialogGUILabel("The founder of " + by + " removed you. Your ships and astronauts stay yours. You can found your own nation or join another one.", 340, 60),
+                new DialogGUIButton("Choose a nation", () => Open(), true),
+                new DialogGUIButton("Later", () => { }, true));
+            PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, true);
+            Debug.Log("[Conjunction] Removed from nation " + by);
         }
 
         private static bool Removed(NationInfo n)
