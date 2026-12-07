@@ -36,7 +36,7 @@ Conjunction is a new codebase with a different design underneath:
 
 | | Conjunction |
 |---|---|
-| **Who simulates nearby ships** | In DMP and LMP each player simulates their own ship, and other players' ships are placed from network updates. In Conjunction, the fastest PC among players within about 2.5 km simulates every vessel there, and nearby positions are sent relative to each other. That keeps docking, bumping and formation flight steady. |
+| **Who simulates nearby ships** | In DMP and LMP each player simulates their own ship, and other players' ships are placed from network updates. In Conjunction, the fastest PC among players within about 2.5 km simulates every vessel there, and nearby positions are sent relative to each other. The aim is steady docking, bumping and formation flight; that part is still in the works. |
 | **Contact** | A docking or collision is decided once, by the PC running that physics, instead of being detected separately on two machines. |
 | **Time** | Everyone still warps freely, but time never moves backwards. Ships changed in your future show as labelled ghosts until you press Sync; players within about 2 minutes of each other sync automatically. |
 | **Space race** | Funds, science and the tech tree belong to your nation, and a board credits the first nation to reach each stock milestone. |
