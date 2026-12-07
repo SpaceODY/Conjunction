@@ -710,7 +710,7 @@ namespace Conjunction
             var st = rs.State;
             if (!st.Surface || st.Body < 0 || st.Body >= FlightGlobals.Bodies.Count) return null;
             var b = FlightGlobals.Bodies[st.Body];
-            var p = b.GetWorldSurfacePosition(st.Px, st.Py, st.Pz) + FromBody(b, new Vector3d(st.Vx, st.Vy, st.Vz)) * Reckon(st, Planetarium.GetUniversalTime());
+            var p = b.GetWorldSurfacePosition(st.Px, st.Py, st.Pz) + FromBody(b, new Vector3d(st.Vx, st.Vy, st.Vz)) * Reckon(st);
             return Finite(p) ? p : (Vector3d?)null;
         }
 
@@ -1410,7 +1410,9 @@ namespace Conjunction
         /// <summary>Seconds to carry an unloaded ship's last state forward: its age in my time when we share the present (0-3 s,
         /// network delay: formation test under 100-200 ms lag, 2026-12-07, a 500 m/s plane drawn 200 m behind where its pilot
         /// had it), 0 when our clocks are apart (#15: never move a ship along a path its pilot has not flown yet).</summary>
-        private static double Reckon(VesselState st, double utNow) { double a = utNow - st.UT; return a > 0 && a <= MaxReckon ? a : 0; }
+        // Real seconds since the state was true (server clock), not my UT minus theirs: with their clock ahead of mine that was
+        // negative, so nothing was reckoned and an unloaded plane sat ~100 m behind (seen at 550 m/s on launch-bubble release, 2026-12-07).
+        private double Reckon(VesselState st) { double a = (_session.Clock.ServerNowUs() - st.ServerUs) / 1000000.0; return a > 0 && a <= MaxReckon ? a : 0; }
         private const double MaxReckon = 3;
 
         private void UpdateUnloadedOrbit(Vessel v, double utNow)
@@ -1435,7 +1437,7 @@ namespace Conjunction
             if (st.Surface)
             {
                 Vector3d sv = FromBody(body, new Vector3d(st.Vx, st.Vy, st.Vz));
-                Vector3d pos = body.GetWorldSurfacePosition(st.Px, st.Py, st.Pz) + sv * Reckon(st, utNow);
+                Vector3d pos = body.GetWorldSurfacePosition(st.Px, st.Py, st.Pz) + sv * Reckon(st);
                 Vector3d vel = sv + body.getRFrmVel(pos);
                 if (!Finite(pos) || !Finite(vel)) return;
                 if (v.orbitDriver.updateMode != OrbitDriver.UpdateMode.UPDATE) v.orbitDriver.SetOrbitMode(OrbitDriver.UpdateMode.UPDATE);
@@ -1445,7 +1447,7 @@ namespace Conjunction
             {
                 var scratch = new Orbit();
                 scratch.UpdateFromFixedVectors(new Vector3d(st.Px, st.Py, st.Pz), new Vector3d(st.Vx, st.Vy, st.Vz), body, st.UT);
-                double at = st.UT + Reckon(st, utNow);
+                double at = st.UT + Reckon(st);
                 Vector3d p = scratch.getRelativePositionAtUT(at), w = scratch.getOrbitalVelocityAtUT(at);
                 if (!Finite(p) || !Finite(w)) return;
                 v.orbitDriver.orbit.UpdateFromStateVectors(p, w, body, utNow);
