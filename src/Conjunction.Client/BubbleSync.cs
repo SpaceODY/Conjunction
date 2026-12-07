@@ -1415,6 +1415,15 @@ namespace Conjunction
         private double Reckon(VesselState st) { double a = (_session.Clock.ServerNowUs() - st.ServerUs) / 1000000.0; return a > 0 && a <= MaxReckon ? a : 0; }
         private const double MaxReckon = 3;
 
+        /// <summary>#15 (2026-12-07): a copy just re-created from a snapshot carries its pilot's orbit, which at my time can be a
+        /// minute down a ballistic arc (seen: a plane at 2.9 km drawn at -48 km right after its 5-second snapshot update).
+        /// Placed from the latest state at once instead of at the next 25-step pass.</summary>
+        public void PlaceUnloadedNow(Guid id)
+        {
+            var v = FlightGlobals.FindVessel(id);
+            if (v != null && !v.loaded) UpdateUnloadedOrbit(v, Planetarium.GetUniversalTime());
+        }
+
         private void UpdateUnloadedOrbit(Vessel v, double utNow)
         {
             ReceivedState rs;

@@ -891,6 +891,7 @@ namespace Conjunction
             EnsureCrew(HighLogic.CurrentGame, node);
             HighLogic.CurrentGame.AddVessel(node);
             _present.Add(blob.Id); // stock may destroy it before the next presence scan (DetectVanished)
+            if (HighLogic.LoadedSceneIsFlight) Bubble.PlaceUnloadedNow(blob.Id);
         }
 
         private static bool SameCrew(ProtoVessel pv, ConfigNode node)

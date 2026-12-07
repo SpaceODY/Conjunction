@@ -66,7 +66,7 @@ namespace Conjunction
             double dt = double.IsNaN(_lastUt) ? 0 : ut - _lastUt;
             if (dt < 0 || dt > 5) { if (!double.IsNaN(_lastUt)) Line("UT " + _lastUt.ToString("F2") + " -> " + ut.ToString("F2")); _rel.Clear(); dt = 0; }
             _lastUt = ut;
-            Vector3d ap = active.GetWorldPos3D(), av = active.obt_velocity;
+            Vector3d ap = Pos(active), av = active.obt_velocity;
             bool second = now >= _nextSecond;
             if (second)
             {
@@ -79,7 +79,7 @@ namespace Conjunction
             {
                 var v = all[i];
                 if (v == null || v.mainBody != active.mainBody) continue;
-                Vector3d rel = v.GetWorldPos3D() - ap;
+                Vector3d rel = Pos(v) - ap;
                 double d = rel.magnitude;
                 int pilot = s.ControllerOf(v.id), sim = s.DelegateOf(v.id), cust = s.CustodianOf(v.id);
                 bool someone = pilot != 0 || sim != 0 || cust != 0;
@@ -101,7 +101,9 @@ namespace Conjunction
                 ReceivedState rs; int rx = 0, cnt; double age = -1;
                 if (s.States.TryGetValue(v.id, out rs)) { int prev; rx = _rxLast.TryGetValue(v.id, out prev) ? rs.Count - prev : 0; _rxLast[v.id] = rs.Count; age = ut - rs.State.UT; }
                 int tx = _sent.TryGetValue(v.id, out cnt) ? cnt : 0; _sent[v.id] = 0;
-                Line("V " + Name(v) + " d=" + d.ToString("F0") + " rel=" + Fmt(rel) + " relv=" + rv.magnitude.ToString("F1") + " srf=" + v.srfSpeed.ToString("F1") + " loaded=" + v.loaded + " packed=" + v.packed + " sit=" + v.situation + " roles=" + roles + " rx=" + rx + " tx=" + tx + (age >= 0 ? " stateAge=" + age.ToString("F2") : ""));
+                Vector3d fwd = active.srf_velocity.sqrMagnitude > 1 ? active.srf_velocity.normalized : Vector3d.zero, up = (ap - active.mainBody.position).normalized;
+                Line("V " + Name(v) + " d=" + d.ToString("F0") + " rel=" + Fmt(rel)
+                    + (v != active && fwd != Vector3d.zero ? " ahead=" + Vector3d.Dot(rel, fwd).ToString("F1") + " above=" + Vector3d.Dot(rel, up).ToString("F1") : "") + " relv=" + rv.magnitude.ToString("F1") + " srf=" + v.srfSpeed.ToString("F1") + " loaded=" + v.loaded + " packed=" + v.packed + " sit=" + v.situation + " roles=" + roles + " rx=" + rx + " tx=" + tx + (age >= 0 ? " stateAge=" + age.ToString("F2") : ""));
                 if (v.loaded && (v == active ? guest || (pilot != 0 && pilot != s.MyId) : sim == s.MyId)) Controls(v);
             }
             if (second)
@@ -119,6 +121,10 @@ namespace Conjunction
             Line("CTRL " + Id(v.id) + " thr=" + c.mainThrottle.ToString("F2") + " pyr=" + c.pitch.ToString("F2") + "," + c.yaw.ToString("F2") + "," + c.roll.ToString("F2") + " xyz=" + c.X.ToString("F2") + "," + c.Y.ToString("F2") + "," + c.Z.ToString("F2") + " rcs=" + v.ActionGroups[KSPActionGroup.RCS] + " sas=" + v.ActionGroups[KSPActionGroup.SAS] + (v.Autopilot != null ? " sasMode=" + v.Autopilot.Mode : "")
                 + (v == FlightGlobals.ActiveVessel && FlightInputHandler.state != null ? " input=" + FlightInputHandler.state.pitch.ToString("F2") + "," + FlightInputHandler.state.X.ToString("F2") + "," + FlightInputHandler.state.Y.ToString("F2") + "," + FlightInputHandler.state.Z.ToString("F2") + "," + FlightInputHandler.state.mainThrottle.ToString("F2") : ""));
         }
+
+        // Where the ship is drawn: the root part's transform for a loaded ship. GetWorldPos3D of a packed puppet in surface
+        // mode comes from an idle orbit, not from where it is drawn (2026-12-07: read 12-45 m off in formation).
+        static Vector3d Pos(Vessel v) { return v.loaded && v.vesselTransform != null ? (Vector3d)v.vesselTransform.position : v.GetWorldPos3D(); }
 
         static string Fmt(Vector3d p) { return "(" + p.x.ToString("F0") + "," + p.y.ToString("F0") + "," + p.z.ToString("F0") + ")"; }
 
