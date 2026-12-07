@@ -98,6 +98,7 @@ namespace Conjunction.Launcher
         /// <summary>Where Conjunction keeps the player's data: "user" (%APPDATA% / %LOCALAPPDATA%), "ksp" (inside the KSP folder,
         /// GameData/Conjunction/PluginData), or "" before the player chose in the privacy step (then nothing is written).</summary>
         public string Storage = "";
+        public string Wallpaper = ""; // a wallpapers.json id the player chose; "" = the newest this launcher has
         public readonly List<ServerItem> Servers = new List<ServerItem>();
         public readonly List<ServerItem> Recent = new List<ServerItem>(); // last servers joined, newest first
         public const int MaxRecent = 8;
@@ -117,6 +118,7 @@ namespace Conjunction.Launcher
                 int.TryParse(MiniJson.Str(root, "privacySeen") ?? "0", out s.PrivacySeen);
                 s.SetupDone = MiniJson.Str(root, "setupDone") == "true";
                 s.Storage = MiniJson.Str(root, "storage") ?? "";
+                s.Wallpaper = MiniJson.Str(root, "wallpaper") ?? "";
                 if (s.Storage != "user" && s.Storage != "ksp") s.Storage = s.PrivacySeen > 0 ? "user" : ""; // before the choice existed
                 ReadList(MiniJson.Arr(root, "servers"), s.Servers, int.MaxValue);
                 ReadList(MiniJson.Arr(root, "recent"), s.Recent, MaxRecent);
@@ -157,7 +159,7 @@ namespace Conjunction.Launcher
             var root = new Dictionary<string, object>
             {
                 { "playerName", PlayerName }, { "kspDir", KspDir }, { "hideWhilePlaying", HideWhilePlaying },
-                { "privacySeen", PrivacySeen }, { "setupDone", SetupDone }, { "storage", Storage }, { "servers", list }, { "recent", WriteList(Recent) },
+                { "privacySeen", PrivacySeen }, { "setupDone", SetupDone }, { "storage", Storage }, { "wallpaper", Wallpaper }, { "servers", list }, { "recent", WriteList(Recent) },
             };
             File.WriteAllText(path, MiniJson.Write(root));
         }

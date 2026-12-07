@@ -4,6 +4,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
 using Conjunction.Shared;
 using Conjunction.Launcher.Sync;
@@ -279,7 +282,35 @@ namespace Conjunction.Launcher
             AboutVersion.Text = "Launcher " + Version() + (c != null ? ", Conjunction " + c.Version + " in your KSP" : "");
             ShowDataSection();
             HideWhilePlayingBox.IsChecked = _settings.HideWhilePlaying;
+            ShowWallPicker();
             AboutOverlay.Visibility = Visibility.Visible;
+        }
+
+        // Wallpaper: "Newest" (the photo this launcher version brings) or one the player picks; remembered in the settings.
+        private void ShowWallPicker()
+        {
+            WallPicker.Children.Clear();
+            var list = Wallpapers();
+            if (list == null) return;
+            var newest = NewestWallpaper(list);
+            var tiles = new List<(string id, string label, string file)> { ("", "Newest", MiniJson.Str(newest, "id")) };
+            foreach (var o in list) tiles.Add((MiniJson.Str(o, "id"), MiniJson.Str(o, "title"), MiniJson.Str(o, "id")));
+            foreach (var t in tiles)
+            {
+                bool on = (_settings.Wallpaper ?? "") == t.id;
+                var img = new System.Windows.Controls.Image { Stretch = Stretch.UniformToFill, Height = 74, Width = 132 };
+                try { var bi = new BitmapImage(); bi.BeginInit(); bi.UriSource = new Uri("pack://application:,,,/Assets/Wallpapers/" + t.file + ".jpg"); bi.DecodePixelWidth = 264; bi.EndInit(); img.Source = bi; } catch (Exception) { }
+                var frame = new Border { Child = img, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(4), ClipToBounds = true,
+                                         BorderBrush = on ? (Brush)FindResource("Accent") : Brushes.Transparent };
+                var label = new TextBlock { Text = t.label, FontSize = 12.5, Margin = new Thickness(2, 4, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, Width = 132,
+                                            Foreground = on ? (Brush)FindResource("Accent") : (Brush)FindResource("Muted") };
+                var stack = new StackPanel(); stack.Children.Add(frame); stack.Children.Add(label);
+                var b = new Button { Content = stack, Tag = t.id, Margin = new Thickness(4, 0, 4, 8), Cursor = System.Windows.Input.Cursors.Hand, ToolTip = t.label,
+                                     Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse("<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'><ContentPresenter/></ControlTemplate>") };
+                System.Windows.Automation.AutomationProperties.SetName(b, "Wallpaper " + t.label);
+                b.Click += (s, e) => { _settings.Wallpaper = (string)((Button)s).Tag; _settings.Save(_settingsPath); LoadWallpaper(); ShowWallPicker(); };
+                WallPicker.Children.Add(b);
+            }
         }
         private void AboutClose_Click(object sender, RoutedEventArgs e) { AboutOverlay.Visibility = Visibility.Collapsed; }
         private void ShowPrivacy_Click(object sender, RoutedEventArgs e) { AboutOverlay.Visibility = Visibility.Collapsed; ShowPrivacy(); }

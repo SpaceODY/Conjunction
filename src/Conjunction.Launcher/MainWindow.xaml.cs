@@ -271,20 +271,37 @@ namespace Conjunction.Launcher
         }
 
         // Theme.md: the newest photo whose release is not after this version (a photo with no release counts as the oldest).
-        private void LoadWallpaper()
+        private static List<object> Wallpapers()
         {
             try
             {
                 var res = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/Wallpapers/wallpapers.json"));
-                string json; using (var r = new StreamReader(res.Stream)) json = r.ReadToEnd();
-                var list = MiniJson.Parse(json) as List<object>;
-                object pick = null; string best = null;
-                foreach (var o in list)
-                {
-                    string rel = MiniJson.Str(o, "release") ?? "";
-                    if (rel.Length > 0 && ModCompat.CompareVersions(rel, Version()) > 0) continue;
-                    if (pick == null || (rel.Length > 0 && (best == null || best.Length == 0 || ModCompat.CompareVersions(rel, best) >= 0))) { pick = o; best = rel; }
-                }
+                using (var r = new StreamReader(res.Stream)) return MiniJson.Parse(r.ReadToEnd()) as List<object>;
+            }
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>The photo this launcher version brings: the one with the newest "release" not above its own version.</summary>
+        private static object NewestWallpaper(List<object> list)
+        {
+            object pick = null; string best = null;
+            foreach (var o in list ?? new List<object>())
+            {
+                string rel = MiniJson.Str(o, "release") ?? "";
+                if (rel.Length > 0 && ModCompat.CompareVersions(rel, Version()) > 0) continue;
+                if (pick == null || (rel.Length > 0 && (best == null || best.Length == 0 || ModCompat.CompareVersions(rel, best) >= 0))) { pick = o; best = rel; }
+            }
+            return pick;
+        }
+
+        private void LoadWallpaper()
+        {
+            try
+            {
+                var list = Wallpapers();
+                object pick = NewestWallpaper(list);
+                // the player's own choice (About), if this launcher still has that photo
+                if (!string.IsNullOrEmpty(_settings?.Wallpaper)) foreach (var o in list) if (MiniJson.Str(o, "id") == _settings.Wallpaper) pick = o;
                 // dev: --wall <id> shows a given photo (used to check button contrast on every wallpaper)
                 var a = Environment.GetCommandLineArgs(); int w = Array.IndexOf(a, "--wall");
                 if (w > 0 && w + 1 < a.Length) foreach (var o in list) if (MiniJson.Str(o, "id") == a[w + 1]) pick = o;
