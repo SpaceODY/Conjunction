@@ -1421,7 +1421,12 @@ namespace Conjunction
         public void PlaceUnloadedNow(Guid id)
         {
             var v = FlightGlobals.FindVessel(id);
-            if (v != null && !v.loaded) UpdateUnloadedOrbit(v, Planetarium.GetUniversalTime());
+            if (v == null || v.loaded) return;
+            // Far copies only: a ship added near mine (an undocked half) is placed by the puppet code once it loads. Placing
+            // it here, the moment it was added, gave it a NaN orbit once and stock removed it (dock20 2026-12-07).
+            var a = FlightGlobals.ActiveVessel;
+            if (a != null && a.mainBody == v.mainBody && (a.GetWorldPos3D() - v.GetWorldPos3D()).sqrMagnitude < 25e6) return;
+            UpdateUnloadedOrbit(v, Planetarium.GetUniversalTime());
         }
 
         private void UpdateUnloadedOrbit(Vessel v, double utNow)
@@ -1442,6 +1447,9 @@ namespace Conjunction
             // a plane 2 min behind me falling through Kerbin (#15). Placed at its last real spot, with my UT as epoch.
             bool coasting = !st.Surface && (st.Flags & VesselState.FlagEngines) == 0
                             && (!body.atmosphere || new Vector3d(st.Px, st.Py, st.Pz).magnitude - body.Radius > body.atmosphereDepth);
+            // A state with no real position (a just-split half's first state) gave KSP a NaN orbit, and stock removed the
+            // ship, reported as gone: the guest lost its own undocked half (dock20 2026-12-07).
+            if (!Sane(new Vector3d(st.Px, st.Py, st.Pz), new Vector3d(st.Vx, st.Vy, st.Vz), body, st.Surface)) return;
             if (coasting) { v.orbitDriver.orbit.UpdateFromFixedVectors(new Vector3d(st.Px, st.Py, st.Pz), new Vector3d(st.Vx, st.Vy, st.Vz), body, st.UT); return; }
             if (st.Surface)
             {
@@ -1603,6 +1611,12 @@ namespace Conjunction
                 _overlay.Add(line);
                 Debug.Log("[Conjunction] M3 " + p.Id.ToString("N").Substring(0, 8) + " " + line);
             }
+        }
+
+        private static bool Sane(Vector3d p, Vector3d w, CelestialBody body, bool surface)
+        {
+            if (!Finite(p) || !Finite(w)) return false;
+            return surface ? p.z > -body.Radius * 0.5 : p.magnitude > body.Radius * 0.5;
         }
 
         private static bool Finite(Vector3d a) => !double.IsNaN(a.x + a.y + a.z) && !double.IsInfinity(a.x + a.y + a.z);

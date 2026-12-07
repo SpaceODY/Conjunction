@@ -77,6 +77,19 @@ namespace Conjunction
             Patch(h, AccessTools.Method(typeof(KerbalEVA), nameof(KerbalEVA.BoardPart), new[] { typeof(Part) }), nameof(BoardPrefix), null);
             Patch(h, AccessTools.Method(typeof(Expansions.Serenity.DeployedScience.Runtime.DeployedScience), "RegisterCluster"), nameof(ClusterPrefix), null);
             _selected = AccessTools.Field(typeof(SpaceTracking), "selectedVessel");
+            GameEvents.onPartUndock.Add(p => { if (p != null) _undockedAt[p.flightID] = Time.realtimeSinceStartup; });
+        }
+
+        // Undocked ports do not dock again for a few seconds. When the simulator took the guest's half back into its physics
+        // (bubble re-formed) its port was in stock's "ready" state again, and the halves re-docked 7 s after an Undock
+        // (dock20 2026-12-07; also seen in the KJR playtest).
+        private static readonly Dictionary<uint, float> _undockedAt = new Dictionary<uint, float>();
+        private const float UndockHold = 12f;
+        private static bool JustUndocked(ModuleDockingNode a, ModuleDockingNode b)
+        {
+            float t, now = Time.realtimeSinceStartup;
+            return (a != null && a.part != null && _undockedAt.TryGetValue(a.part.flightID, out t) && now - t < UndockHold)
+                || (b != null && b.part != null && _undockedAt.TryGetValue(b.part.flightID, out t) && now - t < UndockHold);
         }
 
         private static void Patch(Harmony h, System.Reflection.MethodBase target, string prefix, string postfix)
@@ -160,6 +173,7 @@ namespace Conjunction
             try
             {
                 if (__result == null || __instance.vessel == null || __result.vessel == null) return;
+                if (JustUndocked(__instance, __result)) { __result = null; return; }
                 if (MayDock(__instance.vessel, __result.vessel)) return;
                 if (__instance.vessel == FlightGlobals.ActiveVessel || __result.vessel == FlightGlobals.ActiveVessel)
                     Say("Docking refused: " + Who(__instance.vessel == FlightGlobals.ActiveVessel ? __result.vessel : __instance.vessel) + " does not allow it", false);
@@ -170,7 +184,7 @@ namespace Conjunction
 
         private static void ContactPostfix(ModuleDockingNode __0, ModuleDockingNode __1, ref bool __result)
         {
-            try { if (__result && __0 != null && __1 != null && !MayDock(__0.vessel, __1.vessel)) __result = false; }
+            try { if (__result && __0 != null && __1 != null && (JustUndocked(__0, __1) || !MayDock(__0.vessel, __1.vessel))) __result = false; }
             catch (Exception) { }
         }
 

@@ -21,6 +21,7 @@ namespace Conjunction
         private readonly ClientSession _session;
         private readonly Dictionary<Guid, float> _nextSend = new Dictionary<Guid, float>();
         private readonly HashSet<Guid> _urgent = new HashSet<Guid>();
+        private readonly Dictionary<Guid, float> _addedAt = new Dictionary<Guid, float>();
         // Urgent sends at most every MinUrgentGap s per vessel: debris bouncing on the ground flips LANDED/FLYING every frame
         // (seen 2026-12-05: one debris part replaced ~60 times a second on the other game).
         private readonly Dictionary<Guid, float> _lastSent = new Dictionary<Guid, float>();
@@ -121,7 +122,7 @@ namespace Conjunction
             GamePersistence.SaveGame(game, "persistent", HighLogic.SaveFolder, SaveMode.OVERWRITE);
             HighLogic.CurrentGame = game;
 
-            _nextSend.Clear(); _urgent.Clear(); _lastSent.Clear(); _reported.Clear(); _present.Clear();
+            _nextSend.Clear(); _urgent.Clear(); _addedAt.Clear(); _lastSent.Clear(); _reported.Clear(); _present.Clear();
             _sentControl = Guid.Empty;
             _sceneLoadedAt = Time.realtimeSinceStartup;
             Warning = failed > 0 ? failed + " vessel(s) could not be loaded on this install" : "";
@@ -710,6 +711,30 @@ namespace Conjunction
             }
         }
 
+        /// <summary>The ORBIT node holds finite numbers and an orbit that was set (SMA not 0).</summary>
+        private static string OrbitText(ConfigNode vessel)
+        {
+            var o = vessel.GetNode("ORBIT"); if (o == null) return "none";
+            var sb = new System.Text.StringBuilder();
+            foreach (ConfigNode.Value val in o.values) sb.Append(val.name).Append('=').Append(val.value).Append(' ');
+            return sb.ToString();
+        }
+
+        internal static bool OrbitSane(ConfigNode vessel)
+        {
+            var o = vessel.GetNode("ORBIT");
+            if (o == null) return false;
+            foreach (ConfigNode.Value val in o.values)
+            {
+                double d;
+                if (val.name == "REF" || val.name == "IDENT") continue;
+                if (!double.TryParse(val.value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) { if (val.value.Contains("NaN") || val.value.Contains("Infinity")) return false; continue; }
+                if (double.IsNaN(d) || double.IsInfinity(d)) return false;
+                if (val.name == "SMA" && d == 0) return false; // all zeros: the orbit was never set (seen: an undocked half's first save)
+            }
+            return true;
+        }
+
         private void SendVessel(Vessel v)
         {
             if (!IsSynced(v) || !MayReport(v.id)) return;
@@ -720,6 +745,9 @@ namespace Conjunction
                 if (proto == null) return;
                 var node = new ConfigNode("VESSEL");
                 proto.Save(node);
+                // A half just split off by an undock can have no orbit yet for a frame: sent like that, every other game got
+                // a NaN orbit, stock removed it there and its owner reported it gone (dock20 2026-12-07). Sent next frame.
+                if (!OrbitSane(node)) { _urgent.Add(v.id); return; }
                 Ghosts.Touched(v.id, Planetarium.GetUniversalTime());
                 _session.SendVessel(new VesselBlob { Id = v.id, Name = v.vesselName ?? "", ChangedUT = Planetarium.GetUniversalTime(), Data = VesselCodec.Encode(node) });
                 _reported.Add(v.id); _lastSent[v.id] = Time.realtimeSinceStartup;
@@ -747,6 +775,11 @@ namespace Conjunction
             {
                 var id = _scratch[i]; _present.Remove(id);
                 if (_gone.Contains(id) || !MayReportGone(id)) continue;
+                // Added from the server a moment ago and gone already: stock removed it (a NaN orbit right at the add, seen
+                // after undocks), this game did not destroy it. Reporting it gone lost the guest's own half (dock20 2026-12-07).
+                float at;
+                if (_addedAt.TryGetValue(id, out at) && Time.realtimeSinceStartup - at < 3f)
+                { Debug.LogWarning("[Conjunction] " + id.ToString("N").Substring(0, 8) + " vanished right after it was added (stock removed it); not reported as gone"); continue; }
                 Debug.Log("[Conjunction] Destroyed here (stock) while this game was its authority: " + id.ToString("N").Substring(0, 8) + ", reported as gone");
                 RemoveOnServer(id);
             }
@@ -830,13 +863,18 @@ namespace Conjunction
             if (matches > 1) Debug.LogWarning("[Conjunction] " + matches + " copies of vessel '" + blob.Name + "' " + blob.Id + " existed; removed the extras");
 
             var node = VesselCodec.Decode(blob.Data);
+            if (!OrbitSane(node)) { Debug.LogWarning("[Conjunction] Ignored a copy of '" + blob.Name + "' " + blob.Id.ToString("N").Substring(0, 8) + " with no valid orbit"); return; }
             int newParts = node.GetNodes("PART").Length;
             if (existing != null && existing == FlightGlobals.ActiveVessel)
             {
                 // My own vessel as the shared simulation has it. Only its structure matters here (docking, staging, a lost
                 // part): then the vessel under the camera is replaced by the simulator's version.
                 if (Bubble.Following && newParts == existing.parts.Count) { _simCopy = node; _simCopyId = blob.Id; SyncCrew(existing, node); if (existing.loaded) CopyResources(existing, node); }
-                if (!Bubble.Following || newParts == existing.parts.Count) return;
+                // Just after the bubble ended too: the server can end it (the halves drift apart) before the simulator's copy
+                // of my undocked half arrives; I then flew on with the 50-part docked copy (dock20 2026-12-07).
+                bool lately = !Bubble.Following && Time.realtimeSinceStartup - Bubble.LastFollowing < 3f;
+                if (!(Bubble.Following || lately) || newParts == existing.parts.Count) return;
+                if (lately) Debug.Log("[Conjunction] The shared simulation's copy of my vessel arrived after the bubble ended");
                 Debug.Log("[Conjunction] My vessel changed structure in the shared simulation (" + existing.parts.Count + " -> " + newParts + " parts); replacing the local copy");
                 try
                 {
@@ -887,7 +925,8 @@ namespace Conjunction
                           + (existing.protoVessel != null ? existing.protoVessel.protoPartSnapshots.Count : -1) + " -> " + newParts + ", flown by other: " + _session.ControlledByOther(blob.Id) + ")");
                 DestroyUnloaded(existing);
             }
-            else Debug.Log("[Conjunction] Adding vessel '" + blob.Name + "' " + blob.Id.ToString("N").Substring(0, 8));
+            else Debug.Log("[Conjunction] Adding vessel '" + blob.Name + "' " + blob.Id.ToString("N").Substring(0, 8) + " ORBIT " + OrbitText(node));
+            _addedAt[blob.Id] = Time.realtimeSinceStartup;
             EnsureCrew(HighLogic.CurrentGame, node);
             HighLogic.CurrentGame.AddVessel(node);
             _present.Add(blob.Id); // stock may destroy it before the next presence scan (DetectVanished)
