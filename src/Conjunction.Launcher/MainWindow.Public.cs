@@ -25,7 +25,7 @@ namespace Conjunction.Launcher
         private readonly ObservableCollection<ServerItem> _public = new ObservableCollection<ServerItem>();
         private ObservableCollection<ServerItem> Current => _tab == Tab.Public ? _public : _tab == Tab.Recent ? _recent : _items;
 
-        private void Hook(ServerItem it) { it.StatusChanged += () => { if (Selected == it) UpdateHero(); }; }
+        private void Hook(ServerItem it) { it.StatusChanged += () => { if (Selected == it) UpdateHero(); if (it.Official) UpdateDemoCard(); }; }
 
         private void InitTabs()
         {
@@ -49,6 +49,7 @@ namespace Conjunction.Launcher
         {
             if (List == null) return;
             List.ItemsSource = Current;
+            UpdateDemoCard();
             UpdateButtons();
         }
 
@@ -84,6 +85,7 @@ namespace Conjunction.Launcher
             var it = Selected; if (it == null || IsSaved(it)) return;
             var copy = it.CopyForList();
             Track(copy); Save();
+            ApplyOfficial();
             UpdateButtons();
         }
 
@@ -100,6 +102,7 @@ namespace Conjunction.Launcher
             while (_recent.Count > Settings.MaxRecent) _recent.RemoveAt(_recent.Count - 1);
             if (r2.Name.Length == 0 && it.Status != null) r2.Name = WordFilter.Default.MaskText(it.Status.Name ?? "");
             UpdateCounts();
+            ApplyOfficial();
         }
 
         // ---------------- Public ----------------
@@ -109,11 +112,12 @@ namespace Conjunction.Launcher
         private bool _publicBusy, _publicDown;
         private int _proving;
 
-        /// <summary>Fetches the public list (at most every 30 s), checks it, proves each new address, pings the shown ones.</summary>
-        private async void RefreshPublic()
+        /// <summary>Fetches the public list (at most every 30 s), checks it, proves each new address, pings the shown ones.
+        /// Off the Public tab (pingAll false) only the official rows are pinged, for the demo card.</summary>
+        private async void RefreshPublic(bool pingAll = true)
         {
             if (_publicBusy || _settings.PrivacySeen == 0) return; // nothing is sent anywhere before the privacy notice
-            if (DateTime.UtcNow - _publicFetchedUtc < TimeSpan.FromSeconds(30)) { foreach (var it in _public) Ping(it); return; }
+            if (DateTime.UtcNow - _publicFetchedUtc < TimeSpan.FromSeconds(30)) { foreach (var it in _public) if (pingAll || it.Official) Ping(it); return; }
             _publicBusy = true;
             string text = await FetchList();
             _publicBusy = false;
@@ -129,13 +133,14 @@ namespace Conjunction.Launcher
             {
                 var have = _public.FirstOrDefault(p => p.Key == en.KeyB64);
                 string addr = LaunchTicket.FormatAddress(en.Host, en.Port);
-                if (have != null && string.Equals(have.Address, addr, StringComparison.OrdinalIgnoreCase)) { have.Listing = en; Ping(have); continue; }
+                if (have != null && string.Equals(have.Address, addr, StringComparison.OrdinalIgnoreCase)) { have.Listing = en; if (pingAll || have.Official) Ping(have); continue; }
                 if (have != null) _public.Remove(have); // moved: prove the new address
                 var it = new ServerItem { Name = WordFilter.Default.MaskText(en.Name ?? ""), Address = addr, Key = en.KeyB64, Punch = en.Punch, Listing = en };
                 Hook(it);
                 if (en.Punch) { _public.Add(it); ShowListed(it); continue; }
                 Prove(it, en);
             }
+            ApplyOfficial();
             UpdateButtons();
         }
 
@@ -144,11 +149,12 @@ namespace Conjunction.Launcher
             _proving++;
             System.Net.IPEndPoint ep = null;
             try { ep = await ServerNet.Resolve(en.Host, en.Port); } catch (Exception) { }
-            if (ep == null) { _proving--; UpdateButtons(); return; }
+            if (ep == null) { _proving--; UpdateDemoCard(); UpdateButtons(); return; }
             _net.Prove(ep, en.Key, ok =>
             {
                 _proving--;
-                if (ok && !_public.Any(p => p.Key == it.Key)) { _public.Add(it); Ping(it); }
+                if (ok && !_public.Any(p => p.Key == it.Key)) { _public.Add(it); ApplyOfficial(); Ping(it); }
+                else UpdateDemoCard();
                 UpdateButtons();
             });
         }

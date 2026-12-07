@@ -25,6 +25,15 @@ namespace Conjunction.Launcher
         public ModPack Pack { get => _pack; set { _pack = value; Changed(nameof(DetailLines)); } }
 
         public List<ServerDetails.Line> DetailLines => _expanded ? ServerDetails.Describe(Status, _pack, Listing) : new List<ServerDetails.Line>();
+
+        private bool _official;
+        /// <summary>Its identity key is on SpaceODY's signed official list (MainWindow.Official.cs). The key, not the name: joining pins it.</summary>
+        public bool Official
+        {
+            get => _official;
+            set { if (_official == value) return; _official = value; Changed(nameof(Official)); Changed(nameof(OfficialVisibility)); }
+        }
+        public Visibility OfficialVisibility => _official ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Details are laid out two to a line (WrapPanel): each cell takes half the width, less its right margin.</summary>

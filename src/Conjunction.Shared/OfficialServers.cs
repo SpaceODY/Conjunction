@@ -38,6 +38,14 @@ namespace Conjunction.Shared
             return best;
         }
 
+        /// <summary>Each source's text (null when it could not be fetched) parsed, and the newest valid one kept; null when none is valid.</summary>
+        public static List ParseNewest(IEnumerable<string> texts, long nowUnix, string[] signers = null)
+        {
+            List best = null;
+            foreach (var t in texts) { string err; var l = t == null ? null : Parse(t, nowUnix, out err, signers); best = Newest(best, l); }
+            return best;
+        }
+
         /// <summary>SpaceODY signing keys (Ed25519 public, base64). Primary + an offline spare, so losing one key never needs a client update.</summary>
         public static readonly string[] SignerKeys =
         {

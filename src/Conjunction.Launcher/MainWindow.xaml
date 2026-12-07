@@ -102,7 +102,27 @@
           <Button Grid.Column="2" Style="{StaticResource Primary}" Click="Add_Click" VerticalAlignment="Bottom" Padding="16,9"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" Style="{StaticResource Icon}"/><TextBlock Text="Add server"/></StackPanel></Button>
         </Grid>
 
-        <Border Grid.Row="1" Background="{StaticResource Glass}" CornerRadius="{StaticResource R}" Padding="8">
+        <DockPanel Grid.Row="1">
+        <!-- official demo card (MainWindow.Official.cs): only while SpaceODY's signed list names a server, hidden otherwise -->
+        <Border x:Name="DemoCard" DockPanel.Dock="Top" Visibility="Collapsed" Background="{StaticResource Glass}" BorderBrush="{StaticResource Accent}"
+                BorderThickness="3,0,0,0" CornerRadius="{StaticResource R}" Padding="18,12" Margin="0,0,0,10">
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <local:OdyMark Width="58" Height="24" VerticalAlignment="Center" Margin="0,0,16,0"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="DemoTitle" Text="Official demo server" FontSize="15.5" FontWeight="SemiBold"/>
+                <Border Background="{StaticResource AccentWash}" BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="3" Padding="6,0,6,1" Margin="10,1,0,0" VerticalAlignment="Center">
+                  <TextBlock Text="Official" Foreground="{StaticResource Accent}" FontSize="11.5" FontWeight="SemiBold"/>
+                </Border>
+              </StackPanel>
+              <TextBlock x:Name="DemoLine" FontSize="13" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
+                         Text="Run by SpaceODY, open to everyone. Try Conjunction without hosting anything."/>
+            </StackPanel>
+            <Button x:Name="DemoBtn" Grid.Column="2" Content="Show server" Style="{StaticResource GlassButton}" VerticalAlignment="Center" Margin="16,0,0,0" Click="Demo_Click"/>
+          </Grid>
+        </Border>
+        <Border Background="{StaticResource Glass}" CornerRadius="{StaticResource R}" Padding="8">
           <Grid>
             <ListBox x:Name="List" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch" FocusVisualStyle="{x:Null}"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False" SelectionChanged="List_SelectionChanged" MouseDoubleClick="List_MouseDoubleClick">
@@ -134,7 +154,15 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <StackPanel>
-                      <TextBlock Text="{Binding Title}" FontSize="15.5" FontWeight="SemiBold"/>
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding Title}" FontSize="15.5" FontWeight="SemiBold"/>
+                        <!-- Official badge (MainWindow.Official.cs): the server's key is on SpaceODY's signed list -->
+                        <Border Visibility="{Binding OfficialVisibility}" Background="{StaticResource AccentWash}" BorderBrush="{StaticResource Accent}" BorderThickness="1"
+                                CornerRadius="3" Padding="6,0,6,1" Margin="10,1,0,0" VerticalAlignment="Center"
+                                ToolTip="Run by SpaceODY. Checked against SpaceODY's signed list of official servers, by the server's identity key.">
+                          <TextBlock Text="Official" Foreground="{StaticResource Accent}" FontSize="11.5" FontWeight="SemiBold"/>
+                        </Border>
+                      </StackPanel>
                       <TextBlock Text="{Binding Line2}" FontSize="13" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
@@ -174,6 +202,7 @@
             <Button x:Name="RetryPublicBtn" Content="Retry" Style="{StaticResource GlassButton}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,110,0,0" Click="RetryPublic_Click"/>
           </Grid>
         </Border>
+        </DockPanel>
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
           <Button x:Name="EditBtn" Style="{StaticResource GlassButton}" Click="Edit_Click" Margin="0,0,8,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE70F;" Style="{StaticResource Icon}"/><TextBlock Text="Edit"/></StackPanel></Button>

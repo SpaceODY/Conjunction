@@ -386,8 +386,9 @@ namespace Conjunction.Launcher
         private void RefreshAll()
         {
             _nextRefresh = DateTime.UtcNow.AddSeconds(15);
+            FetchOfficial(); // SpaceODY's official servers (MainWindow.Official.cs), at most every 10 min
             if (_tab == Tab.Public) RefreshPublic();
-            else foreach (var it in Current) Ping(it);
+            else { foreach (var it in Current) Ping(it); if (_official != null && _official.Servers.Count > 0) RefreshPublic(false); }
         }
 
         private async void PingLater(ServerItem it, int ms)

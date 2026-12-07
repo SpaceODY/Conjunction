@@ -13,6 +13,7 @@ Each release speaks a range of protocols, from its oldest to its newest. A game 
 | 0.10.1 | 15 | 15 | Fixes only: works with 0.10.0 |
 | 0.11.0 | 16 | 16 | Player identity keys and encrypted connections |
 | 0.12.0-b | 18 | 18 | Facilities, server-decided bubbles, chat, per-ship Recover and Terminate settings, launch bubbles. From here on, each side advertises its range |
+| 0.12.1-b | 18 | 18 | Launcher: Official badge and official demo server card. Same protocol and data format: plays with 0.12.0-b |
 
 Releases before 0.12.0 only speak one protocol each, so they work only with a server on the same protocol.
 

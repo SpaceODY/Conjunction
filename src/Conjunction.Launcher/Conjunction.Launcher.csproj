@@ -9,7 +9,7 @@
     <RootNamespace>Conjunction.Launcher</RootNamespace>
     <LangVersion>9.0</LangVersion>
     <Nullable>disable</Nullable>
-    <Version>0.12.0-b</Version>
+    <Version>0.12.1-b</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DefineConstants>$(DefineConstants);LITENETLIB_UNSAFE</DefineConstants>
     <NoWarn>$(NoWarn);CS0649;CS0169;CS0414;CS0067;CS0618;CS0162</NoWarn>

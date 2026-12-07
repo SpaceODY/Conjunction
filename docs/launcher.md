@@ -57,6 +57,10 @@ delete them yourself.
 - **Click a server** for its details before you join: game mode, Conjunction version, its mods, and what you can build
   there (parts per vessel, vessels and parts per player, the server's part budget, launch rate, debris cleanup,
   anti-exploit, terrain detail). Hover a line for what it means. Older servers show "Not reported".
+- **Official badge:** servers run by SpaceODY carry an **Official** badge. It comes from a list SpaceODY signs, matched by
+  the server's identity key (which the game checks when you join), so a server that copies the name or address gets no
+  badge. While SpaceODY runs a demo server, a card above the list shows it with its player count; **Show server** opens
+  it in the Public tab. When no demo is running, the card is not shown.
 - **Streamer-safe:** server addresses and your KSP folder path are hidden until you press **Show addresses**, and hidden
   again at every start. Editing a server does not show its address; leave the field empty to keep it.
 - Your list and name are kept in `%APPDATA%\Conjunction\launcher.json`, outside the launcher and KSP folders, so updating
