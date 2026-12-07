@@ -294,7 +294,7 @@ function homeBody() {
       <dl>
         <dt>Who simulates nearby ships</dt><dd>In DMP and LMP each player simulates their own ship, and other players' ships
         are placed from network updates. In Conjunction, the fastest PC among players within about 2.5 km simulates every
-        vessel there, with nearby positions sent relative to each other, so docking and formation flight stay steady.</dd>
+        vessel there, with nearby positions sent relative to each other, aiming for steady docking and formation flight (still in the works).</dd>
         <dt>Contact</dt><dd>A docking or collision is decided once, by the PC running that physics, instead of separately on two machines.</dd>
         <dt>Time</dt><dd>Everyone warps freely, but time never moves backwards. Ships changed in your future are ghosts until you
         press Sync; players within about 2 minutes of each other sync automatically.</dd>
