@@ -2,22 +2,21 @@
 
 *For players. Describes the official server as of Conjunction 0.12.x.*
 
-> **In testing:** the server and the **Official** badge are being set up for the first beta. Until then this page
-> describes the plan.
-
 ![Official demo server status](https://conjunction-list.spaceody.workers.dev/v1/official/badge.svg)
 
 Want to try Conjunction without a friend or a server of your own? SpaceODY runs one public server that anyone can
-join. Look for it in the launcher's public server list.
+join, and it is up now. Look for it in the launcher's public server list, or on the official demo server card.
 
 ## What it is
 
 - **Open around the clock**, as far as the hosting allows (see [Limits](#limits)). There is no uptime promise.
-- **Close to stock.** It runs stock KSP 1.12.5 in **sandbox** mode. It may add a few small mods that make messing
-  around more fun. If it does, the launcher lists them and installs them for you before you join.
-- **Up to 12 players** at a time. If it is full, try again later.
-- **The world resets every week**, on Monday at 10:00 UTC (4 AM US Central). Players on the server get a warning
-  10 minutes before. Anything you build there is temporary: it's a place to try things out, not to keep a career.
+- **Sandbox** mode on KSP 1.12.5.
+- **A few small mods** on top of stock: MechJeb2, Atmosphere Autopilot, Kerbal Joint Reinforcement Continued,
+  FreeIVA and Hangar Extender Extended. The launcher lists them and installs them for you before you join.
+  This server is modded. Modded installs aren't guaranteed to work; expect bugs and continue at your own risk.
+- **Up to 30 players** at a time. If it is full, try again later.
+- **No scheduled world reset** right now. If that changes, resets will be announced on the server first. It is still
+  a place to try things out: don't count on keeping anything you build there.
 
 ## Is it up right now?
 
@@ -26,8 +25,6 @@ The badge at the top of this page is live. It shows **online** (with the number 
 If it says offline, nothing is wrong with your Conjunction: the server is down for now, so try again later or pick
 another server from the public list.
 
-> **In testing:** the status badge and the launcher card.
-
 ## How to tell it's really ours
 
 Anyone can name their server anything, so **don't go by the name.** In the launcher, the official server carries an
@@ -35,12 +32,10 @@ Anyone can name their server anything, so **don't go by the name.** In the launc
 you join, so another server can't copy it. Servers that aren't SpaceODY's can't use "Official" or "SpaceODY" in their
 names on the public list.
 
-> **In testing:** the Official badge in the launcher.
-
 ## Limits
 
-- It runs on Oracle Cloud's free tier, so it is **subject to Oracle's limits, capacity and bandwidth at any moment.**
-  It can be slow, full or offline, and Oracle may stop or reclaim it without notice.
+- SpaceODY hosts it on a small rented VPS (RackNerd, Chicago: 2 vCPU, 2 GB RAM). It can be slow, full or offline,
+  and may be taken down for maintenance without notice.
 - It's a small machine. Huge stations or hundreds of pieces of debris may be removed to keep it playable.
 - SpaceODY may kick or ban players who wreck the server for others.
 - If it's down, see the [public server list](getting-started.md) for other servers, or
@@ -49,6 +44,5 @@ names on the public list.
 ## What the server sees
 
 Like any Conjunction server, it sees your player name, your identity key, your vessels and your IP address (to send
-you data). It keeps rolling backups of the world for a few hours, a daily copy for two weeks, and an archive of each
-week's world for eight weeks. Its logs, including the addresses of players who joined, are kept for about a week.
+you data). It keeps a daily copy of the world for two weeks. Its logs, including the addresses of players who joined, are kept for about a week.
 See [PRIVACY.md](../PRIVACY.md) for how Conjunction handles your data in general.

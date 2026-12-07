@@ -9,9 +9,8 @@ These pages are also published as a website: [spaceody.github.io/Conjunction](ht
 
 - **Server list:** the public server list in the launcher. If it's down, the launcher says so, and direct connect and
   your saved servers still work.
-- **Official demo server:** see [The official demo server](official-server.md).
-
-> **In testing:** these badges go live with the first beta.
+- **Official demo server:** up now; the badge shows whether it is online and how many players are on. See
+  [The official demo server](official-server.md).
 
 Pick the guide that fits you:
 
