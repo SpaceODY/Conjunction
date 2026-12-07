@@ -5,7 +5,7 @@
 ![Official demo server status](https://conjunction-list.spaceody.workers.dev/v1/official/badge.svg)
 
 Want to try Conjunction without a friend or a server of your own? SpaceODY runs one public server that anyone can
-join, and it is up now. Look for it in the launcher's public server list, or on the official demo server card.
+join, and it is up now. Look for **Conjunction Official Demo** in the launcher's **Public** server list.
 
 ## What it is
 
@@ -21,9 +21,11 @@ join, and it is up now. Look for it in the launcher's public server list, or on 
 ## Is it up right now?
 
 The badge at the top of this page is live. It shows **online** (with the number of players), **offline**, or
-**not available** when there is no official server at the moment. The launcher shows the same status on its official demo server card.
+**not available** when there is no official server at the moment. In the launcher, its row in the Public list shows the players and ping.
 If it says offline, nothing is wrong with your Conjunction: the server is down for now, so try again later or pick
 another server from the public list.
+
+> **Planned:** a demo server card in the launcher with the same status.
 
 ## How to tell it's really ours
 
@@ -31,6 +33,9 @@ Anyone can name their server anything, so **don't go by the name.** In the launc
 **Official** badge. The badge is tied to the server's identity key, not its name, and the launcher checks it again when
 you join, so another server can't copy it. Servers that aren't SpaceODY's can't use "Official" or "SpaceODY" in their
 names on the public list.
+
+> **Planned:** the **Official** badge in the launcher. Until it lands, the name rule above is what tells the official
+> server apart: only SpaceODY's server can be listed as "Conjunction Official Demo".
 
 ## Limits
 
