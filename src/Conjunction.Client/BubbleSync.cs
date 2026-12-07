@@ -79,6 +79,7 @@ namespace Conjunction
             TimingManager.FixedUpdateAdd(TimingManager.TimingStage.BetterLateThanNever, OnFixedUpdate);
             GameEvents.onVesselGoOffRails.Add(OnOffRails);
             LaunchBubble.KeepUnloaded = KeepUnloaded;
+            LaunchBubble.RemotePosition = RemotePosition;
             GameEvents.onVesselsUndocking.Add(OnUndocking);
         }
 
@@ -121,6 +122,7 @@ namespace Conjunction
             TimingManager.FixedUpdateRemove(TimingManager.TimingStage.BetterLateThanNever, OnFixedUpdate);
             GameEvents.onVesselGoOffRails.Remove(OnOffRails);
             LaunchBubble.KeepUnloaded = null;
+            LaunchBubble.RemotePosition = null;
             GameEvents.onVesselsUndocking.Remove(OnUndocking);
             RestoreAllRanges();
             if (_scaledTime) { Time.timeScale = 1f; _scaledTime = false; }
@@ -248,7 +250,7 @@ namespace Conjunction
                     if (_authority.ContainsKey(v.id) && !_ignoreBefore.ContainsKey(v.id)) _ignoreBefore[v.id] = _session.Clock.ServerNowUs();
                     SetPuppetRanges(v);
                     if (v.loaded) _work.Add(v);
-                    else if ((_step % 25) == 0) UpdateUnloadedOrbit(v, ut);
+                    else { FeedUnloadedClock(v, pilot, active, ut); if ((_step % 25) == 0) UpdateUnloadedOrbit(v, ut); }
                 }
                 else if (_rangesChanged.Contains(v.id)) RestoreRanges(v);
             }
@@ -661,6 +663,35 @@ namespace Conjunction
             return (rs.State.Flags & VesselState.FlagLaunching) != 0;
         }
 
+        /// <summary>Where another player's ship is by its pilot's last fresh surface state (null: none, or not on the surface).
+        /// My copy of an unloaded ship sits where its last snapshot put it, up to 5 s old (2026-12-07: a plane that had
+        /// flown off stayed in the launch bubble because its copy was still on the runway).</summary>
+        public Vector3d? RemotePosition(Vessel v)
+        {
+            ReceivedState rs;
+            if (v == null || !_session.States.TryGetValue(v.id, out rs) || _session.Clock.ServerNowUs() - rs.ArrivalServerUs > 5000000) return null;
+            var st = rs.State;
+            if (!st.Surface || st.Body < 0 || st.Body >= FlightGlobals.Bodies.Count) return null;
+            var p = FlightGlobals.Bodies[st.Body].GetWorldSurfacePosition(st.Px, st.Py, st.Pz);
+            return Finite(p) ? p : (Vector3d?)null;
+        }
+
+        // Clocks of players whose ships are near me but not loaded here (held by a launch bubble). Clocks were fed only
+        // by placed puppets, so two players on one runway never compared clocks and never synced (2026-12-07 playtest:
+        // 60 s apart, the one behind took off before anything noticed, and nobody could jump any more).
+        private readonly Dictionary<Guid, int> _unloadedSeen = new Dictionary<Guid, int>();
+        private void FeedUnloadedClock(Vessel v, int player, Vessel active, double ut)
+        {
+            ReceivedState rs;
+            if (!_session.States.TryGetValue(v.id, out rs)) return;
+            int seen; if (_unloadedSeen.TryGetValue(v.id, out seen) && seen == rs.Count) return;
+            _unloadedSeen[v.id] = rs.Count;
+            var at = RemotePosition(v);
+            if (at == null || (at.Value - active.GetWorldPos3D()).magnitude > LaunchBubble.Range) return;
+            PlayerClock c; if (!_clocks.TryGetValue(player, out c)) { c = new PlayerClock(); _clocks[player] = c; }
+            FeedClock(c, rs.State.UT, rs.State.ServerUs, ut);
+        }
+
         private readonly List<KeyValuePair<Guid, float>> _near = new List<KeyValuePair<Guid, float>>();
         private void ReportNear(Vessel active, int me)
         {
@@ -1053,7 +1084,10 @@ namespace Conjunction
             // Someone near me is behind: run slower, down to half speed, so a machine that cannot keep 50 physics steps a
             // second is not thrown forward every few seconds (2026-12-04: both instances starved, a jump every 3 s, the
             // pilot's ship on rails half the time). 0.5 s behind = half speed; beyond what that can hold, they jump.
-            if (normalTime && behind < -0.02)
+            // Only for drift (up to JumpGap): a bigger gap is theirs to jump, and when they cannot (flying) it stays as it is.
+            // Slowing for it ran the player ahead at half speed for minutes, and the changing clock rate made their plane
+            // snap ~70 m forward every 2 s (2026-12-07 playtest, 60 s gap, #12).
+            if (normalTime && behind < -0.02 && behind >= -JumpGap)
             {
                 Time.timeScale = Mathf.Clamp(1f + (float)(behind + 0.02), 0.5f, 1f);
                 _scaledTime = true;
@@ -1327,16 +1361,39 @@ namespace Conjunction
         private void UpdateUnloadedOrbit(Vessel v, double utNow)
         {
             ReceivedState rs;
-            if (!_session.States.TryGetValue(v.id, out rs) || rs.State.Surface || v.orbitDriver == null) return;
+            if (!_session.States.TryGetValue(v.id, out rs) || v.orbitDriver == null) return;
             var st = rs.State;
             if (st.Body < 0 || st.Body >= FlightGlobals.Bodies.Count) return;
-            int player = _session.OwnerOf(v.id);
-            PlayerClock c;
-            if (!_clocks.TryGetValue(player, out c)) { c = new PlayerClock(); _clocks[player] = c; }
             double latency = (_session.Clock.ServerNowUs() - st.ServerUs) / 1000000.0;
             if (latency > 5) return; // stale
-            FeedClock(c, st.UT, st.ServerUs, utNow);
-            v.orbitDriver.orbit.UpdateFromFixedVectors(new Vector3d(st.Px, st.Py, st.Pz), new Vector3d(st.Vx, st.Vy, st.Vz), FlightGlobals.Bodies[st.Body], st.UT);
+            // No clock sample here: this ship is far away, and a clock heard here made a player in orbit jump forward
+            // with every warp of a player in the atmosphere on the other side of Kerbin (2026-12-07 playtest, #16).
+            // Auto sync is only for ships within physics range (puppets, FeedUnloadedClock).
+            var body = FlightGlobals.Bodies[st.Body];
+            if ((st.Flags & (VesselState.FlagLanded | VesselState.FlagSplashed)) != 0) return; // parked: its spot is right as it is
+            // Coasting above the atmosphere: its orbit at my time is where it really is. Flying in the air or under thrust:
+            // only where its pilot last saw it is real. Moving that along a ballistic arc by the gap between our clocks drew
+            // a plane 2 min behind me falling through Kerbin (#15). Placed at its last real spot, with my UT as epoch.
+            bool coasting = !st.Surface && (st.Flags & VesselState.FlagEngines) == 0
+                            && (!body.atmosphere || new Vector3d(st.Px, st.Py, st.Pz).magnitude - body.Radius > body.atmosphereDepth);
+            if (coasting) { v.orbitDriver.orbit.UpdateFromFixedVectors(new Vector3d(st.Px, st.Py, st.Pz), new Vector3d(st.Vx, st.Vy, st.Vz), body, st.UT); return; }
+            if (st.Surface)
+            {
+                Vector3d pos = body.GetWorldSurfacePosition(st.Px, st.Py, st.Pz);
+                Vector3d vel = FromBody(body, new Vector3d(st.Vx, st.Vy, st.Vz)) + body.getRFrmVel(pos);
+                if (!Finite(pos) || !Finite(vel)) return;
+                if (v.orbitDriver.updateMode != OrbitDriver.UpdateMode.UPDATE) v.orbitDriver.SetOrbitMode(OrbitDriver.UpdateMode.UPDATE);
+                v.orbitDriver.orbit.UpdateFromStateVectors((pos - body.position).xzy, vel.xzy, body, utNow);
+            }
+            else
+            {
+                var scratch = new Orbit();
+                scratch.UpdateFromFixedVectors(new Vector3d(st.Px, st.Py, st.Pz), new Vector3d(st.Vx, st.Vy, st.Vz), body, st.UT);
+                Vector3d p = scratch.getRelativePositionAtUT(st.UT), w = scratch.getOrbitalVelocityAtUT(st.UT);
+                if (!Finite(p) || !Finite(w)) return;
+                v.orbitDriver.orbit.UpdateFromStateVectors(p, w, body, utNow);
+            }
+            v.orbitDriver.updateFromParameters();
         }
 
         // ---------------------------------------------------------------- vessel ranges

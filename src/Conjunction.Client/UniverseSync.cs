@@ -532,6 +532,7 @@ namespace Conjunction
         }
 
         private ConfigNode _simCopy; private Guid _simCopyId;
+        private static readonly string[] EngineRunFields = { "flameout", "EngineIgnited", "engineShutdown", "currentThrottle", "staged" };
 
         /// <summary>
         /// I am taking my vessel back from the player who simulated it. Fuel was burnt on THEIR copy; mine still has what
@@ -552,6 +553,9 @@ namespace Conjunction
                 foreach (var rn in pn.GetNodes("RESOURCE"))
                 {
                     double amount;
+                    // Intake air is made fresh each step from speed and altitude: the simulator's figure (its copy may have
+                    // just been unpacked at the wrong speed) starved my jets at hand-back (2026-12-07, #13).
+                    if (rn.GetValue("name") == "IntakeAir") continue;
                     var res = part.Resources.Get(rn.GetValue("name"));
                     if (res == null || !double.TryParse(rn.GetValue("amount"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out amount)) continue;
                     if (Math.Abs(res.amount - amount) > 1e-6) { res.amount = Math.Min(amount, res.maxAmount); changed++; }
@@ -571,9 +575,13 @@ namespace Conjunction
                 for (int m = 0; m < mods.Length && m < part.Modules.Count; m++)
                 {
                     if (mods[m].GetValue("name") != part.Modules[m].moduleName) continue;
+                    bool engine = part.Modules[m] is ModuleEngines;
                     foreach (BaseField f in part.Modules[m].Fields)
                     {
                         if (!f.isPersistant) continue;
+                        // An engine's running state stays as my copy has it: the pilot's own throttle decides from here on. The
+                        // simulator's copy flamed out (or never lit) and handed that back: both jets out at 300 m/s (2026-12-07, #13).
+                        if (engine && Array.IndexOf(EngineRunFields, f.name) >= 0) continue;
                         var val = mods[m].GetValue(f.name);
                         try { if (val != null && PilotActions.SetField(part, m, f.name, val)) fields++; } catch (Exception) { }
                     }

@@ -39,8 +39,13 @@ namespace Conjunction
         private static double Distance(Vessel a, Vessel b)
         {
             if (a.loaded && b.loaded) return ((Vector3d)a.vesselTransform.position - (Vector3d)b.vesselTransform.position).magnitude;
-            return (a.GetWorldPos3D() - b.GetWorldPos3D()).magnitude;
+            // An unloaded ship of another player: where its pilot says it is, not where my copy last stood (#11).
+            var f = RemotePosition; Vector3d? at = !b.loaded && f != null ? f(b) : null;
+            return ((a.loaded ? (Vector3d)a.vesselTransform.position : a.GetWorldPos3D()) - (at ?? b.GetWorldPos3D())).magnitude;
         }
+
+        /// <summary>Set by BubbleSync while hooked: another player's ship's position from its pilot's latest state, if fresh.</summary>
+        public static Func<Vessel, Vector3d?> RemotePosition;
 
         private static readonly HashSet<Guid> _shaded = new HashSet<Guid>(), _invisible = new HashSet<Guid>();
         private static readonly Dictionary<Guid, Part> _shadedRoot = new Dictionary<Guid, Part>();
