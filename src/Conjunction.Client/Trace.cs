@@ -20,6 +20,9 @@ namespace Conjunction
         /// <summary>Also recording because the player sends opt-in diagnostics to an official server (Diagnostics.cs).</summary>
         public static bool ForDiagnostics;
         public static bool Active => On || ForDiagnostics;
+        /// <summary>Dev only (environment CONJUNCTION_TRACE_DENSE=1): a P line every physics step with the body-fixed position
+        /// of my active vessel and every loaded ship near it, so two games' traces can be compared to the centimetre.</summary>
+        public static readonly bool Dense = System.Environment.GetEnvironmentVariable("CONJUNCTION_TRACE_DENSE") == "1";
         /// <summary>Lines recorded since KSP started (the ring keeps the last MaxLines of them).</summary>
         public static long Total;
         public static string FileName = "trace.log"; // per profile, set by the window (test slots share one folder)
@@ -83,6 +86,13 @@ namespace Conjunction
             if (dt < 0 || dt > 5) { if (!double.IsNaN(_lastUt)) Line("UT " + _lastUt.ToString("F2") + " -> " + ut.ToString("F2")); _rel.Clear(); dt = 0; }
             _lastUt = ut;
             Vector3d ap = Pos(active), av = active.obt_velocity;
+            if (Dense)
+            {
+                var sb = new System.Text.StringBuilder("P ut=" + ut.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) + " kb=" + Krakensbane.GetFrameVelocity().magnitude.ToString("F0") + " " + Id(active.id) + "=" + Lla(active));
+                var ld = FlightGlobals.VesselsLoaded;
+                for (int i = 0; i < ld.Count; i++) if (ld[i] != active && ld[i].mainBody == active.mainBody && (Pos(ld[i]) - ap).sqrMagnitude < 25e6) sb.Append(" " + Id(ld[i].id) + "=" + Lla(ld[i]));
+                Line(sb.ToString());
+            }
             bool second = now >= _nextSecond;
             if (second)
             {
@@ -144,7 +154,7 @@ namespace Conjunction
         static string Lla(Vessel v)
         {
             var b = v.mainBody; Vector3d p = Pos(v); var ic = System.Globalization.CultureInfo.InvariantCulture;
-            return b.GetLatitude(p).ToString("F7", ic) + "," + b.GetLongitude(p).ToString("F7", ic) + "," + b.GetAltitude(p).ToString("F1", ic);
+            return b.GetLatitude(p).ToString("F9", ic) + "," + b.GetLongitude(p).ToString("F9", ic) + "," + b.GetAltitude(p).ToString("F3", ic);
         }
 
         static Vector3d Pos(Vessel v) { return v.loaded && v.vesselTransform != null ? (Vector3d)v.vesselTransform.position : v.GetWorldPos3D(); }

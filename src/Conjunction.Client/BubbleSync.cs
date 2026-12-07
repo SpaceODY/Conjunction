@@ -259,6 +259,7 @@ namespace Conjunction
             ApplyShades(active, ut, me);
             if (!iFly && activeSim == me) _mine.Add(active);
 
+            RecordOwn(active, ut, following);
             // 2. Place puppets: absolute ones first, because relative ones are placed against them. Then my own
             //    vessel if it is following someone else's simulation.
             for (int pass = 0; pass < 2; pass++)
@@ -1276,6 +1277,54 @@ namespace Conjunction
             Say.Show(msg, 4f);
         }
 
+        // Own history (bubble.md "Relative to own history"): my active vessel's surface state each physics step, stamped
+        // exactly as SendState stamps it. A nearby surface ship's state at UT u is compared with MY state at the same u:
+        // the gap between us is then exact whatever bias the stamp or clock carries (it is the same on both sides), and
+        // the drawn error scales with our RELATIVE velocity and acceleration, not with how fast we both fly.
+        private struct OwnSample { public double UT, Lat, Lon, Alt; public Vector3d Vel; }
+        private readonly List<OwnSample> _own = new List<OwnSample>();
+        private Guid _ownId; private int _ownBody = -1;
+        private const double OwnSpan = 5.0;
+        private const double OwnRange = 200000.0; // every loaded ship; only a broken state is further
+
+        private void RecordOwn(Vessel a, double ut, bool following)
+        {
+            if (following || !IsSurface(a) || a.id != _ownId || a.mainBody.flightGlobalsIndex != _ownBody) { _own.Clear(); _ownId = a.id; _ownBody = a.mainBody.flightGlobalsIndex; if (following || !IsSurface(a)) return; }
+            var body = a.mainBody; Vector3d root = a.vesselTransform.position;
+            var s = new OwnSample { UT = ut - TimeWarp.fixedDeltaTime, Lat = body.GetLatitude(root), Lon = body.GetLongitude(root), Alt = body.GetAltitude(root), Vel = ToBody(body, a.srf_velocity) };
+            if (_own.Count > 0 && s.UT <= _own[_own.Count - 1].UT) _own.Clear(); // time never runs back; a revert or a jump: start again
+            _own.Add(s);
+            int drop = 0; while (drop < _own.Count && _own[drop].UT < s.UT - OwnSpan) drop++;
+            if (drop > 0) _own.RemoveRange(0, drop);
+        }
+
+        /// <summary>My own surface state at UT u, from the history (linear between physics steps; up to one step beyond the newest).</summary>
+        private bool OwnAt(double u, out OwnSample o)
+        {
+            o = default(OwnSample);
+            int n = _own.Count; if (n == 0) return false;
+            var last = _own[n - 1];
+            double dt = TimeWarp.fixedDeltaTime;
+            if (u > last.UT) { if (u - last.UT > dt * 1.01) return false; o = last; double k = u - last.UT; o.UT = u; return Shift(ref o, k); }
+            if (u < _own[0].UT) return false;
+            int lo = 0, hi = n - 1;
+            while (hi - lo > 1) { int mid = (lo + hi) / 2; if (_own[mid].UT <= u) lo = mid; else hi = mid; }
+            var A = _own[lo]; var B = _own[hi];
+            double span = B.UT - A.UT, t = span > 1e-9 ? (u - A.UT) / span : 0;
+            if (t < 0) t = 0; else if (t > 1) t = 1;
+            double dLon = B.Lon - A.Lon; if (dLon > 180) dLon -= 360; else if (dLon < -180) dLon += 360;
+            o = new OwnSample { UT = u, Lat = A.Lat + (B.Lat - A.Lat) * t, Lon = A.Lon + dLon * t, Alt = A.Alt + (B.Alt - A.Alt) * t, Vel = A.Vel + (B.Vel - A.Vel) * t };
+            return true;
+        }
+        private bool Shift(ref OwnSample o, double k)
+        {
+            if (k <= 0) return true;
+            var body = FlightGlobals.Bodies[_ownBody];
+            Vector3d w = body.GetWorldSurfacePosition(o.Lat, o.Lon, o.Alt) + FromBody(body, o.Vel) * k;
+            o.Lat = body.GetLatitude(w); o.Lon = body.GetLongitude(w); o.Alt = body.GetAltitude(w);
+            return true;
+        }
+
         private void PlacePuppet(Vessel v, Vessel active, double utNow, bool relativePass, bool self)
         {
             ReceivedState rs;
@@ -1289,9 +1338,13 @@ namespace Conjunction
             var st = rs.State;
             if (st.Body < 0 || st.Body >= FlightGlobals.Bodies.Count) return;
 
+            // Near me, on the surface, with my own history covering their stamp: placed against my own history instead of an anchor.
+            OwnSample mine = default(OwnSample);
+            bool ownRel = !self && st.Surface && !Following && st.Body == _ownBody && active.id == _ownId && OwnAt(st.UT, out mine)
+                && (FlightGlobals.Bodies[st.Body].GetWorldSurfacePosition(st.Px, st.Py, st.Pz) - FlightGlobals.Bodies[st.Body].GetWorldSurfacePosition(mine.Lat, mine.Lon, mine.Alt)).sqrMagnitude < OwnRange * OwnRange;
             // Relative only when the anchor is something this client has in front of it.
             Vessel anchorVessel = null; Puppet anchorPuppet = null;
-            if (st.HasAnchor)
+            if (st.HasAnchor && !ownRel)
             {
                 if (!self && st.Anchor == active.id && IsSurface(active) == st.Surface && !Following) anchorVessel = active;
                 else if (_puppets.TryGetValue(st.Anchor, out anchorPuppet) && anchorPuppet.Placed && anchorPuppet.Surface == st.Surface && !anchorPuppet.Relative) { }
@@ -1342,6 +1395,18 @@ namespace Conjunction
                 if (surface) root += anchorVel * (2 * TimeWarp.fixedDeltaTime);
                 vel = anchorVel + FromAxes(surface, body, relVel);
             }
+            else if (ownRel)
+            {
+                // Their root minus mine at the same stamp, carried forward by our relative velocity to my newest stamp
+                // (this step, one step back, as SendState stamps), then added to where I am. Stamp and clock bias cancel.
+                Vector3d gap = body.GetWorldSurfacePosition(st.Px, st.Py, st.Pz) - body.GetWorldSurfacePosition(mine.Lat, mine.Lon, mine.Alt);
+                Vector3d relVel = FromBody(body, new Vector3d(st.Vx, st.Vy, st.Vz) - mine.Vel);
+                double since = (utNow - TimeWarp.fixedDeltaTime) - st.UT;
+                if (since < 0) since = 0; else if (since > 2) since = 2;
+                root = (Vector3d)active.vesselTransform.position + gap + relVel * since;
+                vel = active.srf_velocity + relVel;
+                age = since;
+            }
             else if (surface)
             {
                 vel = FromBody(body, new Vector3d(st.Vx, st.Vy, st.Vz));
@@ -1385,7 +1450,10 @@ namespace Conjunction
             if (surface)
             {
                 if (v.orbitDriver.updateMode != OrbitDriver.UpdateMode.IDLE) v.orbitDriver.SetOrbitMode(OrbitDriver.UpdateMode.IDLE);
-                v.latitude = body.GetLatitude(root); v.longitude = body.GetLongitude(root); v.altitude = body.GetAltitude(root);
+                // From where it is drawn after this step (root + lead, below): KSP re-places a packed surface vessel from these,
+                // so set from root alone it was shown one step behind (16.5 m at 820 m/s, dense trace 2026-12-07).
+                Vector3d shown = self ? root : root + vel * TimeWarp.fixedDeltaTime; // vel: surface velocity, so one step on in the body's frame
+                v.latitude = body.GetLatitude(shown); v.longitude = body.GetLongitude(shown); v.altitude = body.GetAltitude(shown);
             }
             else
             {
@@ -1402,6 +1470,10 @@ namespace Conjunction
             // Lead it by one step so both are drawn at the same instant.
             Vector3d myVel = self ? vel : (surface ? active.srf_velocity : active.obt_velocity);
             Vector3d lead = self ? Vector3d.zero : (active.rb_velocityD + (vel - myVel)) * TimeWarp.fixedDeltaTime;
+            // Krakensbane (above ~750 m/s) shifts everything off-rails-free, packed puppets included, back by its frame velocity
+            // each step while my rigidbody keeps its reduced velocity: without this the puppet was drawn one step behind
+            // (16 m at 800 m/s, dense trace 2026-12-07). Surface only: an orbital puppet is re-placed from its orbit.
+            if (!self && surface) lead += Krakensbane.GetFrameVelocity() * TimeWarp.fixedDeltaTime;
             if (!Finite(root) || !Finite(lead) || !Finite(vel)) return; // never hand KSP a NaN position
             v.SetRotation(rot);
             v.SetPosition(root + lead);
@@ -1414,7 +1486,7 @@ namespace Conjunction
                 p.NextDiag = Time.realtimeSinceStartup + 1f;
                 PlayerClock dc; _clocks.TryGetValue(_session.OwnerOf(v.id), out dc);
                 Debug.Log("[Conjunction] " + (isNew ? "Now following " : "JUMP ") + v.vesselName + " " + v.id.ToString("N").Substring(0, 8) + " player " + _session.ControllerOf(v.id)
-                    + " mode=" + (relative ? "relative" : "absolute") + (surface ? "/surface" : "/orbit") + " dist before=" + before.magnitude.ToString("F1") + " after=" + after.magnitude.ToString("F1")
+                    + " mode=" + (relative ? "relative" : ownRel ? "own-history" : "absolute") + (surface ? "/surface" : "/orbit") + " dist before=" + before.magnitude.ToString("F1") + " after=" + after.magnitude.ToString("F1")
                     + " lead=" + lead.magnitude.ToString("F2") + " age=" + (age * 1000).ToString("F0") + "ms offset=" + (dc != null ? dc.Offset.ToString("F3") : "?") + " est=" + (dc != null ? dc.Est.ToString("F3") : "?")
                     + " states=" + rs.Count + " localCoM=" + v.localCoM.magnitude.ToString("F1") + " parts=" + v.parts.Count + " packed=" + v.packed + " sit=" + v.situation + " myUT=" + utNow.ToString("F2") + " theirUT=" + st.UT.ToString("F2"));
             }

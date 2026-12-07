@@ -231,6 +231,8 @@ namespace Conjunction
         /// <summary>Tell the server a vessel no longer exists (ignored if another player is flying it).</summary>
         public void RemoveOnServer(Guid id, RemoveKind kind = RemoveKind.Gone)
         {
+            // A vessel being spawned (EVA kerbal) has no id for a frame: "Vessel removed (Gone): 00000000..." went to the server.
+            if (id == Guid.Empty) { _present.Remove(id); return; }
             if (!Active || (_session.ControlledByOther(id) && _session.DelegateOf(id) != _session.MyId)) return;
             _reported.Remove(id); _present.Remove(id); _nextSend.Remove(id); _urgent.Remove(id);
             if (!_session.InUniverse || _session.State != SessionState.Connected) { _pendingRemoves.Add(id); return; } // sent after the reconnect (M6)
