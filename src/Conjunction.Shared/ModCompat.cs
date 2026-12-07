@@ -405,8 +405,22 @@ namespace Conjunction.Shared
         // Folders a mod writes into GameData while KSP runs (caches, not mods). Skipped only while they hold no code or config.
         private static readonly HashSet<string> RuntimeCaches = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ScattererAtmosphereCache" };
 
+        // A mod's folder that holds only what the mod writes while KSP runs, left behind when the mod was removed (#10): not the
+        // mod. Kopernicus writes Cache/*.bin and Config/Kopernicus_Config.cfg; its plugin lives in Plugins.
+        private static readonly Dictionary<string, string[]> RuntimeOnly = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "Kopernicus", new[] { "Cache", "Config" } },
+        };
+
         private static bool IsRuntimeCache(string dir, string name)
         {
+            if (RuntimeOnly.TryGetValue(name, out var only))
+                try
+                {
+                    return !Directory.EnumerateFiles(dir).Any() && Directory.EnumerateDirectories(dir).All(d => only.Contains(Path.GetFileName(d), StringComparer.OrdinalIgnoreCase))
+                           && !Directory.EnumerateFiles(dir, "*.dll", SearchOption.AllDirectories).Any();
+                }
+                catch (IOException) { return false; } catch (UnauthorizedAccessException) { return false; }
             if (!RuntimeCaches.Contains(name)) return false;
             try { return !Directory.EnumerateFiles(dir, "*.dll", SearchOption.AllDirectories).Any() && !Directory.EnumerateFiles(dir, "*.cfg", SearchOption.AllDirectories).Any(); }
             catch (IOException) { return false; } catch (UnauthorizedAccessException) { return false; }

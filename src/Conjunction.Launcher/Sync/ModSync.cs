@@ -150,7 +150,10 @@ namespace Conjunction.Launcher.Sync
                 {
                     var anyOf = MiniJson.Arr(rel, "any_of");
                     var names = anyOf != null ? anyOf.Select(o => MiniJson.Str(o, "name")).Where(n => n != null).ToList() : new List<string> { MiniJson.Str(rel, "name") };
-                    foreach (var n in names) if (n != null) { if (mine.Find(n) != null) keep(n); else if (meta.Providers.TryGetValue(n, out var ps)) foreach (var pv in ps) if (mine.Find(pv) != null) keep(pv); }
+                    bool met = false;
+                    foreach (var n in names) if (n != null) { if (mine.Find(n) != null) { keep(n); met = true; } else if (meta.Providers.TryGetValue(n, out var ps)) foreach (var pv in ps) if (mine.Find(pv) != null) { keep(pv); met = true; } }
+                    // adding own mods repairs them: a dependency that has gone missing is installed again (#10). A server sync leaves it.
+                    if (!met && pack.Name == "personal" && names.Count > 0 && names[0] != null) queue.Enqueue(ToWant(anyOf != null ? anyOf[0] : rel, mod));
                 }
             };
 
@@ -630,6 +633,19 @@ namespace Conjunction.Launcher.Sync
                             }
                             if (IsConfig(t.Value, entry.Length)) hashes[t.Value] = Sha256(full);
                         }
+                    // what the mod wrote while KSP ran (settings, caches), kept when it was removed: back in place (#10)
+                    var mapped = new HashSet<string>(p.map.Select(t => t.Value), StringComparer.OrdinalIgnoreCase);
+                    string kept = TweakPath(p.mod.Id, "GameData");
+                    if (Directory.Exists(kept))
+                        foreach (var saved in Directory.GetFiles(kept, "*", SearchOption.AllDirectories))
+                        {
+                            string rel = "GameData/" + saved.Substring(kept.Length).TrimStart(Path.DirectorySeparatorChar).Replace(Path.DirectorySeparatorChar, '/');
+                            if (mapped.Contains(rel) || !Leftover(rel)) continue;
+                            string full = Full(rel);
+                            if (File.Exists(full) || Directory.Exists(full)) continue;
+                            Directory.CreateDirectory(Path.GetDirectoryName(full));
+                            File.Copy(saved, full, false); written.Add(full); restored.Add(saved);
+                        }
                 }
             }
             catch (Exception e)
@@ -653,6 +669,7 @@ namespace Conjunction.Launcher.Sync
             }
             man.Save(_ksp);
             PruneDirs(moved.Select(kv => kv.Key));
+            KeepLeftovers(man, removes.Where(r => !plans.Any(p => p.mod.Id.Equals(r.Id, StringComparison.OrdinalIgnoreCase))));
             try { Directory.Delete(aside, true); } catch (Exception) { }
             foreach (var f in restored) try { File.Delete(f); } catch (Exception) { }
             foreach (var r in removes.Where(r => !plans.Any(p => p.mod.Id.Equals(r.Id, StringComparison.OrdinalIgnoreCase)))) _log("Removed " + r.Id + " " + r.Version + ".");
@@ -666,9 +683,11 @@ namespace Conjunction.Launcher.Sync
         {
             var man = Manifest.Load(_ksp);
             var gone = new List<string>();
+            var removedEntries = new List<Manifest.Entry>();
             foreach (var id in ids.ToList())
             {
                 if (!man.Mods.TryGetValue(id, out var e)) continue;
+                removedEntries.Add(e);
                 foreach (var rel in e.Files)
                 {
                     string f = Full(rel);
@@ -689,7 +708,48 @@ namespace Conjunction.Launcher.Sync
             }
             man.Save(_ksp);
             PruneDirs(gone);
+            KeepLeftovers(man, removedEntries);
             return null;
+        }
+
+        /// <summary>A path a kept leftover may be put back to: inside a mod's own GameData folder, never KSP's or Conjunction's.</summary>
+        private static bool Leftover(string rel)
+        {
+            var parts = rel.Split('/');
+            return parts.Length >= 3 && parts[0] == "GameData" && !parts.Any(x => x == ".." || x.Length == 0)
+                   && !parts[1].Equals("Squad", StringComparison.OrdinalIgnoreCase) && !parts[1].Equals("SquadExpansion", StringComparison.OrdinalIgnoreCase)
+                   && !parts[1].Equals("Conjunction", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// A removed mod's own GameData folder can still hold files the mod wrote while KSP ran (Kopernicus: Cache/*.bin,
+        /// Config/Kopernicus_Config.cfg). Left there, the folder looks like the mod itself, so it would never be installed again
+        /// (#10). They are kept under ConjunctionLauncher/tweaks/&lt;mod&gt; and put back if the mod is installed again. A folder
+        /// another mod still uses, or one with code in it the player put there, is left alone.
+        /// </summary>
+        private void KeepLeftovers(Manifest man, IEnumerable<Manifest.Entry> removed)
+        {
+            foreach (var r in removed)
+                foreach (var top in r.Files.Where(Leftover).Select(f => "GameData/" + f.Split('/')[1]).Distinct(StringComparer.OrdinalIgnoreCase).ToList())
+                {
+                    try
+                    {
+                        string dir = Full(top), prefix = top + "/";
+                        if (!Directory.Exists(dir) || man.Mods.Values.Any(e => e.Files.Any(f => f.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))) continue;
+                        var files = Directory.GetFiles(dir, "*", SearchOption.AllDirectories);
+                        if (files.Any(f => f.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))) continue;
+                        foreach (var f in files)
+                        {
+                            string to = TweakPath(r.Id, prefix + f.Substring(dir.Length + 1).Replace(Path.DirectorySeparatorChar, '/'));
+                            Directory.CreateDirectory(Path.GetDirectoryName(to));
+                            if (File.Exists(to)) File.Delete(to);
+                            File.Move(f, to);
+                        }
+                        if (!Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Any()) Directory.Delete(dir, true);
+                        if (files.Length > 0) _log("Kept the files " + r.Id + " made in " + top + " (in " + Path.Combine(Manifest.DataDir(_ksp), "tweaks") + ").");
+                    }
+                    catch (Exception e) { _log("Could not tidy " + top + ": " + e.Message); }
+                }
         }
 
         // ---- the player's tweaks ----
