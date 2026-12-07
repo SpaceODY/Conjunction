@@ -18,6 +18,27 @@ what gets built, tested and fixed first. Mod support comes second and is best ef
 break with an update, and some mods may never work. Updates come when they come, with no promise to keep the project
 going. If that sounds good to you, welcome aboard.
 
+### How it differs from DarkMultiPlayer and LunaMultiplayer
+
+DarkMultiPlayer and LunaMultiplayer are long-running mods whose public work showed what KSP multiplayer needs.
+Conjunction is a new codebase with a different design underneath:
+
+| | Conjunction |
+|---|---|
+| **Who simulates nearby ships** | In DMP and LMP each player simulates their own ship, and other players' ships are placed from network updates. In Conjunction, the fastest PC among players within about 2.5 km simulates every vessel there, and nearby positions are sent relative to each other. That keeps docking, bumping and formation flight steady. |
+| **Contact** | A docking or collision is decided once, by the PC running that physics, instead of being detected separately on two machines. |
+| **Time** | Everyone still warps freely, but time never moves backwards. Ships changed in your future show as labelled ghosts until you press Sync; players within about 2 minutes of each other sync automatically. |
+| **Space race** | Funds, science and the tech tree belong to your nation, and a board credits the first nation to reach each stock milestone. |
+| **Permissions** | Access levels for each vessel and kerbal (Hidden, Track, Interact, Fly, Manage) by nation or player, enforced by the server. A hidden vessel is never sent to players who may not see it. |
+| **Launcher** | Pick a server from the public list and the launcher installs exactly that server's mods from their original sources (using CKAN's index), keeps your own visual mods, and updates itself. |
+| **Server** | Windows and Linux (x64 and arm64), with a web admin page. |
+
+### How it's built
+
+Conjunction is built with AI assistance (Claude), which wrote most of the code. I designed the architecture, set the
+security model (signed releases, key-pair identity, audits), tested everything in game and decided what ships. All the
+code is open for review.
+
 ## Documentation
 
 Read it online at **[spaceody.github.io/Conjunction](https://spaceody.github.io/Conjunction/)**, or in the files below.

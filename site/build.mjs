@@ -277,6 +277,27 @@ function homeBody() {
       <div><b>Your data</b><span>No accounts, no tracking. Servers are run by players. <a href="PRIVACY.html">Privacy</a></span></div>
     </section>
 
+    <section class="compare">
+      <h2>How it differs from DarkMultiPlayer and LunaMultiplayer</h2>
+      <p>DMP and LMP are long-running mods whose public work showed what KSP multiplayer needs. Conjunction is a new
+      codebase with a different design underneath.</p>
+      <dl>
+        <dt>Who simulates nearby ships</dt><dd>In DMP and LMP each player simulates their own ship, and other players' ships
+        are placed from network updates. In Conjunction, the fastest PC among players within about 2.5 km simulates every
+        vessel there, with nearby positions sent relative to each other, so docking and formation flight stay steady.</dd>
+        <dt>Contact</dt><dd>A docking or collision is decided once, by the PC running that physics, instead of separately on two machines.</dd>
+        <dt>Time</dt><dd>Everyone warps freely, but time never moves backwards. Ships changed in your future are ghosts until you
+        press Sync; players within about 2 minutes of each other sync automatically.</dd>
+        <dt>Space race</dt><dd>Funds, science and the tech tree belong to your nation, and a board credits the first nation to each stock milestone.</dd>
+        <dt>Permissions</dt><dd>Hidden, Track, Interact, Fly and Manage for each vessel and kerbal, by nation or player, enforced by the server.</dd>
+        <dt>Launcher</dt><dd>Installs exactly each server's mods from their original sources through CKAN's index, and keeps your own visual mods.</dd>
+      </dl>
+      <h2 class="built">How it's built</h2>
+      <p>Conjunction is built with AI assistance (Claude), which wrote most of the code. I designed the architecture, set the
+      security model (signed releases, key-pair identity, audits), tested everything in game and decided what ships.
+      All the code is <a href="https://github.com/SpaceODY/Conjunction">open for review</a>.</p>
+    </section>
+
     <section class="beta">
       <p><b>Beta.</b> Conjunction is pre-release. Expect changes between versions, and a server's universe may need to be
       reset when you update. <a href="docs/status.html">See what works today</a>.</p>
