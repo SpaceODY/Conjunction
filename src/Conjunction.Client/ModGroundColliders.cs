@@ -34,7 +34,9 @@ namespace Conjunction
             for (int v = 0; v < loaded.Count; v++)
             {
                 var vessel = loaded[v];
-                if (vessel == null || vessel.packed) continue;
+                // Packed ships too (#22): a parked rover on rails sat inside a mod rock that stayed solid; the moment it went off
+                // rails (taking control) the physics step threw it 13 m up at 118 m/s, before this LateUpdate could react.
+                if (vessel == null) continue;
                 float r = 100f + 0.5f * (float)vessel.srfSpeed;
                 int n = Physics.OverlapSphereNonAlloc(vessel.transform.position, r, _hits, 1 << 15, QueryTriggerInteraction.Ignore);
                 for (int i = 0; i < n; i++)
