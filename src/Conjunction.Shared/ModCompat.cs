@@ -129,11 +129,9 @@ namespace Conjunction.Shared
         {
             new Suggestion { Id = "Scatterer", Name = "Scatterer", Blurb = "Atmospheres, oceans and sunlight." },
             new Suggestion { Id = "EnvironmentalVisualEnhancements", Name = "Environmental Visual Enhancements", Blurb = "Clouds and city lights (pick a config pack with it)." },
-            new Suggestion { Id = "AstronomersVisualPack", Name = "Astronomer's Visual Pack", Blurb = "A complete cloud and planet look for EVE and Scatterer." },
             new Suggestion { Id = "DistantObject", Name = "Distant Object Enhancement", Blurb = "See planets and vessels far away." },
             new Suggestion { Id = "Deferred", Name = "Deferred", Blurb = "Deferred rendering: many more lights, better shadows." },
             new Suggestion { Id = "TUFX", Name = "TUFX", Blurb = "Post-processing: bloom, colour grading, ambient occlusion." },
-            new Suggestion { Id = "PlanetShine", Name = "PlanetShine", Blurb = "Light reflected from the planet below." },
             new Suggestion { Id = "Waterfall", Name = "Waterfall", Blurb = "Engine plume effects (add a plume pack such as Stock Waterfall Effects)." },
             new Suggestion { Id = "StockWaterfallEffects", Name = "Stock Waterfall Effects", Blurb = "Waterfall plumes for the stock engines." },
             new Suggestion { Id = "RocketSoundEnhancement-Config-Default", Name = "Rocket Sound Enhancement", Blurb = "Engine, staging and impact sounds (the plugin with its stock sound pack)." },
