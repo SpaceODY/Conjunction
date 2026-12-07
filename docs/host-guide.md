@@ -226,7 +226,7 @@ Open **http://127.0.0.1:7655/** on the server machine.
   more), or by putting a new one in `AdminPassword` and restarting. If the page is opened to other machines while the
   password is still `admin`, a banner says so until you dismiss it. **Set your own before you do that.**
 - **Tabs:** status and health counters; players (online and past; kick, ban, unban, move into or out of a nation, forget); nations
-  (rename, colour, merge, delete) and the space-race board; vessels and permissions (edit, reset, remove, restore removed vessels); backups; settings
+  (rename, colour, merge, unlock, delete) and the space-race board; vessels and permissions (edit, reset, remove, restore removed vessels); backups; settings
   (every `config.json` setting, applied at once unless marked *restart*); game rules; the required mods; a console that
   runs the same commands as the server console; the live log.
 - **Game rules:** KSP's new-game difficulty screen for the whole universe: a preset (Easy, Normal, Moderate, Hard),
@@ -286,6 +286,7 @@ Type these in the server console, in the web admin Console tab, or append them t
 | `nation-color <nation> #rrggbb` | Change a nation's colour |
 | `nation-merge <from> > <into>` | Merge two nations: members, ships and firsts move over; the target keeps its funds, research is combined |
 | `nation-delete <nation>` | Delete a nation: members have none until they found or join one; its progress is lost |
+| `nation-unlock <nation>` | Open a nation its founder locked with a password (the password itself is stored only as a hash) |
 | `kerbals` | List astronauts and their owners |
 | `limits` | The limits in force, hits since start and the latest refusals, debris cleanups and anti-exploit reports |
 | `race-reset` | Clear the space-race board and reset every nation's progress |

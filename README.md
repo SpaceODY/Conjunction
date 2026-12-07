@@ -100,8 +100,9 @@ This README is the overview; the guides have the details.
   become real for you. Players within about 2 minutes of each other are synced automatically.
 
 ### Nations, career and the space race
-- On first join you found a nation or join one. **Progression is per nation:** funds, science, reputation and tech
-  tree. Career, science and sandbox modes are supported.
+- On first join you found your own nation or join one; a founder can lock theirs with a password and remove members.
+  **Progression is per nation:** funds, science, reputation and tech tree. Career, science and sandbox modes are
+  supported.
 - **Space-race board:** stock milestones (first orbit, first Mun landing, ...) are credited to the first nation to reach
   each one.
 - Vessels and orbit lines are coloured by nation.

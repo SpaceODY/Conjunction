@@ -128,7 +128,7 @@ namespace Conjunction
             EscReport.Report = ReportFromMenu; try { EscReport.Install(new HarmonyLib.Harmony("conjunction.escreport")); } catch (Exception e) { Debug.LogError("[Conjunction] Esc menu hook failed: " + e); }
             Notices.Mask = UiSafe; Notices.Install(_session);
             SyncButton.Session = _session; SyncButton.DoSync = pid => UiSafe(_universe.SyncTo(pid));
-            AdminPanel.Session = _session; AdminPanel.Mask = UiSafe; NationChoice.Session = _session;
+            AdminPanel.Session = _session; AdminPanel.Mask = UiSafe; NationChoice.Session = _session; NationManage.Session = _session; NationManage.Mask = UiSafe;
             try { AdminPanel.Install(); } catch (Exception e) { Debug.LogError("[Conjunction] Administration panel: " + e); }
             UiAwake();
             Debug.Log("[Conjunction] v" + Protocol.ModVersion + " (protocol " + Protocol.Version + ") loaded on KSP " + Versioning.GetVersionString() + (_profile.Length > 0 ? ", profile " + _profile : "") + (_auto ? ", auto-connect" : ""));
@@ -141,7 +141,7 @@ namespace Conjunction
             Guarded(StockBehaviour.Update, "stock overrides");
             Guarded(VesselAccess.Update, "vessel access");
             Guarded(SyncButton.Update, "sync button");
-            Guarded(AdminPanel.Update, "Administration panel"); Guarded(NationChoice.Update, "nation choice");
+            Guarded(AdminPanel.Update, "Administration panel"); Guarded(NationChoice.Update, "nation choice"); Guarded(NationManage.Update, "nation management");
             Guarded(Notices.Update, "notices");
             Guarded(WindowBrand.Update, "window brand");
             _session.SetScene(HighLogic.LoadedScene.ToString());

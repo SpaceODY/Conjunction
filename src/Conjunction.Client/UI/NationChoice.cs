@@ -7,8 +7,9 @@ namespace Conjunction
 {
     /// <summary>
     /// The nation choice as a stock popup (ui.md "Administration building"): pops up by itself once per connection when a player with
-    /// no nation reaches the Space Center, and from the Administration panel's "Choose your nation..." button. Join an existing nation
-    /// or found one (name + colour picker: hue / saturation / brightness sliders, live swatch, hex field, preset row); each asks for
+    /// no nation reaches the Space Center, and from the Administration panel's "Choose your nation..." button. Found a nation
+    /// (listed first: name, colour picker with hue / saturation / brightness sliders, live swatch, hex field, preset row, optional join
+    /// password) or join one (a locked one asks for its password); each asks for
     /// confirmation because the choice is permanent. The server checks a new name against the word filter and the host's blocklist
     /// and normalises the colour (NationInfo.NormalizeColor); a refusal comes back as FeedKind.NationRefused and this popup stays open.
     /// </summary>
@@ -16,7 +17,7 @@ namespace Conjunction
     {
         public static ClientSession Session;
         private static PopupDialog _dlg, _confirm;
-        private static string _name = "";
+        private static string _name = "", _pw = "", _joinPw = "";
         private static int _nationsShown = -1;
         private static float _h = 0.98f, _s = 0.75f, _v = 0.9f;   // picker state (HSV); starts on the first preset's red
         private static string _hex = "";
@@ -55,23 +56,8 @@ namespace Conjunction
             if (_dlg != null || !On || Session.MyNation.Length > 0) return;
             const float W = 440;
             var items = new List<DialogGUIBase>();
-            items.Add(new DialogGUILabel("<color=#9aa4ad>Your nation shares one career: funds, science, reputation and the tech tree. Players in other nations race you for the firsts. You cannot change nation later.</color>", W, 52));
-            var list = new List<NationInfo>(Session.Nations.Values);
-            list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
-            _nationsShown = Session.Nations.Count;
-            if (list.Count > 0)
-            {
-                items.Add(new DialogGUILabel("<b>Join a nation</b>", W, 22));
-                foreach (var n in list)
-                {
-                    int members = 0; foreach (var kv in Session.PlayerNations) if (string.Equals(kv.Value, n.Name, StringComparison.OrdinalIgnoreCase)) members++;
-                    string nm = n.Name;
-                    items.Add(new DialogGUIHorizontalLayout(false, false, 4, new RectOffset(), TextAnchor.MiddleLeft,
-                        new DialogGUILabel(NationView.Tag(nm) + "<color=#9aa4ad>  " + members + (members == 1 ? " member" : " members") + "</color>", W - 90, 28),
-                        new DialogGUIButton("Join", () => Confirm("Join " + nm, "Join " + nm + "? You share its career, funds and science, and you cannot change nation later.", "Join", () => Session.SendNationJoin(nm, "", "")), 80, 28, false)));
-                }
-            }
-            items.Add(new DialogGUILabel("<b>Found a new nation</b>", W, 22));
+            items.Add(new DialogGUILabel("<color=#9aa4ad>Found your own nation or join one: both are equal ways to play. Your nation shares one career: funds, science, reputation and the tech tree. Other nations race you for the firsts. You cannot change nation later.</color>", W, 68));
+            items.Add(new DialogGUILabel("<b>Found your own nation</b>", W, 22));
             items.Add(new DialogGUIHorizontalLayout(false, false, 4, new RectOffset(), TextAnchor.MiddleLeft,
                 new DialogGUILabel("Name", 70, 28),
                 new DialogGUITextInput(_name, false, Protocol.MaxNameLength, s => { _name = s ?? ""; return _name; }, W - 80, 28)));
@@ -88,9 +74,29 @@ namespace Conjunction
             foreach (var pc in Presets) { string c = pc; row.Add(new DialogGUIButton(PresetSprite(c), () => SetHex(c), 26, 26, false)); }
             items.Add(new DialogGUIHorizontalLayout(false, false, 3, new RectOffset(), TextAnchor.MiddleLeft, row.ToArray()));
             items.Add(new DialogGUILabel("<color=#9aa4ad><size=11>Dark colours are lightened a little so the name stays readable on the dark screens.</size></color>", W, 18));
+            var pwIn = new DialogGUITextInput(_pw, false, NationInfo.MaxPasswordLength, t => { _pw = t ?? ""; return _pw; }, W - 160, 28);
+            items.Add(new DialogGUIHorizontalLayout(false, false, 4, new RectOffset(), TextAnchor.MiddleLeft,
+                new DialogGUILabel("Password", 70, 28), pwIn, new DialogGUILabel("<color=#9aa4ad>(optional)</color>", 80, 28)));
+            items.Add(new DialogGUILabel("<color=#9aa4ad><size=11>With a password only friends you give it to can join. Leave it empty to let anyone join. You can change this later in the Administration building.</size></color>", W, 30));
             items.Add(new DialogGUIButton(() => "Found " + (Name.Length > 0 ? "<color=" + Col + ">" + ClientSession.Plain(Name) + "</color>" : "nation"),
-                () => { string n = Name, c = Col; Confirm("Found " + n, "Found the nation " + n + "? You join it, and you cannot change nation later.", "Found", () => Session.SendNationJoin(n, c, ""), false); },
-                () => Hashing.IsValidName(Name) && !Session.Nations.ContainsKey(Name), W, 30, false));
+                () => { string n = Name, c = Col, pw = _pw; Confirm("Found " + n, "Found the nation " + n + (pw.Length > 0 ? ", locked with your password" : ", open to anyone") + "? You lead it, and you cannot change nation later.", "Found", () => { Session.SendNationJoin(n, c, "", pw); _pw = ""; }, false); },
+                () => Hashing.IsValidName(Name) && !Session.Nations.ContainsKey(Name) && (_pw.Length == 0 || _pw.Length >= 4), W, 30, false));
+            var list = new List<NationInfo>(Session.Nations.Values);
+            list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+            _nationsShown = Session.Nations.Count;
+            if (list.Count > 0)
+            {
+                items.Add(new DialogGUISpace(8));
+                items.Add(new DialogGUILabel("<b>Or join a nation</b>", W, 22));
+                foreach (var n in list)
+                {
+                    int members = 0; foreach (var kv in Session.PlayerNations) if (string.Equals(kv.Value, n.Name, StringComparison.OrdinalIgnoreCase)) members++;
+                    string nm = n.Name;
+                    items.Add(new DialogGUIHorizontalLayout(false, false, 4, new RectOffset(), TextAnchor.MiddleLeft,
+                        new DialogGUILabel(NationView.Tag(nm) + "<color=#9aa4ad>  " + members + (members == 1 ? " member" : " members") + (n.Locked ? ", password" : "") + "</color>", W - 90, 28),
+                        new DialogGUIButton("Join", () => { if (n.Locked) AskPassword(nm); else Confirm("Join " + nm, "Join " + nm + "? You share its career, funds and science, and you cannot change nation later.", "Join", () => Session.SendNationJoin(nm, "", "")); }, 80, 28, false)));
+                }
+            }
             items.Add(new DialogGUISpace(6));
             items.Add(new DialogGUIButton("Later (choose in the Administration building)", () => { }, W, 26, true));
             var dlg = new MultiOptionDialog("ConjNationChoice", "", "Choose your nation", HighLogic.UISkin, W + 20, items.ToArray());
@@ -100,7 +106,30 @@ namespace Conjunction
             _dlg.onDestroy.AddListener(() => { _dlg = null; _swatch = null; _hexField = null; InputLockManager.RemoveControlLock(LockId); });
             _swatch = swatch.uiItem != null ? swatch.uiItem.GetComponent<UnityEngine.UI.Graphic>() : null;
             _hexField = hex.uiItem != null ? hex.uiItem.GetComponentInChildren<TMPro.TMP_InputField>() : null;
+            Mask(pwIn);
             Debug.Log("[Conjunction] Nation choice opened (" + list.Count + " nations)");
+        }
+
+        /// <summary>A text field that shows dots instead of what is typed.</summary>
+        public static void Mask(DialogGUITextInput input)
+        {
+            var f = input != null && input.uiItem != null ? input.uiItem.GetComponentInChildren<TMPro.TMP_InputField>() : null;
+            if (f == null) return;
+            f.contentType = TMPro.TMP_InputField.ContentType.Password; f.ForceLabelUpdate();
+        }
+
+        // A locked nation: ask for its password, then join (a wrong one comes back as NationRefused and reopens the choice).
+        private static void AskPassword(string nation)
+        {
+            if (_confirm != null) _confirm.Dismiss();
+            _joinPw = "";
+            var input = new DialogGUITextInput("", false, NationInfo.MaxPasswordLength, t => { _joinPw = t ?? ""; return _joinPw; }, 300, 28);
+            var dlg = new MultiOptionDialog("ConjNationPassword", nation + " is locked. Enter the password its founder gave you. You share its career, funds and science, and you cannot change nation later.", "Join " + nation, HighLogic.UISkin, 340,
+                input,
+                new DialogGUIButton("Join", () => { Session.SendNationJoin(nation, "", "", _joinPw); _joinPw = ""; Close(); }, () => _joinPw.Length > 0, true),
+                new DialogGUIButton("Cancel", () => { _joinPw = ""; }, true));
+            _confirm = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, true);
+            if (_confirm != null) { _confirm.onDestroy.AddListener(() => _confirm = null); Mask(input); }
         }
 
         public static void Close() { if (_dlg != null) { var d = _dlg; _dlg = null; d.Dismiss(); } }

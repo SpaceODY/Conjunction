@@ -301,20 +301,21 @@
       const n = await api("/api/nations");
       const rows = n.nations.map((x) => {
         const sw = h("span", { class: "swatch" }); sw.style.background = /^#[0-9a-fA-F]{6}$/.test(x.color) ? x.color : "#fff";
-        return h("tr", null, h("td", null, sw, h("b", { text: x.name })), h("td", { text: x.members.join(", ") || "-" }),
+        return h("tr", null, h("td", null, sw, h("b", { text: x.name }), x.locked ? h("div", { class: "muted", text: "password locked" }) : null), h("td", { text: x.members.join(", ") || "-" }),
           h("td", { class: "mono", text: x.funds == null ? "not started" : fmtNum(x.funds) }), h("td", { class: "mono", text: fmtNum(x.science) }),
           h("td", { class: "mono", text: fmtNum(x.reputation) }), h("td", { class: "mono", text: x.techs }), h("td", { class: "mono", text: fmtNum(x.vessels) }),
           h("td", { text: x.founder }), h("td", { text: fmtDate(x.founded) }),
           h("td", { class: "actions" },
             h("button", { class: "small", onclick: () => renameNation(x) }, "Rename"), " ",
             h("button", { class: "small", onclick: () => colorNation(x) }, "Colour"), " ",
+            x.locked ? h("button", { class: "small", onclick: () => unlockNation(x) }, "Unlock") : null, " ",
             n.nations.length > 1 ? h("button", { class: "small", onclick: () => mergeNation(x, n.nations) }, "Merge…") : null, " ",
             h("button", { class: "small danger", onclick: () => deleteNation(x) }, "Delete…")));
       });
       const firsts = n.firsts.slice().reverse().map((f) => h("tr", null, h("td", { class: "mono", text: f.path }), h("td", { text: f.nation || "-" }), h("td", { text: f.player }), h("td", { text: fmtDate(f.utc) })));
       el.replaceChildren(
         h("div", { class: "card" }, h("h2", { text: "Nations (" + n.nations.length + ")" }),
-          h("p", { class: "hint", text: "Players found or join nations in game. Rename, recolour, merge or delete them here; move a player in or out of a nation on the Players tab. Changes reach players in game at once." }),
+          h("p", { class: "hint", text: "Players found or join nations in game, and a founder can remove members or lock joining with a password. Rename, recolour, merge, unlock or delete them here; move a player in or out of a nation on the Players tab. Changes reach players in game at once." }),
           table(["Nation", "Members", "Funds", "Science", "Reputation", "Techs", "Vessels", "Founder", "Founded", ""], rows, "No nations yet.")),
         h("div", { class: "card" }, h("div", { class: "row between" }, h("h2", { text: "Space race board" }),
             h("button", { class: "small danger", onclick: raceReset }, "Race reset…")),
@@ -885,6 +886,10 @@
   async function colorNation(x) {
     const v = await ask("Colour of " + x.name, "Used for its orbit lines and name tags.", [{ label: "Colour", type: "color", value: /^#[0-9a-fA-F]{6}$/.test(x.color) ? x.color : "#ffffff" }], "Save");
     if (v) act("/api/nations/color", { name: x.name, color: v[0] }, "Colour saved");
+  }
+  async function unlockNation(x) {
+    const v = await ask("Unlock " + x.name + "?", "Anyone can join it again. Its founder can lock it with a new password in game. The old password is stored only as a hash, so nobody can read it.", null, "Unlock");
+    if (v) act("/api/nations/unlock", { name: x.name }, x.name + " is open to everyone");
   }
   async function mergeNation(x, all) {
     const options = all.filter((o) => o.name !== x.name).map((o) => ({ value: o.name, text: o.name }));

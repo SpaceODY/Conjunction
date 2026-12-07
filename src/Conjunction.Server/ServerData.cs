@@ -195,6 +195,8 @@ namespace Conjunction.Server
         public string Flag { get; set; } = "";
         public string Founder { get; set; } = "";
         public DateTime FoundedUtc { get; set; }
+        /// <summary>Join password set by the founder, PBKDF2 hash only ("" = anyone may join). Added after 0.12.1-b (default = open).</summary>
+        public string JoinHash { get; set; } = "";
         // M7 step 3: progression (career / science). Funds etc. change by deltas only, so concurrent spends add up (R4).
         public double Funds { get; set; } = double.NaN;  // NaN = not started: taken from the config start values
         public float Science { get; set; }

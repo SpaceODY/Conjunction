@@ -50,7 +50,7 @@ only** in 0.12.1-b. The issues below came from the first two-player sessions.
 | Vessel collisions setting (off: ships pass through each other) | Fixed on dev | New server setting |
 | Per-player time, ghosts and Sync | Working | |
 | Landed anchor (parked ships never creep) | Working | |
-| Nations, per-nation career, space-race board | Working | Admin rename, colour, merge, delete: on dev |
+| Nations, per-nation career, space-race board | Working | On dev: admin rename, colour, merge, delete; founder password lock and member removal |
 | Vessel and astronaut permissions | Working | |
 | Restart Flight (replaces Revert) | Working | |
 | Chat (Global and Nation) | Working | Not moderated by SpaceODY |

@@ -128,6 +128,93 @@ namespace Conjunction.Server
             return null;
         }
 
+        // ---------------------------------------------------------------- founder controls (in game)
+
+        /// <summary>One nation password hashed or checked per player per this long: PBKDF2 is slow on purpose, and guesses must be.</summary>
+        public static long NationPwGapUs = 2000000;
+
+        /// <summary>A player's NationJoin: found (an optional password locks the new nation) or join (a locked nation needs it).</summary>
+        private string PlayerJoinNation(Conn c, string name, string color, string flag, string pw)
+        {
+            pw = pw ?? "";
+            if (NationOf(c.Name).Length > 0) return JoinNation(c.Name, name, color, flag, false); // refused: already in one
+            string key = NationKeyOf(name);
+            bool locked = key != null && !string.IsNullOrEmpty(Universe.Nations[key].JoinHash);
+            if (locked || (key == null && pw.Length > 0))
+            {
+                long now = MonoClock.NowUs;
+                if (now - c.NationPwUs < NationPwGapUs) return "Wait a moment before trying again.";
+                c.NationPwUs = now;
+            }
+            if (key == null && pw.Length > 0 && pw.Length < 4) return "A nation password needs at least 4 characters.";
+            if (locked && !WebAdmin.CheckPassword(pw, Universe.Nations[key].JoinHash))
+            {
+                Log(c.Name + " gave a wrong password for " + key);
+                return pw.Length == 0 ? key + " is locked. Ask its founder for the password." : "Wrong password for " + key + ".";
+            }
+            string why = JoinNation(c.Name, key ?? name, color, flag, false);
+            if (why == null && key == null && pw.Length > 0)
+            {
+                string k2 = NationKeyOf(name);
+                if (k2 != null) { Universe.Nations[k2].JoinHash = WebAdmin.HashPassword(pw); SaveUniverse(); SendNations(null); }
+            }
+            return why;
+        }
+
+        /// <summary>The founder of the player's nation: remove a member, or lock / open joining. Null on success, else why not.</summary>
+        private string FounderManage(Conn c, NationOp op, string arg)
+        {
+            string key = NationKeyOf(NationOf(c.Name));
+            if (key == null) return "You are not in a nation.";
+            var n = Universe.Nations[key];
+            if (!string.Equals(n.Founder, c.Name, StringComparison.OrdinalIgnoreCase)) return "Only the founder of " + key + " (" + n.Founder + ") can do that.";
+            switch (op)
+            {
+                case NationOp.Kick:
+                {
+                    string who = null;
+                    foreach (var m in MembersOf(key)) if (string.Equals(m, (arg ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) who = m;
+                    if (who == null) return (arg ?? "") + " is not in " + key + ".";
+                    if (string.Equals(who, c.Name, StringComparison.OrdinalIgnoreCase)) return "You cannot remove yourself.";
+                    var before = VisibleNow();
+                    Universe.Players[who].Nation = "";
+                    Log(c.Name + " removed " + who + " from " + key);
+                    SendFeed(who + " was removed from " + key + " by its founder", FeedKind.Nation);
+                    AfterNationChange(before, null, null, new List<string> { who });
+                    return null;
+                }
+                case NationOp.SetPassword:
+                {
+                    string pw = arg ?? "";
+                    if (pw.Length > 0 && pw.Length < 4) return "A nation password needs at least 4 characters.";
+                    if (pw.Length > 0)
+                    {
+                        long now = MonoClock.NowUs;
+                        if (now - c.NationPwUs < NationPwGapUs) return "Wait a moment before trying again.";
+                        c.NationPwUs = now;
+                    }
+                    n.JoinHash = pw.Length == 0 ? "" : WebAdmin.HashPassword(pw);
+                    Log(c.Name + (pw.Length == 0 ? " opened " + key + " to everyone" : " locked " + key + " with a password"));
+                    SaveUniverse(); SendNations(null);
+                    SendFeedTo(c, pw.Length == 0 ? key + " is open: anyone can join." : key + " is locked: new members need the password.", FeedKind.Nation);
+                    return null;
+                }
+                default: return "Unknown nation action.";
+            }
+        }
+
+        /// <summary>Admin: open a locked nation to everyone (the password itself is never readable, only its hash is kept).</summary>
+        public string AdminUnlockNation(string name, string by)
+        {
+            string key = NationKeyOf(name);
+            if (key == null) return "No nation called " + name;
+            if (string.IsNullOrEmpty(Universe.Nations[key].JoinHash)) return key + " is not locked.";
+            Universe.Nations[key].JoinHash = "";
+            Log(by + " opened " + key + " to everyone");
+            SaveUniverse(); SendNations(null);
+            return null;
+        }
+
         private List<string> MembersOf(string nation)
         {
             var l = new List<string>();

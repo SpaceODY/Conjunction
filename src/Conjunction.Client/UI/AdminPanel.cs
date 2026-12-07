@@ -155,12 +155,14 @@ namespace Conjunction
             var tabs = new DialogGUIHorizontalLayout(true, false, 4, new RectOffset(), TextAnchor.MiddleCenter,
                 PageButton(Page.Nation, "Nation", (W - 30) / 3), PageButton(Page.Players, "Players", (W - 30) / 3), PageButton(Page.Race, "Space race", (W - 30) / 3));
             var items = new List<DialogGUIBase> { tabs };
-            float scrollH = H - 100 - (none ? 36 : 0);
+            bool founder = !none && NationManage.IsFounder;
+            float scrollH = H - 100 - (none || founder ? 36 : 0);
             items.Add(new DialogGUIScrollList(new Vector2(W - 20, scrollH), false, true,
                 new DialogGUIVerticalLayout(10, 100, 4, new RectOffset(6, 24, 6, 6), TextAnchor.UpperLeft,
                     new DialogGUIContentSizer(ContentSizeFitter.FitMode.Unconstrained, ContentSizeFitter.FitMode.PreferredSize, true),
                     new DialogGUILabel(Text, W - 50, -1))));
             if (none) items.Add(new DialogGUIButton("Choose your nation...", () => NationChoice.Open(), W - 20, 30, false));
+            if (founder) items.Add(new DialogGUIButton("Manage my nation...", () => NationManage.Open(), W - 20, 30, false));
             var dlg = new MultiOptionDialog("ConjAdminPanel", "", "Multiplayer", HighLogic.UISkin, W, items.ToArray());
             _dlg = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), dlg, false, HighLogic.UISkin, false);
             if (_dlg == null) return;
@@ -219,6 +221,7 @@ namespace Conjunction
                 NationInfo n; Session.Nations.TryGetValue(mine, out n);
                 sb.Append("<size=120%><b>").Append(NationView.Tag(mine)).Append("</b></size>\n");
                 if (n != null) sb.Append(C(Dim, "Founded by " + Mask(n.Founder))).Append('\n');
+                if (n != null) sb.Append(C(Dim, n.Locked ? "Locked: joining needs the founder's password" : "Open: anyone can join")).Append('\n');
                 sb.Append('\n').Append("<b>Members</b>\n");
                 var members = new List<string>();
                 foreach (var kv in Session.PlayerNations) if (string.Equals(kv.Value, mine, StringComparison.OrdinalIgnoreCase)) members.Add(kv.Key);
@@ -230,7 +233,7 @@ namespace Conjunction
             else
             {
                 sb.Append("<b>You have not chosen a nation yet.</b>\n");
-                sb.Append(C(Dim, "Join one or found your own. You share its career, funds and science. The choice is permanent.")).Append('\n');
+                sb.Append(C(Dim, "Found your own or join one. You share its career, funds and science. The choice is permanent.")).Append('\n');
             }
             var others = new List<NationInfo>();
             foreach (var o in Session.Nations.Values) if (!string.Equals(o.Name, mine, StringComparison.OrdinalIgnoreCase)) others.Add(o);
@@ -239,7 +242,7 @@ namespace Conjunction
             foreach (var o in others)
             {
                 int members = 0; foreach (var kv in Session.PlayerNations) if (string.Equals(kv.Value, o.Name, StringComparison.OrdinalIgnoreCase)) members++;
-                sb.Append("  ").Append(NationView.Tag(o.Name)).Append(C(Dim, "  " + members + (members == 1 ? " member" : " members") + ", " + Firsts(o.Name) + (Firsts(o.Name) == 1 ? " first" : " firsts"))).Append('\n');
+                sb.Append("  ").Append(NationView.Tag(o.Name)).Append(C(Dim, "  " + members + (members == 1 ? " member" : " members") + ", " + Firsts(o.Name) + (Firsts(o.Name) == 1 ? " first" : " firsts") + (o.Locked ? ", password" : ""))).Append('\n');
             }
             return sb.ToString().TrimEnd();
         }

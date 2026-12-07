@@ -10,7 +10,7 @@ namespace Conjunction.Server
     public static class Commands
     {
         public const string Help = "Commands: players, vessels, kick <player> [reason], ban <player> [reason], unban <player>, bans, " +
-            "nation <player> <nation>, nation-leave <player>, nation-rename <old> > <new>, nation-merge <from> > <into>, nation-color <nation> #rrggbb, nation-delete <nation>, remove <n>, backup, repairs, race-reset, wipe-vessels, kerbals, limits, clone <n>, nudge <n>, reset-reference, " +
+            "nation <player> <nation>, nation-leave <player>, nation-rename <old> > <new>, nation-merge <from> > <into>, nation-color <nation> #rrggbb, nation-delete <nation>, nation-unlock <nation>, remove <n>, backup, repairs, race-reset, wipe-vessels, kerbals, limits, clone <n>, nudge <n>, reset-reference, " +
             "admin-password <new>, identities, rename <player> <new name>, release <player>, mute <player> [minutes] [reason], unmute <player>, chat, notice <text>, stop";
 
         /// <summary>Run one command line. Returns false for stop / exit / quit (the caller stops the server).</summary>
@@ -43,6 +43,7 @@ namespace Conjunction.Server
                     break;
                 }
                 case "nation-leave": say("  " + (rest.Length == 0 ? "nation-leave <player>" : host.AdminSetPlayerNation(rest, "", "console") ?? "done")); break;
+                case "nation-unlock": say("  " + (rest.Length == 0 ? "nation-unlock <nation>" : host.AdminUnlockNation(rest, "console") ?? "done")); break;
                 case "nation-delete": say("  " + (rest.Length == 0 ? "nation-delete <nation>" : host.DeleteNation(rest, "console") ?? "deleted")); break;
                 case "nation-rename": case "nation-merge":
                 {

@@ -186,10 +186,18 @@ namespace Conjunction.Shared
 
         private void ChatNote(ChatChannel ch, string text) { AddChat(new ChatLine { Channel = ch, System = true, Text = text }); }
 
-        public void SendNationJoin(string nation, string color, string flag)
+        public void SendNationJoin(string nation, string color, string flag, string password = "")
         {
             if (!CanSend) return;
             _writer.Reset(); _writer.Put((byte)MsgType.NationJoin); _writer.Put(nation ?? ""); _writer.Put(color ?? ""); _writer.Put(flag ?? "");
+            _writer.Put(password ?? "");
+            _server.Send(_writer, DeliveryMethod.ReliableOrdered);
+        }
+        /// <summary>Founder only: remove a member from my nation, or set ("" = clear) its join password.</summary>
+        public void SendNationManage(NationOp op, string arg)
+        {
+            if (!CanSend) return;
+            _writer.Reset(); _writer.Put((byte)MsgType.NationManage); _writer.Put((byte)op); _writer.Put(arg ?? "");
             _server.Send(_writer, DeliveryMethod.ReliableOrdered);
         }
         /// <summary>M7 step 4: replace a vessel's rules (the server takes it from the owner only).</summary>
@@ -846,6 +854,12 @@ namespace Conjunction.Shared
                     for (int i = 0; i < n; i++) { var ni = new NationInfo { Name = r.GetString(64), Color = r.GetString(16), Flag = r.GetString(200), Founder = r.GetString(64) }; Nations[ni.Name] = ni; }
                     int m = r.GetInt();
                     for (int i = 0; i < m; i++) { string who = r.GetString(64); PlayerNations[who] = r.GetString(64); }
+                    // trailing (nation locks): count, then name + locked per nation; older servers stop before it
+                    if (r.AvailableBytes >= 4)
+                    {
+                        int l = r.GetInt();
+                        for (int i = 0; i < l && i < 4096 && r.AvailableBytes > 0; i++) { string nn = r.GetString(64); bool locked = r.GetBool(); NationInfo ni; if (Nations.TryGetValue(nn, out ni)) ni.Locked = locked; }
+                    }
                     break;
                 }
                 case MsgType.PlayerScenario:

@@ -30,6 +30,7 @@ namespace Conjunction.Server
             public double[] Gains = new double[3]; public long GainSinceUs = MonoClock.NowUs; // security: gains this 10 min
             public int Firsts; public long FirstsSinceUs = MonoClock.NowUs; // security: space-race firsts claimed this 10 min
             public float Perf = -1; public long FasterSinceUs; public long UtReportUs;
+            public long NationPwUs = long.MinValue / 2; // security: last nation password hashed or checked for this player (one per NationPwGapUs)
             public double ChatTokens = Chat.Burst; public long ChatUs = MonoClock.NowUs; // chat rate limit (ServerHost.Chat.cs)
             public double DiagTokens = Diagnostics.UploadBurst; public long DiagUs; // opt-in diagnostics rate limit (ServerHost.Diagnostics.cs)
             public long LostVesselUs; public Guid PendingClaim; public long PendingClaimUs; public Guid Aboard; public long AboardUs; public int BadMessages; // Aboard: the vessel their game is in (last claim, granted or not) // M7: arriving aboard by docking / boarding
@@ -699,13 +700,21 @@ namespace Conjunction.Server
                     break;
                 }
                 case MsgType.ChatSend: HandleChat(c, r); break;
+                case MsgType.NationManage:
+                {
+                    var op = (NationOp)r.GetByte(); string arg = r.GetString(NationInfo.MaxPasswordLength);
+                    string why = FounderManage(c, op, arg);
+                    if (why != null) SendFeedTo(c, why, FeedKind.Notice);
+                    break;
+                }
                 case MsgType.DiagUpload: HandleDiagUpload(c, r); break;
                 case MsgType.DiagDelete: HandleDiagDelete(c); break;
 
                 case MsgType.NationJoin:
                 {
                     string name = r.GetString(64).Trim(), color = r.GetString(16), flag = r.GetString(200);
-                    string why = JoinNation(c.Name, name, color, flag, false);
+                    string pw = r.AvailableBytes > 0 ? r.GetString(NationInfo.MaxPasswordLength) : "";
+                    string why = PlayerJoinNation(c, name, color, flag, pw);
                     if (why != null) SendFeedTo(c, why, FeedKind.NationRefused);
                     break;
                 }
@@ -1210,6 +1219,8 @@ namespace Conjunction.Server
             int n = 0; foreach (var p in Universe.Players.Values) if ((p.Nation ?? "").Length > 0) n++;
             _writer.Put(n);
             foreach (var kv in Universe.Players) if ((kv.Value.Nation ?? "").Length > 0) { _writer.Put(kv.Key); _writer.Put(kv.Value.Nation); }
+            _writer.Put(shown); // trailing: which nations are locked (older clients stop before it)
+            foreach (var kv in Universe.Nations) { if (kv.Key.StartsWith("~")) continue; _writer.Put(kv.Key); _writer.Put(!string.IsNullOrEmpty(kv.Value.JoinHash)); }
             if (to != null) to.Peer.Send(_writer, DeliveryMethod.ReliableOrdered);
             else foreach (var c in _conns.Values) c.Peer.Send(_writer, DeliveryMethod.ReliableOrdered);
         }

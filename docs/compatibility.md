@@ -42,4 +42,7 @@ The server's data folder records its format in `data-version.json`. Every releas
   upgrade copies, and an older release ignores it. It does not change the format.
 
 Protocol 19 (next release, on `dev`) only adds the optional diagnostics messages. Its range is 18 to 19, so it plays
-with 0.12.0-b and 0.12.1-b in both directions; diagnostics are used only when both sides speak 19.
+with 0.12.0-b and 0.12.1-b in both directions; diagnostics are used only when both sides speak 19. Nation passwords and
+founder controls (also on `dev`) need no new protocol: an older game can still join open nations, and is told a locked one
+needs its password; an older server simply has no locked nations. A nation's password is a new saved field that is
+empty (open) when missing, so it is not a format change.

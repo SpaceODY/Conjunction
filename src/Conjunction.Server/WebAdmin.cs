@@ -456,6 +456,7 @@ namespace Conjunction.Server
                 case "POST /api/nations/rename": return Done(() => _host.RenameNation(Str(b, "name"), Str(b, "to"), "web admin"));
                 case "POST /api/nations/color": return Done(() => _host.SetNationColor(Str(b, "name"), Str(b, "color"), "web admin"));
                 case "POST /api/nations/merge": return Done(() => _host.MergeNation(Str(b, "name"), Str(b, "into"), "web admin"));
+                case "POST /api/nations/unlock": return Done(() => _host.AdminUnlockNation(Str(b, "name"), "web admin"));
                 case "POST /api/nations/delete": return Done(() => _host.DeleteNation(Str(b, "name"), "web admin"));
                 case "POST /api/vessels/remove": return Done(() => _host.AdminRemoveById(Str(b, "id")));
                 case "POST /api/vessels/restore": return Done(() => _host.AdminRestore(Str(b, "file")));

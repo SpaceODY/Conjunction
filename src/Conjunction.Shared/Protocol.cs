@@ -66,7 +66,7 @@ namespace Conjunction.Shared
         Digest = 25,        // C->S reliable: the vessels this client holds, (guid, changedUT) each. Server answers with the
                             // VesselUpdate / VesselRemove messages that make the client's set equal to its own.
         // ---- M7: nations ----
-        NationJoin = 26,    // C->S reliable: nation name, colour "#rrggbb", flag url. Founds it if new. Only while in no nation.
+        NationJoin = 26,    // C->S reliable: nation name, colour "#rrggbb", flag url, [join password]. Founds it if new (the password locks it). Only while in no nation.
         Nations = 27,       // S->C reliable: all nations (name, colour, flag, founder) and every known player's nation
         VesselMeta = 28,    // S->C reliable: n x (guid, owner player, owner's nation at launch)
         Achieved = 29,      // C->S reliable: a stock progress milestone: path ("Mun/Landing"), UT, kind (0 completed, 1 reached)
@@ -105,6 +105,7 @@ namespace Conjunction.Shared
         DiagUpload = 61,     // C->S reliable: format, kind ("log"/"trace"), int length + deflated scrubbed text. Official servers only
         DiagDelete = 62,     // C->S reliable: delete everything this player's identity key sent here
         DiagReply = 63,      // S->C reliable: DiagResult, long value
+        NationManage = 64,   // C->S reliable: byte op (NationOp), string arg. Founder only: kick a member, set or clear the join password
         Reference = 60       // C->S reliable: int length + deflated JSON {partsHash, parts[], techs{id:cost}} once per entering (limits.md anti-exploit); older servers ignore it
     }
 
@@ -372,9 +373,15 @@ namespace Conjunction.Shared
     }
 
     /// <summary>M7: a nation (team). Progression, permissions and the space race are per nation.</summary>
+    /// <summary>NationManage operations (founder only).</summary>
+    public enum NationOp : byte { Kick = 0, SetPassword = 1 }
+
     public sealed class NationInfo
     {
         public string Name = "", Color = "#ffffff", Flag = "", Founder = "";
+        /// <summary>Joining needs the password the founder set (Nations trailing block; older servers: always false).</summary>
+        public bool Locked;
+        public const int MaxPasswordLength = 64;
         /// <summary>The 8 colours offered when founding a nation.</summary>
         public static readonly string[] Palette = { "#e6194b", "#3cb44b", "#ffe119", "#4363d8", "#f58231", "#911eb4", "#46f0f0", "#f032e6" };
         /// <summary>
