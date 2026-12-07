@@ -15,6 +15,8 @@ join, and it is up now. Look for **Conjunction Official Demo** in the launcher's
   FreeIVA and Hangar Extender Extended. The launcher lists them and installs them for you before you join.
   This server is modded. Modded installs aren't guaranteed to work; expect bugs and continue at your own risk.
 - **Up to 30 players** at a time. If it is full, try again later.
+- **Up to 8 vessels per player.** Debris, flags, EVA kerbals and deployed science don't count. To launch
+  something new once you have 8, recover or terminate one first.
 - **No scheduled world reset** right now. If that changes, resets will be announced on the server first. It is still
   a place to try things out: don't count on keeping anything you build there.
 
