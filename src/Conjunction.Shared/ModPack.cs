@@ -25,6 +25,30 @@ namespace Conjunction.Shared
             return null;
         }
 
+        private static readonly System.Text.RegularExpressions.Regex PinNameFirst = new System.Text.RegularExpressions.Regex(
+            @"(\{[^{}]*""name""\s*:\s*""Conjunction""[^{}]*""version""\s*:\s*"")([^""]*)("")", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex PinVersionFirst = new System.Text.RegularExpressions.Regex(
+            @"(\{[^{}]*""version""\s*:\s*"")([^""]*)(""[^{}]*""name""\s*:\s*""Conjunction"")", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// The modpack's Conjunction pin moved to <paramref name="version"/>, the rest of the text untouched; null when there is
+        /// no pinned Conjunction entry or it already names that version. An upgraded server must not keep asking for the old
+        /// version (it would refuse every player on the new one: 0.12.1-b demo, 2026-12-07).
+        /// </summary>
+        public static string Repin(string json, string version)
+        {
+            if (json == null) return null;
+            foreach (var re in new[] { PinNameFirst, PinVersionFirst })
+            {
+                var m = re.Match(json);
+                if (!m.Success) continue;
+                var g = m.Groups[2];
+                if (g.Value == version) return null;
+                return json.Substring(0, g.Index) + version + json.Substring(g.Index + g.Length);
+            }
+            return null;
+        }
+
         /// <summary>Reads a .ckan metapackage. Throws FormatException on anything that is not one.</summary>
         public static ModPack Parse(string json)
         {

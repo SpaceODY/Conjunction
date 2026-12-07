@@ -1673,7 +1673,18 @@ namespace Conjunction.Server
             string json; string source;
             try
             {
-                if (File.Exists(ModPackPath)) { json = File.ReadAllText(ModPackPath); source = "modpack.ckan"; }
+                if (File.Exists(ModPackPath))
+                {
+                    json = File.ReadAllText(ModPackPath); source = "modpack.ckan";
+                    // Upgraded server: the list still pins the Conjunction it was published with. Pin this build (backup kept).
+                    string repinned = ModPack.Repin(json, Protocol.ModVersion);
+                    if (repinned != null && ModPack.Parse(repinned).Find("Conjunction")?.Version == Protocol.ModVersion)
+                    {
+                        File.Copy(ModPackPath, ModPackPath + ".before-" + Protocol.ModVersion, true);
+                        File.WriteAllText(ModPackPath, repinned); json = repinned;
+                        Log("Mod list: Conjunction pin moved to " + Protocol.ModVersion + " (this server's version); the old file is kept as modpack.ckan.before-" + Protocol.ModVersion);
+                    }
+                }
                 else { json = ModPack.DefaultJson(Config.ServerName); source = "stock (no modpack.ckan)"; }
                 ModPack = ModPack.Parse(json);
             }

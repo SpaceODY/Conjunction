@@ -150,6 +150,9 @@ namespace Conjunction.Server
                 string prev = ListingStatus;
                 if (status == 200) { ListingStatus = "listed (" + body.Replace("\n", ", ").Trim(' ', ',') + ")"; waitS = PublicList.HeartbeatSeconds; }
                 else if (status == 429 || status == 503) { ListingStatus = "list busy: " + line; waitS = PublicList.HeartbeatSeconds; }
+                // 409 = an announcement with this or a later signed time was already seen: a restart within the same second as the
+                // old process's goodbye (demo server 2026-12-07). Retry soon with a fresh time instead of waiting 30 minutes.
+                else if (status == 409) { ListingStatus = "refused by the list: " + line + " (retrying)"; waitS = 15; }
                 else if (status >= 400 && status < 500) { ListingStatus = "refused by the list: " + line; waitS = 30 * 60; }
                 else { ListingStatus = "list unreachable (" + (status == 0 ? line : status.ToString()) + ")"; waitS = Math.Min(Math.Max(waitS * 2, 60), PublicList.HeartbeatSeconds); }
                 if (ListingStatus != prev) Log("Public list: " + ListingStatus);
