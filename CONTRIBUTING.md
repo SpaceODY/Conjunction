@@ -4,6 +4,10 @@ Thanks for wanting to help. Conjunction is a multiplayer mod for KSP 1.12.5, mad
 licensed under [MIT](LICENSE). It is in **beta**: the systems underneath are still changing, so talk to us before
 starting anything large.
 
+**Pull requests and suggestions are preferred over forks.** Open an issue or a pull request here and the change
+reaches every player. Forks are allowed under the MIT license, but must not use the ODY / SpaceODY names, logo or
+wordmark, or claim to be official (see [TRADEMARKS.md](TRADEMARKS.md)).
+
 Read first: the [Developer Docs](docs/dev/README.md), especially [architecture.md](docs/dev/architecture.md) and its
 design rules.
 

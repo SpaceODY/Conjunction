@@ -250,14 +250,15 @@ Branches: open pull requests against `dev`. See [CONTRIBUTING.md](CONTRIBUTING.m
   [Content from other players](docs/player-guide.md#10-content-from-other-players).
 - **No warranty.** Conjunction is provided "as is", without warranty of any kind, under the [MIT license](LICENSE).
   Keep backups of anything you care about.
-- **Names and logos.** See [TRADEMARKS.md](TRADEMARKS.md).
+- **Names and logos.** The ODY / SpaceODY branding and "official" claims are reserved. See [TRADEMARKS.md](TRADEMARKS.md).
 
 ---
 
 ## License and credits
 
-MIT, see [LICENSE](LICENSE). The names Conjunction, SpaceODY and ODY Studios and their logos are not covered by the
-license: see [TRADEMARKS.md](TRADEMARKS.md).
+MIT, see [LICENSE](LICENSE). Pull requests, issues and suggestions are the preferred way to change Conjunction, so
+every player gets the change; forks are welcome too. *Conjunction* is just the project's title. A fork must not use the
+ODY / SpaceODY names, logo or wordmark, or claim to be official: see [TRADEMARKS.md](TRADEMARKS.md).
 
 - Created by **SpaceODY / ODY Studios**. Developed together with Claude (Anthropic), credited as co-author on commits.
 - [CKAN](https://github.com/KSP-CKAN/CKAN) (the Comprehensive Kerbal Archive Network): mod sync uses its mod metadata,
