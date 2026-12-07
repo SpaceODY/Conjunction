@@ -24,6 +24,15 @@ namespace Conjunction
         private float _diagNextSend; private int _diagReplySeen, _diagUploads;
         private long _diagLogPos, _diagTraceSeq;
         private string _diagStatus = "";
+        /// <summary>Dev tests only, set by reflection (KerbalHarness `conjui set _diagTestSigner <key>`): read the official list with
+        /// this throwaway signer instead of SpaceODY's keys. Empty in every real game; logged loudly when used.</summary>
+        private string _diagTestSigner = "";
+        // The test signer counts only with the dev-only KerbalHarness loaded, which no release ships (publish rules).
+        private static bool HarnessLoaded()
+        {
+            foreach (var a in AssemblyLoader.loadedAssemblies) if (a != null && a.name == "KerbalHarness") return true;
+            return false;
+        }
 
         private bool DiagEligible()
         {
@@ -31,7 +40,9 @@ namespace Conjunction
             if (Time.realtimeSinceStartup - _diagListAt > 600f)
             {
                 _diagListAt = Time.realtimeSinceStartup;
-                try { string p = Diagnostics.OfficialFileIn(KSPUtil.ApplicationRootPath); _diagList = File.Exists(p) ? Diagnostics.ReadOfficial(File.ReadAllText(p), LaunchTicket.NowUnix()) : null; }
+                try { string p = Diagnostics.OfficialFileIn(KSPUtil.ApplicationRootPath); string[] signers = null;
+                      if (_diagTestSigner.Length > 0 && HarnessLoaded()) { signers = new[] { _diagTestSigner }; Debug.LogWarning("[Conjunction] Diagnostics: TEST signer in use (dev test only)"); }
+                      _diagList = File.Exists(p) ? Diagnostics.ReadOfficial(File.ReadAllText(p), LaunchTicket.NowUnix(), signers) : null; }
                 catch (Exception) { _diagList = null; }
             }
             return Diagnostics.MaySendTo(_session.ServerKey, _diagList, LaunchTicket.NowUnix());

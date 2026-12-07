@@ -21,6 +21,7 @@ namespace Conjunction.Server
         public string DiagDir => Path.Combine(_dir, "diagnostics");
         private long _diagStoreBytes = -1, _nextDiagPruneUs;
         private int _diagStored, _diagRefused;
+        private readonly HashSet<string> _diagDeleteLater = new HashSet<string>(); // delete requests a held-open file stopped
         public int DiagStored => _diagStored;
         public int DiagRefused => _diagRefused;
         /// <summary>Tests: pretend this many seconds passed for per-connection limits.</summary>
@@ -97,8 +98,12 @@ namespace Conjunction.Server
             if (!Diagnostics.IsId(id)) return 0;
             string dir = Path.Combine(DiagDir, id);
             if (!Directory.Exists(dir)) return 0;
-            int n = Directory.GetFiles(dir).Length;
-            try { Directory.Delete(dir, true); } catch (Exception e) { Log("ERROR deleting diagnostics: " + e.Message); }
+            // file by file, so the count is what was really deleted; a folder that cannot go yet (held open) is removed by the prune
+            int n = 0, left = 0;
+            foreach (var f in Directory.GetFiles(dir)) { try { File.Delete(f); n++; } catch (Exception) { left++; } }
+            try { Directory.Delete(dir, false); } catch (Exception) { }
+            if (left > 0) _diagDeleteLater.Add(id);
+            if (left > 0) Log("ERROR deleting diagnostics: " + left + " file(s) could not be deleted yet; the hourly prune retries");
             _diagStoreBytes = -1;
             return n;
         }
@@ -108,6 +113,11 @@ namespace Conjunction.Server
         {
             if (!Directory.Exists(DiagDir)) return 0;
             int n = 0;
+            foreach (var id in new List<string>(_diagDeleteLater))
+            {
+                string d = Path.Combine(DiagDir, id);
+                try { if (Directory.Exists(d)) Directory.Delete(d, true); _diagDeleteLater.Remove(id); } catch (Exception) { }
+            }
             DateTime cut = utcNow.AddDays(-DiagDays);
             foreach (var dir in Directory.GetDirectories(DiagDir))
             {
