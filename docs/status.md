@@ -1,11 +1,12 @@
 # Feature status
 
-*Updated 2026-12-07. The latest release is **0.12.1-b** (network protocol 18). The `dev` branch holds fixes that are
-not in a release yet. Update this page first when a feature lands or a bug is found.*
+*Updated 2026-12-07. The latest release is **0.13.0-b** (network protocol 19, plays with 0.12.x). The `dev` branch holds
+fixes that are not in a release yet. Update this page first when a feature lands or a bug is found.*
 
 | State | Meaning |
 |---|---|
-| **Working** | In the 0.12.1-b release and tested in game |
+| **Working** | In the 0.13.0-b release and tested in game |
+| **Fixed in 0.13.0-b** | Fixed and tested in game; in the 0.13.0-b release |
 | **Fixed on dev** | Fixed and tested in game on `dev`; arrives with the next release |
 | **Untested** | Built, but not yet checked in game |
 | **Known issue** | Broken or unreliable right now |
@@ -17,22 +18,23 @@ that it has been through many real sessions.
 ## Known issues
 
 Close-range play between two players (docking, formation flying, handing control between players) is **for testing
-only** in 0.12.1-b. The issues below came from the first two-player sessions.
+only** in 0.13.0-b. The issues below came from the first two-player sessions.
 
 | Issue | State |
 |---|---|
-| Other player's plane stutters or jumps while both clocks differ ([#12](https://github.com/SpaceODY/Conjunction/issues/12)) | Fixed on dev |
-| A plane on the runway is hidden from a player who sat in the hangar ([#11](https://github.com/SpaceODY/Conjunction/issues/11)) | Fixed on dev |
-| Fast formation flight hands control to the other PC and lags ([#14](https://github.com/SpaceODY/Conjunction/issues/14)) | Fixed on dev: no hand-over inside an atmosphere |
-| Far-away ships drawn in the wrong place, such as under the ground ([#15](https://github.com/SpaceODY/Conjunction/issues/15)) | Fixed on dev |
-| Another player's time warp pulls your clock ([#16](https://github.com/SpaceODY/Conjunction/issues/16)) | Fixed on dev |
-| RCS and gauges as a guest on another player's ship ([#17](https://github.com/SpaceODY/Conjunction/issues/17)) | Fixed on dev |
-| Control does not follow the player aboard ([#19](https://github.com/SpaceODY/Conjunction/issues/19)) | Fixed on dev |
-| Undocking loses a half or docks it again; the wrong player owns a half | Fixed on dev (40 dock and undock cycles in a row) |
-| A guest's EVA kerbal jumps back to the ship, or one kerbal sits in two ships | Fixed on dev |
-| Jet engines flame out when control is handed back ([#13](https://github.com/SpaceODY/Conjunction/issues/13)) | Untested: fix on dev, not yet checked in game |
+| Other player's plane stutters or jumps while both clocks differ ([#12](https://github.com/SpaceODY/Conjunction/issues/12)) | Fixed in 0.13.0-b |
+| A plane on the runway is hidden from a player who sat in the hangar ([#11](https://github.com/SpaceODY/Conjunction/issues/11)) | Fixed in 0.13.0-b |
+| Fast formation flight hands control to the other PC and lags ([#14](https://github.com/SpaceODY/Conjunction/issues/14)) | Fixed in 0.13.0-b: no hand-over inside an atmosphere |
+| Far-away ships drawn in the wrong place, such as under the ground ([#15](https://github.com/SpaceODY/Conjunction/issues/15)) | Fixed in 0.13.0-b |
+| Another player's time warp pulls your clock ([#16](https://github.com/SpaceODY/Conjunction/issues/16)) | Fixed in 0.13.0-b |
+| RCS and gauges as a guest on another player's ship ([#17](https://github.com/SpaceODY/Conjunction/issues/17)) | Fixed in 0.13.0-b |
+| Control does not follow the player aboard ([#19](https://github.com/SpaceODY/Conjunction/issues/19)) | Fixed in 0.13.0-b |
+| Undocking loses a half or docks it again; the wrong player owns a half | Fixed in 0.13.0-b (40 dock and undock cycles in a row) |
+| A guest's EVA kerbal jumps back to the ship, or one kerbal sits in two ships | Fixed in 0.13.0-b |
+| Jet engines flame out when control is handed back ([#13](https://github.com/SpaceODY/Conjunction/issues/13)) | Untested: fix in 0.13.0-b, not yet checked in game |
 | Part menu or steering lost after swapping control ([#18](https://github.com/SpaceODY/Conjunction/issues/18)) | Not reproduced in testing; waiting for a real session |
-| Planes in formation are drawn 12 to 21 m behind where they really are | Known issue |
+| Planes in formation are drawn 12 to 21 m behind where they really are | Fixed in 0.13.0-b |
+| In close formation, a nearby ship jumps 20 to 30 cm every few seconds | Known issue |
 | After a second EVA from the same ship, a guest's kerbal cannot grab the ladder | Known issue |
 
 ## Gameplay
@@ -42,12 +44,12 @@ only** in 0.12.1-b. The issues below came from the first two-player sessions.
 | Shared persistent universe on a dedicated server | Working | |
 | Reconnect without leaving flight, desync repair, backups | Working | |
 | Close-range physics: one PC simulates the bubble | Working, testing only | Two-player play still has the issues above |
-| Docking and undocking between players | Working, testing only | More fixes on dev |
-| Formation flying | Known issue | Drawn 12 to 21 m behind; no hand-over in atmosphere on dev |
+| Docking and undocking between players | Working, testing only | More fixes in 0.13.0-b |
+| Formation flying | Working, testing only | Small 20 to 30 cm jumps; no hand-over in atmosphere since 0.13.0-b |
 | EVA near other players (jetpack, ladders, boarding), crew transfer | Working, testing only | Second-EVA ladder grab: known issue |
 | Klaw, staging, rovers, Breaking Ground robotics and deployed science | Working | |
 | 3 or more players in one bubble | Working | |
-| Vessel collisions setting (off: ships pass through each other) | Fixed on dev | New server setting |
+| Vessel collisions setting (off: ships pass through each other) | Fixed in 0.13.0-b | New server setting |
 | Per-player time, ghosts and Sync | Working | |
 | Landed anchor (parked ships never creep) | Working | |
 | Nations, per-nation career, space-race board | Working | On dev: admin rename, colour, merge, delete; founder rename, colour, password lock, member removal, hand-over |
@@ -69,11 +71,11 @@ only** in 0.12.1-b. The issues below came from the first two-player sessions.
 | Install, self-update with signed releases | Working | |
 | Public server list, saved servers, direct connect | Working | |
 | Join check and mod install through CKAN's index | Working | |
-| Server's dependencies not flagged as extras; no "Update mods" on every join ([#6](https://github.com/SpaceODY/Conjunction/issues/6), [#7](https://github.com/SpaceODY/Conjunction/issues/7)) | Fixed on dev | |
-| Loose .cfg files in Personal GameData ([#9](https://github.com/SpaceODY/Conjunction/issues/9)), leftover dependency folders ([#10](https://github.com/SpaceODY/Conjunction/issues/10)) | Fixed on dev | |
-| Pick several Personal mods and install them together ([#20](https://github.com/SpaceODY/Conjunction/issues/20)) | Fixed on dev | |
+| Server's dependencies not flagged as extras; no "Update mods" on every join ([#6](https://github.com/SpaceODY/Conjunction/issues/6), [#7](https://github.com/SpaceODY/Conjunction/issues/7)) | Fixed in 0.13.0-b | |
+| Loose .cfg files in Personal GameData ([#9](https://github.com/SpaceODY/Conjunction/issues/9)), leftover dependency folders ([#10](https://github.com/SpaceODY/Conjunction/issues/10)) | Fixed in 0.13.0-b | |
+| Pick several Personal mods and install them together ([#20](https://github.com/SpaceODY/Conjunction/issues/20)) | Fixed in 0.13.0-b | |
 | Official badge and demo server card | Untested | In 0.12.1-b; not yet checked against the live signed list |
-| Optional diagnostics on the official server (off unless you say yes) | Fixed on dev | On dev (protocol 19); tested in game against a local server marked official for the test; not yet on the live demo server. See [PRIVACY.md](../PRIVACY.md#optional-diagnostics-official-server-only) |
+| Optional diagnostics on the official server (off unless you say yes) | Fixed in 0.13.0-b | On dev (protocol 19); tested in game against a local server marked official for the test; not yet on the live demo server. See [PRIVACY.md](../PRIVACY.md#optional-diagnostics-official-server-only) |
 | Identity key pair, encrypted connection, server key pinning | Working | |
 
 ## Hosting
