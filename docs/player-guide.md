@@ -163,16 +163,17 @@ All traffic between you and the server is **encrypted**.
 
 ## 5. Nations
 
-On your first join you either **found your own nation** (name, colour and an optional password) or **join an existing
-one**. Both are equal ways to play. You cannot change nation yourself afterwards; only the server owner can move you,
+On your first join you either **found your own nation** (name, colour, and who can join: anyone, or only players with
+your password) or **join an existing one**. Both are equal ways to play. You cannot change nation yourself afterwards; only the server owner can move you,
 and a founder can remove members from their nation.
 
-- **Locked nations.** A founder can lock their nation with a password, so only friends they give it to can join, or open
-  it to everyone, at any time from **Manage my nation...** in the Administration building. Joining a locked nation asks
+- **Founder controls**, any time from **Manage my nation...** in the Administration building: rename, change the colour,
+  lock the nation with a password (only friends you give it to can join) or open it to everyone, remove members, and
+  hand the nation to another member. Joining a locked nation asks
   for the password. The server keeps only a hash of it: nobody, the server owner included, can read it. Locking does not
   remove anyone already in.
-- **Removing a member** (founder only, same window): they keep their ships and astronauts and can found or join another
-  nation. Lock the nation first if they should not be able to join it again.
+- **Removing a member:** they keep their ships and astronauts and can found or join another nation, but not yours again
+  until you let them back in (same window).
 
 The choice pops up the first time you reach the Space Center without a nation (*Later* puts it off). Your nation,
 everyone online and the space-race board are in the **Administration building**, in the panel on the right of the

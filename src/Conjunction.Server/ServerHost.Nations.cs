@@ -120,6 +120,7 @@ namespace Conjunction.Server
                 string key = NationKeyOf(nation);
                 if (key == null) return "No nation called " + nation;
                 if (string.Equals(k.Nation, key, StringComparison.OrdinalIgnoreCase)) return stored + " is already in " + key + ".";
+                Universe.Nations[key].Barred?.RemoveAll(x => string.Equals(x, stored, StringComparison.OrdinalIgnoreCase));
                 string why = JoinNation(stored, key, null, null, true);
                 if (why != null) return why;
                 Log(by + " moved " + stored + " to " + key);
@@ -139,6 +140,7 @@ namespace Conjunction.Server
             pw = pw ?? "";
             if (NationOf(c.Name).Length > 0) return JoinNation(c.Name, name, color, flag, false); // refused: already in one
             string key = NationKeyOf(name);
+            if (key != null && IsBarred(Universe.Nations[key], c.Name)) return "You were removed from " + key + ". Only its founder can let you back in.";
             bool locked = key != null && !string.IsNullOrEmpty(Universe.Nations[key].JoinHash);
             if (locked || (key == null && pw.Length > 0))
             {
@@ -178,6 +180,8 @@ namespace Conjunction.Server
                     if (string.Equals(who, c.Name, StringComparison.OrdinalIgnoreCase)) return "You cannot remove yourself.";
                     var before = VisibleNow();
                     Universe.Players[who].Nation = "";
+                    if (n.Barred == null) n.Barred = new List<string>();
+                    if (!IsBarred(n, who)) n.Barred.Add(who);
                     Log(c.Name + " removed " + who + " from " + key);
                     SendFeed(who + " was removed from " + key + " by its founder", FeedKind.Nation);
                     AfterNationChange(before, null, null, new List<string> { who });
@@ -199,8 +203,43 @@ namespace Conjunction.Server
                     SendFeedTo(c, pw.Length == 0 ? key + " is open: anyone can join." : key + " is locked: new members need the password.", FeedKind.Nation);
                     return null;
                 }
+                case NationOp.Rename:
+                {
+                    string to = (arg ?? "").Trim();
+                    if (NationKeyOf(to) == key && to != key) return RenameNation(key, to, c.Name); // a change of case
+                    string bad = BadNationName(to) ?? BlockedNationName(to); if (bad != null) return bad;
+                    return RenameNation(key, to, c.Name);
+                }
+                case NationOp.Color: return SetNationColor(key, arg, c.Name);
+                case NationOp.Transfer:
+                {
+                    string who = null;
+                    foreach (var m in MembersOf(key)) if (string.Equals(m, (arg ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) who = m;
+                    if (who == null) return (arg ?? "") + " is not in " + key + ".";
+                    if (string.Equals(who, c.Name, StringComparison.OrdinalIgnoreCase)) return "You already lead " + key + ".";
+                    n.Founder = who;
+                    Log(c.Name + " handed " + key + " to " + who);
+                    SendFeed(who + " now leads " + key, FeedKind.Nation);
+                    SaveUniverse(); SendNations(null);
+                    return null;
+                }
+                case NationOp.LetBack:
+                {
+                    int gone = n.Barred == null ? 0 : n.Barred.RemoveAll(x => string.Equals(x, (arg ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
+                    if (gone == 0) return (arg ?? "") + " was not removed from " + key + ".";
+                    Log(c.Name + " let " + arg + " back into " + key);
+                    SaveUniverse(); SendNations(null);
+                    SendFeedTo(c, (arg ?? "").Trim() + " can join " + key + " again.", FeedKind.Nation);
+                    return null;
+                }
                 default: return "Unknown nation action.";
             }
+        }
+
+        private static bool IsBarred(Nation n, string player)
+        {
+            if (n.Barred != null) foreach (var b in n.Barred) if (string.Equals(b, player, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
         }
 
         /// <summary>Admin: open a locked nation to everyone (the password itself is never readable, only its hash is kept).</summary>

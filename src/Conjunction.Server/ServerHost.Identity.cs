@@ -256,7 +256,7 @@ namespace Conjunction.Server
                 if (changed) v.Dirty = true;
             }
             foreach (var k in Universe.Kerbals.Values) if (isOld(k.Owner)) k.Owner = to;
-            foreach (var n in Universe.Nations.Values) if (isOld(n.Founder)) n.Founder = to;
+            foreach (var n in Universe.Nations.Values) { if (isOld(n.Founder)) n.Founder = to; if (n.Barred != null) for (int i = 0; i < n.Barred.Count; i++) if (isOld(n.Barred[i])) n.Barred[i] = to; }
             foreach (var f in Universe.Firsts) if (isOld(f.Player)) f.Player = to;
             bool bans = false; foreach (var b in Bans.Bans) if (isOld(b.Name)) { b.Name = to; bans = true; }
             if (bans) SaveBans();

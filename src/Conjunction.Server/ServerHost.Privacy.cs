@@ -40,7 +40,10 @@ namespace Conjunction.Server
             foreach (var kr in Universe.Kerbals.Values)
                 if (string.Equals(kr.Owner, real, StringComparison.OrdinalIgnoreCase)) { kr.Owner = ForgottenOwner; kerbals++; }
             foreach (var n in Universe.Nations.Values)
+            {
                 if (string.Equals(n.Founder, real, StringComparison.OrdinalIgnoreCase)) n.Founder = ForgottenOwner;
+                n.Barred?.RemoveAll(b => string.Equals(b, real, StringComparison.OrdinalIgnoreCase));
+            }
             foreach (var f in Universe.Firsts)
                 if (string.Equals(f.Player, real, StringComparison.OrdinalIgnoreCase)) f.Player = ForgottenOwner;
             SaveUniverse();

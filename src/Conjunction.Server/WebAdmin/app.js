@@ -301,7 +301,8 @@
       const n = await api("/api/nations");
       const rows = n.nations.map((x) => {
         const sw = h("span", { class: "swatch" }); sw.style.background = /^#[0-9a-fA-F]{6}$/.test(x.color) ? x.color : "#fff";
-        return h("tr", null, h("td", null, sw, h("b", { text: x.name }), x.locked ? h("div", { class: "muted", text: "password locked" }) : null), h("td", { text: x.members.join(", ") || "-" }),
+        return h("tr", null, h("td", null, sw, h("b", { text: x.name }), x.locked ? h("div", { class: "muted", text: "password locked" }) : null),
+          h("td", null, x.members.join(", ") || "-", x.removed && x.removed.length ? h("div", { class: "muted", text: "removed by the founder: " + x.removed.join(", ") }) : null),
           h("td", { class: "mono", text: x.funds == null ? "not started" : fmtNum(x.funds) }), h("td", { class: "mono", text: fmtNum(x.science) }),
           h("td", { class: "mono", text: fmtNum(x.reputation) }), h("td", { class: "mono", text: x.techs }), h("td", { class: "mono", text: fmtNum(x.vessels) }),
           h("td", { text: x.founder }), h("td", { text: fmtDate(x.founded) }),
@@ -876,7 +877,7 @@
     let list;
     try { list = (await api("/api/nations")).nations; } catch (e) { toast(e.message, true); return; }
     const options = list.map((x) => ({ value: x.name, text: x.name })).concat([{ value: "", text: "No nation" }]);
-    const v = await ask("Nation of " + name, "Moves the player into another nation, or out of theirs. Their funds, science and research become the new nation's (or their own, with no nation).", [{ label: "Nation", options, value: current || "" }], "Move");
+    const v = await ask("Nation of " + name, "Moves the player into another nation, or out of theirs (also if its founder removed them). Their funds, science and research become the new nation's (or their own, with no nation).", [{ label: "Nation", options, value: current || "" }], "Move");
     if (v) act("/api/players/nation", { name, nation: v[0] }, v[0] ? name + " moved to " + v[0] : name + " has no nation now");
   }
   async function renameNation(x) {

@@ -860,6 +860,16 @@ namespace Conjunction.Shared
                         int l = r.GetInt();
                         for (int i = 0; i < l && i < 4096 && r.AvailableBytes > 0; i++) { string nn = r.GetString(64); bool locked = r.GetBool(); NationInfo ni; if (Nations.TryGetValue(nn, out ni)) ni.Locked = locked; }
                     }
+                    // trailing block 2 (removed players): count, then name + list of names per nation
+                    if (r.AvailableBytes >= 4)
+                    {
+                        int l = r.GetInt();
+                        for (int i = 0; i < l && i < 4096 && r.AvailableBytes > 0; i++)
+                        {
+                            string nn = r.GetString(64); int b = r.GetInt(); NationInfo ni; Nations.TryGetValue(nn, out ni);
+                            for (int k = 0; k < b && k < 4096 && r.AvailableBytes > 0; k++) { string who = r.GetString(64); if (ni != null) ni.Barred.Add(who); }
+                        }
+                    }
                     break;
                 }
                 case MsgType.PlayerScenario:

@@ -1221,6 +1221,12 @@ namespace Conjunction.Server
             foreach (var kv in Universe.Players) if ((kv.Value.Nation ?? "").Length > 0) { _writer.Put(kv.Key); _writer.Put(kv.Value.Nation); }
             _writer.Put(shown); // trailing: which nations are locked (older clients stop before it)
             foreach (var kv in Universe.Nations) { if (kv.Key.StartsWith("~")) continue; _writer.Put(kv.Key); _writer.Put(!string.IsNullOrEmpty(kv.Value.JoinHash)); }
+            _writer.Put(shown); // trailing block 2: players each founder removed
+            foreach (var kv in Universe.Nations)
+            {
+                if (kv.Key.StartsWith("~")) continue;
+                var b = kv.Value.Barred ?? new List<string>(); _writer.Put(kv.Key); _writer.Put(b.Count); foreach (var w in b) _writer.Put(w);
+            }
             if (to != null) to.Peer.Send(_writer, DeliveryMethod.ReliableOrdered);
             else foreach (var c in _conns.Values) c.Peer.Send(_writer, DeliveryMethod.ReliableOrdered);
         }

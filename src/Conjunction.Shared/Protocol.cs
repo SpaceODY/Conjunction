@@ -105,7 +105,7 @@ namespace Conjunction.Shared
         DiagUpload = 61,     // C->S reliable: format, kind ("log"/"trace"), int length + deflated scrubbed text. Official servers only
         DiagDelete = 62,     // C->S reliable: delete everything this player's identity key sent here
         DiagReply = 63,      // S->C reliable: DiagResult, long value
-        NationManage = 64,   // C->S reliable: byte op (NationOp), string arg. Founder only: kick a member, set or clear the join password
+        NationManage = 64,   // C->S reliable: byte op (NationOp), string arg. Founder only: remove a member, join password, rename, colour, hand over, let back in
         Reference = 60       // C->S reliable: int length + deflated JSON {partsHash, parts[], techs{id:cost}} once per entering (limits.md anti-exploit); older servers ignore it
     }
 
@@ -374,13 +374,15 @@ namespace Conjunction.Shared
 
     /// <summary>M7: a nation (team). Progression, permissions and the space race are per nation.</summary>
     /// <summary>NationManage operations (founder only).</summary>
-    public enum NationOp : byte { Kick = 0, SetPassword = 1 }
+    public enum NationOp : byte { Kick = 0, SetPassword = 1, Rename = 2, Color = 3, Transfer = 4, LetBack = 5 }
 
     public sealed class NationInfo
     {
         public string Name = "", Color = "#ffffff", Flag = "", Founder = "";
         /// <summary>Joining needs the password the founder set (Nations trailing block; older servers: always false).</summary>
         public bool Locked;
+        /// <summary>Players the founder removed, who may not join again until let back in (Nations trailing block 2).</summary>
+        public List<string> Barred = new List<string>();
         public const int MaxPasswordLength = 64;
         /// <summary>The 8 colours offered when founding a nation.</summary>
         public static readonly string[] Palette = { "#e6194b", "#3cb44b", "#ffe119", "#4363d8", "#f58231", "#911eb4", "#46f0f0", "#f032e6" };

@@ -104,7 +104,7 @@ namespace Conjunction.Server
                 int vessels = 0; foreach (var v in _vessels.Values) if (string.Equals(v.Nation, kv.Key, StringComparison.OrdinalIgnoreCase)) vessels++;
                 list.Add(new
                 {
-                    name = kv.Key, color = n.Color, founder = n.Founder, founded = n.FoundedUtc, members, vessels, locked = !string.IsNullOrEmpty(n.JoinHash),
+                    name = kv.Key, color = n.Color, founder = n.Founder, founded = n.FoundedUtc, members, vessels, locked = !string.IsNullOrEmpty(n.JoinHash), removed = n.Barred ?? new List<string>(),
                     funds = double.IsNaN(n.Funds) ? (double?)null : n.Funds, science = n.Science, reputation = n.Reputation,
                     techs = n.Techs.Count, progress = n.Progress.Count
                 });

@@ -8,8 +8,7 @@ namespace Conjunction
     /// <summary>
     /// The nation choice as a stock popup (ui.md "Administration building"): pops up by itself once per connection when a player with
     /// no nation reaches the Space Center, and from the Administration panel's "Choose your nation..." button. Found a nation
-    /// (listed first: name, colour picker with hue / saturation / brightness sliders, live swatch, hex field, preset row, optional join
-    /// password) or join one (a locked one asks for its password); each asks for
+    /// (listed first: name, colour picker with hue / saturation / brightness sliders, live swatch, hex field, preset row, required "who can join" choice: anyone or a password) or join one (a locked one asks for its password); each asks for
     /// confirmation because the choice is permanent. The server checks a new name against the word filter and the host's blocklist
     /// and normalises the colour (NationInfo.NormalizeColor); a refusal comes back as FeedKind.NationRefused and this popup stays open.
     /// </summary>
@@ -18,6 +17,7 @@ namespace Conjunction
         public static ClientSession Session;
         private static PopupDialog _dlg, _confirm;
         private static string _name = "", _pw = "", _joinPw = "";
+        private static int _access = -1; // founding: -1 not chosen yet, 0 anyone may join, 1 password
         private static int _nationsShown = -1;
         private static float _h = 0.98f, _s = 0.75f, _v = 0.9f;   // picker state (HSV); starts on the first preset's red
         private static string _hex = "";
@@ -74,13 +74,18 @@ namespace Conjunction
             foreach (var pc in Presets) { string c = pc; row.Add(new DialogGUIButton(PresetSprite(c), () => SetHex(c), 26, 26, false)); }
             items.Add(new DialogGUIHorizontalLayout(false, false, 3, new RectOffset(), TextAnchor.MiddleLeft, row.ToArray()));
             items.Add(new DialogGUILabel("<color=#9aa4ad><size=11>Dark colours are lightened a little so the name stays readable on the dark screens.</size></color>", W, 18));
-            var pwIn = new DialogGUITextInput(_pw, false, NationInfo.MaxPasswordLength, t => { _pw = t ?? ""; return _pw; }, W - 160, 28);
+            // who may join: a required choice when founding (changeable later in Manage my nation...)
             items.Add(new DialogGUIHorizontalLayout(false, false, 4, new RectOffset(), TextAnchor.MiddleLeft,
-                new DialogGUILabel("Password", 70, 28), pwIn, new DialogGUILabel("<color=#9aa4ad>(optional)</color>", 80, 28)));
-            items.Add(new DialogGUILabel("<color=#9aa4ad><size=11>With a password only friends you give it to can join. Leave it empty to let anyone join. You can change this later in the Administration building.</size></color>", W, 30));
+                new DialogGUILabel("Who can join", 90, 28),
+                new DialogGUIToggleButton(() => _access == 0, "Anyone", on => { if (on) _access = 0; }, (W - 100) / 2, 28),
+                new DialogGUIToggleButton(() => _access == 1, "Only with a password", on => { if (on) _access = 1; }, (W - 100) / 2, 28)));
+            var pwIn = new DialogGUITextInput(_pw, false, NationInfo.MaxPasswordLength, t => { _pw = t ?? ""; return _pw; }, W - 100, 28);
+            items.Add(new DialogGUIHorizontalLayout(false, false, 4, new RectOffset(), TextAnchor.MiddleLeft,
+                new DialogGUILabel(() => _access == 1 ? "Password" : "<color=#9aa4ad>Password</color>", 90, 28), pwIn));
+            items.Add(new DialogGUILabel("<color=#9aa4ad><size=11>Pick one. With a password (4+ characters) only friends you give it to can join. As founder you can change this, the name and the colour, remove members or hand the nation over at any time, in the Administration building.</size></color>", W, 44));
             items.Add(new DialogGUIButton(() => "Found " + (Name.Length > 0 ? "<color=" + Col + ">" + ClientSession.Plain(Name) + "</color>" : "nation"),
-                () => { string n = Name, c = Col, pw = _pw; Confirm("Found " + n, "Found the nation " + n + (pw.Length > 0 ? ", locked with your password" : ", open to anyone") + "? You lead it, and you cannot change nation later.", "Found", () => { Session.SendNationJoin(n, c, "", pw); _pw = ""; }, false); },
-                () => Hashing.IsValidName(Name) && !Session.Nations.ContainsKey(Name) && (_pw.Length == 0 || _pw.Length >= 4), W, 30, false));
+                () => { string n = Name, c = Col, pw = _access == 1 ? _pw : ""; Confirm("Found " + n, "Found the nation " + n + (pw.Length > 0 ? ", locked with your password" : ", open to anyone") + "? You lead it, and you cannot change nation later.", "Found", () => { Session.SendNationJoin(n, c, "", pw); _pw = ""; }, false); },
+                () => Hashing.IsValidName(Name) && !Session.Nations.ContainsKey(Name) && (_access == 0 || (_access == 1 && _pw.Length >= 4)), W, 30, false));
             var list = new List<NationInfo>(Session.Nations.Values);
             list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
             _nationsShown = Session.Nations.Count;
@@ -93,8 +98,8 @@ namespace Conjunction
                     int members = 0; foreach (var kv in Session.PlayerNations) if (string.Equals(kv.Value, n.Name, StringComparison.OrdinalIgnoreCase)) members++;
                     string nm = n.Name;
                     items.Add(new DialogGUIHorizontalLayout(false, false, 4, new RectOffset(), TextAnchor.MiddleLeft,
-                        new DialogGUILabel(NationView.Tag(nm) + "<color=#9aa4ad>  " + members + (members == 1 ? " member" : " members") + (n.Locked ? ", password" : "") + "</color>", W - 90, 28),
-                        new DialogGUIButton("Join", () => { if (n.Locked) AskPassword(nm); else Confirm("Join " + nm, "Join " + nm + "? You share its career, funds and science, and you cannot change nation later.", "Join", () => Session.SendNationJoin(nm, "", "")); }, 80, 28, false)));
+                        new DialogGUILabel(NationView.Tag(nm) + "<color=#9aa4ad>  " + members + (members == 1 ? " member" : " members") + (n.Locked ? ", password" : "") + (Removed(n) ? ", you were removed" : "") + "</color>", W - 90, 28),
+                        new DialogGUIButton("Join", () => { if (n.Locked) AskPassword(nm); else Confirm("Join " + nm, "Join " + nm + "? You share its career, funds and science, and you cannot change nation later.", "Join", () => Session.SendNationJoin(nm, "", "")); }, () => !Removed(n), 80, 28, false)));
                 }
             }
             items.Add(new DialogGUISpace(6));
@@ -132,6 +137,12 @@ namespace Conjunction
             if (_confirm != null) { _confirm.onDestroy.AddListener(() => _confirm = null); Mask(input); }
         }
 
+        private static bool Removed(NationInfo n)
+        {
+            foreach (var b in n.Barred) if (string.Equals(b, Session.MyName, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
         public static void Close() { if (_dlg != null) { var d = _dlg; _dlg = null; d.Dismiss(); } }
 
         private static string Name { get { return (_name ?? "").Trim(); } }
@@ -139,7 +150,7 @@ namespace Conjunction
         private static string Col { get { return NationInfo.NormalizeColor(Raw) ?? "#ffffff"; } }
         private static string Raw { get { return "#" + ColorUtility.ToHtmlStringRGB(Color.HSVToRGB(_h, _s, _v)).ToLowerInvariant(); } }
         // presets: the old 8-colour palette plus white and grey, as small colour buttons
-        private static readonly string[] Presets = { "#e6194b", "#f58231", "#ffe119", "#3cb44b", "#46f0f0", "#4363d8", "#911eb4", "#f032e6", "#ffffff", "#a9a9a9" };
+        internal static readonly string[] Presets = { "#e6194b", "#f58231", "#ffe119", "#3cb44b", "#46f0f0", "#4363d8", "#911eb4", "#f032e6", "#ffffff", "#a9a9a9" };
 
         private static Color ColorOf(string hex) { Color c; return ColorUtility.TryParseHtmlString(hex, out c) ? c : Color.white; }
 
@@ -150,7 +161,7 @@ namespace Conjunction
                 new DialogGUISlider(get, 0f, 1f, false, 250, 22, f => set(f)));
         }
 
-        private static Sprite PresetSprite(string hex)
+        internal static Sprite PresetSprite(string hex)
         {
             Sprite sp;
             if (_presetSprites.TryGetValue(hex, out sp) && sp != null) return sp;
