@@ -452,7 +452,9 @@ namespace Conjunction.Launcher.Sync
                 else
                 {
                     Regex re = findRe != null ? SafeRegex(findRe) : null;
-                    Func<string, bool> hit = p => re != null ? re.IsMatch(p) : Last(p) == find;
+                    // CKAN: "find" names the path's last segments, so "Scatterer/config" matches .../Scatterer/config (Scatterer-config)
+                    string fn = find?.Replace('\\', '/').Trim('/');
+                    Func<string, bool> hit = p => re != null ? re.IsMatch(p) : p == fn || p.EndsWith("/" + fn, StringComparison.Ordinal);
                     root = dirs.Where(hit).Concat(matchFiles ? files.Where(hit) : Enumerable.Empty<string>())
                         .OrderBy(p => p.Count(c => c == '/')).ThenBy(p => p, StringComparer.Ordinal).FirstOrDefault();
                     if (root == null) throw new InvalidDataException(m + ": the download has no " + (find ?? findRe) + ".");
