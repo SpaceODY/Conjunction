@@ -23,6 +23,28 @@ namespace Conjunction.Shared
         /// <summary>ScenarioNewGameIntro fields that mark each first-visit intro (KSC with Gene, VAB/SPH, Tracking Station) as seen.</summary>
         public static readonly string[] IntroFlags = { "kscComplete", "editorComplete", "tsComplete" };
 
+        /// <summary>Part name the 1.8 control-surface craft upgrade (v180_ModuleControlSurface.GetBaseModule) looks up: in a
+        /// craft file the node's "part" value up to its first '_' ("elevon1_4290000000" -> "elevon1"), in a save the "name"
+        /// value. Stock throws when a craft "part" value has no '_'; here the whole value is used instead.</summary>
+        public static string UpgradePartName(string partValue, string nameValue, bool craft)
+        {
+            if (!craft) return nameValue;
+            if (partValue == null) return null;
+            int u = partValue.IndexOf('_');
+            return u < 0 ? partValue : partValue.Substring(0, u);
+        }
+
+        /// <summary>Index of the module the 1.8 control-surface upgrade should use: stock wants a module whose type is named
+        /// exactly "ModuleControlSurface", searched from the end. Mods that swap in a subclass (Atmosphere Autopilot's
+        /// SyncModuleControlSurface) leave none, and stock then throws, so every pre-1.8 craft with a control surface
+        /// (most stock planes) fails to load. Falls back to the last module that is a control surface; -1 if none.</summary>
+        public static int ControlSurfaceIndex(IList<string> typeNames, IList<bool> isControlSurface)
+        {
+            for (int i = typeNames.Count - 1; i >= 0; i--) if (typeNames[i] == "ModuleControlSurface") return i;
+            for (int i = isControlSurface.Count - 1; i >= 0; i--) if (isControlSurface[i]) return i;
+            return -1;
+        }
+
         /// <summary>The one line logged at load.</summary>
         public static string LoadLine(IList<string> on, IList<string> failed)
         {

@@ -18,6 +18,8 @@ namespace Conjunction
     /// - First-visit intros (ScenarioNewGameIntro: KSC, VAB/SPH, Tracking Station) are marked seen and never set up.
     /// - The physics-warp warning dialog never shows.
     /// - Stock bug fix: selecting (TS) or targeting a vessel while patched conics are locked hid its map icon for good.
+    /// - Stock bug fix: pre-1.8 craft (most stock ships) failed to load when a mod swapped ModuleControlSurface for a subclass
+    ///   (Atmosphere Autopilot) or removed it (FAR): the 1.8 craft upgrade threw on the missing module.
     /// - The game keeps simulating while unfocused (Application.runInBackground), set at runtime only; settings.cfg is not written.
     /// </summary>
     public static class StockBehaviour
@@ -43,6 +45,20 @@ namespace Conjunction
                 else { h.Patch(att, prefix: new HarmonyMethod(typeof(StockBehaviour), nameof(AttachPrefix)), postfix: new HarmonyMethod(typeof(StockBehaviour), nameof(AttachPostfix))); on.Add("map icons kept on select"); }
             }
             catch (Exception e) { failed.Add("map icons kept on select"); Debug.LogError("[Conjunction] Stock hook map icons failed: " + e.Message); }
+            try
+            {
+                var t = AccessTools.TypeByName("SaveUpgradePipeline.v180_ModuleControlSurface");
+                var gb = t == null ? null : AccessTools.Method(t, "GetBaseModule");
+                var ca = t == null ? null : AccessTools.Method(t, "ConvertControlAuthority");
+                if (gb == null || ca == null) failed.Add("old craft load with control-surface mods");
+                else
+                {
+                    h.Patch(gb, postfix: new HarmonyMethod(typeof(StockBehaviour), nameof(BaseModulePostfix)));
+                    h.Patch(ca, prefix: new HarmonyMethod(typeof(StockBehaviour), nameof(ConvertAuthorityPrefix)));
+                    on.Add("old craft load with control-surface mods");
+                }
+            }
+            catch (Exception e) { failed.Add("old craft load with control-surface mods"); Debug.LogError("[Conjunction] Stock hook craft upgrade failed: " + e.Message); }
             _prevScale = AccessTools.Field(typeof(ActionGroupsFlightController), "previousTimeScale");
             _showPhyWarn = AccessTools.Field(typeof(TimeWarp), "showPhyWarpWarning");
             on.Add("run in background");
@@ -122,6 +138,30 @@ namespace Conjunction
         }
 
         public struct IconState { public bool Valid, Nodes; public OrbitRendererBase.DrawIcons Icons; }
+
+        // Stock bug with control-surface mods (IL-confirmed; seen on the demo server with Atmosphere Autopilot, 2026-12-06):
+        // loading a pre-1.8 craft runs v180_ModuleControlSurface, whose GetBaseModule wants a prefab module whose type is
+        // named exactly "ModuleControlSurface". AA replaces it with SyncModuleControlSurface (a subclass), FAR removes it;
+        // GetBaseModule returns null and ConvertControlAuthority throws, so the stock planes never load.
+        // Postfix: fall back to a subclass. Prefix: with no control surface at all, skip the conversion (nothing to convert to).
+        private static void BaseModulePostfix(ConfigNode __0, SaveUpgradePipeline.LoadContext __1, ref ModuleControlSurface __result)
+        {
+            if (__result != null || __0 == null) return;
+            try
+            {
+                string name = StockRules.UpgradePartName(__0.GetValue("part"), __0.GetValue("name"), __1 == SaveUpgradePipeline.LoadContext.Craft);
+                var info = name == null ? null : PartLoader.getPartInfoByName(name);
+                if (info == null || info.partPrefab == null) return;
+                var mods = info.partPrefab.Modules;
+                var names = new List<string>(); var cs = new List<bool>();
+                for (int i = 0; i < mods.Count; i++) { names.Add(mods[i].GetType().Name); cs.Add(mods[i] is ModuleControlSurface); }
+                int k = StockRules.ControlSurfaceIndex(names, cs);
+                if (k >= 0) __result = (ModuleControlSurface)mods[k];
+            }
+            catch (Exception e) { Debug.LogWarning("[Conjunction] Craft upgrade: control surface lookup failed: " + e.Message); }
+        }
+
+        private static bool ConvertAuthorityPrefix(ModuleControlSurface __1) => __1 != null;
 
         private static bool PWarpPrefix(TimeWarp __instance)
         {
