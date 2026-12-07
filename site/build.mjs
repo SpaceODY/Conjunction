@@ -226,7 +226,8 @@ function homeBody() {
         Each player can still time-warp on their own.</p>
         <p class="warn"><b>Early test beta: not ready for real play yet.</b> Two players' ships close together (docking, formation
         flying, handing control between players) are still buggy and laggy. Conjunction is published for testing and feedback only,
-        so please don't use it for a save you care about yet. <a href="https://github.com/SpaceODY/Conjunction/issues">Report bugs on GitHub</a>.</p>
+        so please don't use it for a save you care about yet. <a href="docs/status.html#known-issues">Known issues and what works</a> ·
+        <a href="https://github.com/SpaceODY/Conjunction/issues">Report bugs on GitHub</a>.</p>
         <div class="cta">
           <a class="btn primary" href="docs/getting-started.html">Get started</a>
           <a class="btn glass" href="docs/host-guide.html">Host a server</a>

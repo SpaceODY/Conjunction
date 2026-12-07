@@ -44,9 +44,6 @@ Anything not on the list gets a warning first: a mod that changes parts, vessels
 and if your vessel uses its parts the server says which of your mods they come from. Ground colliders that mods add
 (Parallax rocks and trees) are turned off while you are connected, unless the server says every player has the same mod.
 
-> **In testing:** the launcher ships with the first beta release. Until that release is out, Conjunction has to be
-> built from source ([building.md](dev/building.md)).
-
 ## 2. Start the game
 
 Start Conjunction from the **Conjunction launcher**: pick a server, let it check your mods, and it starts KSP for you

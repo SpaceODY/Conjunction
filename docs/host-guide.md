@@ -1,6 +1,6 @@
 # Server Host Guide
 
-*Describes the Conjunction server 0.12.x (network protocol 17). Items marked **Planned** or **In testing** are not in
+*Describes the Conjunction server 0.12.x (network protocol 18). Items marked **Planned** or **In testing** are not in
 the current build; see [status.md](status.md).*
 
 > **Beta.** Conjunction is pre-release. Expect changes between versions, and a server's universe may need to be reset
@@ -29,16 +29,15 @@ who keep it on.
 
 ## 1. What you need
 
-- A Windows or Linux x64 machine that stays on while people play. It does **not** need KSP: the server is a small
+- A Windows or Linux (x64 or arm64) machine that stays on while people play. It does **not** need KSP: the server is a small
   standalone program that never runs physics. A spare PC, a home server or a small VPS is enough.
 - The server program: `ConjunctionServer.exe` (Windows) or `ConjunctionServer` (Linux). Both are self-contained, so you
   do not need to install .NET.
 
-> **Planned:** release downloads. Until the first release, build the server from source
-> ([building.md](dev/building.md)).
->
-> **Planned:** a Linux arm64 build (Raspberry Pi class machines), and a move from .NET 8 to .NET 10. Neither changes
-> how you run the server.
+Download it from the [releases](https://github.com/SpaceODY/Conjunction/releases), or build it from source
+([building.md](dev/building.md)).
+
+> **Planned:** a move from .NET 8 to .NET 10. It doesn't change how you run the server.
 
 Everything the server keeps lives in its **data folder**, next to the program: `data/servers/main/` in the folder
 you extracted the server to (one subfolder per server; `main` for now), or whatever `--data <folder>` names. Replacing

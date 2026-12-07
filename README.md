@@ -3,7 +3,8 @@
 > [!WARNING]
 > **Early test beta: not ready for real play yet.** Two players' ships close together (docking, formation flying,
 > handing control between players) are still buggy and laggy. Conjunction is published for testing and feedback only,
-> so please don't use it for a save you care about yet. Bug reports are very welcome in [Issues](../../issues).
+> so please don't use it for a save you care about yet. See the [known issues](docs/status.md#known-issues); bug reports
+> are very welcome in [Issues](../../issues).
 
 **Conjunction is a free multiplayer mod and launcher for Kerbal Space Program 1 (version 1.12.5).** You and your friends play
 together in one shared game on a server: launch side by side, meet up in orbit, dock your ships, and build stations and
@@ -15,8 +16,10 @@ bases together. Each player can still time-warp on their own.
 | **Vessel permissions** | **Automatic mod sync** |
 | Choose which nations and players may see, dock with, fly or recover your ships and kerbals. The server enforces it. | Join any modded server and the launcher installs exactly the mods it needs, from their original sources, and swaps them when you switch. |
 
-> **Status: beta.** Download the latest release from [Releases](../../releases). The `dev` branch is ongoing work and may
-> be broken at any moment; `main` holds the released code. Bug reports and mod-support requests are welcome in [Issues](../../issues).
+> **Status: beta.** The latest release is **0.12.1-b** in [Releases](../../releases); `main` holds the released code. The
+> `dev` branch has fixes from the first two-player sessions that are not released yet, and may be broken at any moment.
+> [Feature status](docs/status.md) lists what works, what is fixed on `dev` only, what is untested and the known issues.
+> Bug reports and mod-support requests are welcome in [Issues](../../issues).
 >
 > **Beta:** Conjunction is pre-release. Expect changes between versions, and a server's universe may need to be reset
 > when you update. How it works underneath (physics authority, contact, time, the network protocol) is still
@@ -64,7 +67,7 @@ This README is the overview; the guides have the details.
 | Server hosts | [Server Host Guide](docs/host-guide.md): Windows and Linux, ports, playit.gg or Tailscale, config, web admin, mods, backups |
 | Developers | [Developer Docs](docs/dev/README.md) and [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Everyone | [Privacy](PRIVACY.md): what the game, servers and the public server list see |
-| Everyone | [Feature status](docs/status.md): what works today and what is coming |
+| Everyone | [Feature status](docs/status.md): what works, what is fixed on `dev` only, known issues and what is coming |
 
 ---
 
@@ -81,9 +84,9 @@ This README is the overview; the guides have the details.
 - Players within physics range (about 2.5 km) form a *bubble*. **The fastest PC in the bubble runs the physics for
   every vessel in it.** The others send their controls and see the result, so a slower PC never holds back a faster one.
 - Positions near other players are exchanged relative to each other, so small timing errors cost centimetres instead
-  of tens of metres. This is what makes docking and formation flight work.
+  of tens of metres. This is meant to keep docking and formation flight steady; it is still being tuned.
 - Roles never switch during contact: the player simulating a docking keeps that role until the vessels separate.
-- Works up close: docking and undocking, the Klaw, staging, EVA (jetpack, ladders, boarding), crew transfer, rovers,
+- Built for close range (testing only for now, see [known issues](docs/status.md#known-issues)): docking and undocking, the Klaw, staging, EVA (jetpack, ladders, boarding), crew transfer, rovers,
   planes side by side, Breaking Ground robotics and deployed science, with three or more players in one bubble.
 - Other players' engine plumes and effects are shown on your screen.
 - **Landed anchor:** a parked ship that nobody is driving is held in place, so planes, landers and bases never creep or
@@ -162,7 +165,7 @@ You need your own copy of KSP **1.12.5** and Windows 10 or 11. Download **Conjun
 up a KSP folder you choose, installs Conjunction, Harmony and ModuleManager, keeps your server list, checks your mods
 against each server, installs missing ones and starts KSP. Always start from the launcher.
 
-There are no release downloads yet (see Status). Steps: [Getting started](docs/getting-started.md). Reference:
+Download it from [Releases](../../releases). Steps: [Getting started](docs/getting-started.md). Reference:
 [The launcher and mods](docs/launcher.md).
 
 **Mod sync is powered by [CKAN](https://github.com/KSP-CKAN/CKAN)'s open mod index.** The launcher downloads each mod
@@ -171,7 +174,7 @@ files: a server sends only mod names and versions. Mods belong to their authors:
 
 ## Hosting a server
 
-1. Download the server for Windows or Linux x64 from a release, or [build it](#building-from-source). It needs no KSP.
+1. Download the server for Windows or Linux (x64 or arm64) from a [release](../../releases), or [build it](#building-from-source). It needs no KSP.
 2. Run `ConjunctionServer` once. It creates `config.json` and the universe in its data folder.
 3. Open the web admin page at http://127.0.0.1:7655/ (first password `admin`; set your own), or edit `config.json`.
 4. Players connect to your address on UDP port **7654**: port forwarding, a playit.gg UDP tunnel, or Tailscale.
@@ -217,6 +220,7 @@ See [Feature status](docs/status.md).
 
 ## Known limitations
 
+- Two-player close-range play is for testing only: see [known issues](docs/status.md#known-issues).
 - KSP 1.12.5 only. The launcher is Windows only.
 - Within a bubble, players who are not simulating see their controls take effect after a round trip to the simulating
   player (usually tens of milliseconds).

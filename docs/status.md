@@ -1,54 +1,88 @@
 # Feature status
 
-*Describes Conjunction 0.12.x (network protocol 17). Update this table first when a feature lands.*
+*Updated 2026-12-07. The latest release is **0.12.1-b** (network protocol 18). The `dev` branch holds fixes that are
+not in a release yet. Update this page first when a feature lands or a bug is found.*
 
 | State | Meaning |
 |---|---|
-| **Available** | In the current build and tested in game |
-| **In testing** | Built on a development branch; not yet in a release |
+| **Working** | In the 0.12.1-b release and tested in game |
+| **Fixed on dev** | Fixed and tested in game on `dev`; arrives with the next release |
+| **Untested** | Built, but not yet checked in game |
+| **Known issue** | Broken or unreliable right now |
 | **Planned** | Designed or agreed; not built yet |
+
+Testing in game is done by SpaceODY on test setups, including simulated lag. "Working" means it passed there, not
+that it has been through many real sessions.
+
+## Known issues
+
+Close-range play between two players (docking, formation flying, handing control between players) is **for testing
+only** in 0.12.1-b. The issues below came from the first two-player sessions.
+
+| Issue | State |
+|---|---|
+| Other player's plane stutters or jumps while both clocks differ ([#12](https://github.com/SpaceODY/Conjunction/issues/12)) | Fixed on dev |
+| A plane on the runway is hidden from a player who sat in the hangar ([#11](https://github.com/SpaceODY/Conjunction/issues/11)) | Fixed on dev |
+| Fast formation flight hands control to the other PC and lags ([#14](https://github.com/SpaceODY/Conjunction/issues/14)) | Fixed on dev: no hand-over inside an atmosphere |
+| Far-away ships drawn in the wrong place, such as under the ground ([#15](https://github.com/SpaceODY/Conjunction/issues/15)) | Fixed on dev |
+| Another player's time warp pulls your clock ([#16](https://github.com/SpaceODY/Conjunction/issues/16)) | Fixed on dev |
+| RCS and gauges as a guest on another player's ship ([#17](https://github.com/SpaceODY/Conjunction/issues/17)) | Fixed on dev |
+| Control does not follow the player aboard ([#19](https://github.com/SpaceODY/Conjunction/issues/19)) | Fixed on dev |
+| Undocking loses a half or docks it again; the wrong player owns a half | Fixed on dev (40 dock and undock cycles in a row) |
+| A guest's EVA kerbal jumps back to the ship, or one kerbal sits in two ships | Fixed on dev |
+| Jet engines flame out when control is handed back ([#13](https://github.com/SpaceODY/Conjunction/issues/13)) | Untested: fix on dev, not yet checked in game |
+| Part menu or steering lost after swapping control ([#18](https://github.com/SpaceODY/Conjunction/issues/18)) | Not reproduced in testing; waiting for a real session |
+| Planes in formation are drawn 12 to 21 m behind where they really are | Known issue |
+| After a second EVA from the same ship, a guest's kerbal cannot grab the ladder | Known issue |
 
 ## Gameplay
 
 | Feature | State | Notes |
 |---|---|---|
-| Shared persistent universe on a dedicated server | Available | |
-| Close-range physics: docking, Klaw, staging, EVA, crew transfer, rovers, planes | Available | |
-| 3 or more players in one physics bubble | Available | |
-| Breaking Ground robotics and deployed science | Available | |
-| Per-player time, ghosts and Sync | Available | Ghost markers for vessels under physics and a warning before Sync skips a manoeuvre node: Planned |
+| Shared persistent universe on a dedicated server | Working | |
+| Reconnect without leaving flight, desync repair, backups | Working | |
+| Close-range physics: one PC simulates the bubble | Working, testing only | Two-player play still has the issues above |
+| Docking and undocking between players | Working, testing only | More fixes on dev |
+| Formation flying | Known issue | Drawn 12 to 21 m behind; no hand-over in atmosphere on dev |
+| EVA near other players (jetpack, ladders, boarding), crew transfer | Working, testing only | Second-EVA ladder grab: known issue |
+| Klaw, staging, rovers, Breaking Ground robotics and deployed science | Working | |
+| 3 or more players in one bubble | Working | |
+| Vessel collisions setting (off: ships pass through each other) | Fixed on dev | New server setting |
+| Per-player time, ghosts and Sync | Working | |
+| Landed anchor (parked ships never creep) | Working | |
+| Nations, per-nation career, space-race board | Working | |
+| Vessel and astronaut permissions | Working | |
+| Restart Flight (replaces Revert) | Working | |
+| Chat (Global and Nation) | Working | Not moderated by SpaceODY |
+| Multiplayer in KSP's own screens (main menu, Administration building, Tracking Station, Esc menu) | Working | |
+| Ghost markers for ships under physics, a warning before Sync skips a manoeuvre node | Planned | |
 | Group warp ("warp with me") | Planned | |
-| Nations, per-nation career, space-race board | Available | |
-| Vessel and astronaut permissions | Available | Ownership transfer, per-nation defaults: Planned |
-| Reconnect without leaving flight, desync repair | Available | |
-| Restart Flight (replaces Revert) | Available | |
-| Landed anchor (parked ships never creep) | Available | *Base mode* for ships held while flown: Planned |
+| Ownership transfer, per-nation permission defaults | Planned | |
+| *Base mode* (ship held in place while flown) | Planned | |
 | Shared control of one vessel (pilot, engineer roles) | Planned | |
 | Air combat with BDArmory | Planned | BDArmory stays unsupported until then |
 
-## Players
+## Launcher
 
 | Feature | State | Notes |
 |---|---|---|
-| In-game Conjunction window (F8) | Available | |
-| Redesigned in-game window with tabs and toolbar button | In testing | Players, Mods, Log, Options |
-| Multiplayer in KSP's own screens | In testing | Main menu (Enter Universe, Return to Launcher), Administration building panel and nation popup, Sync beside time warp, vessel access in the part menu and Tracking Station, notices in the message app, Report an Issue in the Esc menu |
-| Privacy and your data (in-game) | In testing | Lists and deletes what Conjunction keeps on your PC |
-| Chat (Global and Nation tabs) | In testing | Not moderated by SpaceODY; offline swear-word filter (on by default, can be turned off), local mute, admin mute/kick, host blocklist |
-| Conjunction launcher: server list, mod check, start KSP | In testing | Will become the only way to start Conjunction |
-| Mod install through CKAN from the launcher | In testing | |
-| Identity as a key pair, encrypted connection, server key pinning | In testing (0.11) | See the Player Guide, *Your identity*; [dev/security.md](dev/security.md) |
-| Release downloads | Planned | Build from source until the first release |
+| Install, self-update with signed releases | Working | |
+| Public server list, saved servers, direct connect | Working | |
+| Join check and mod install through CKAN's index | Working | |
+| Server's dependencies not flagged as extras; no "Update mods" on every join ([#6](https://github.com/SpaceODY/Conjunction/issues/6), [#7](https://github.com/SpaceODY/Conjunction/issues/7)) | Fixed on dev | |
+| Loose .cfg files in Personal GameData ([#9](https://github.com/SpaceODY/Conjunction/issues/9)), leftover dependency folders ([#10](https://github.com/SpaceODY/Conjunction/issues/10)) | Fixed on dev | |
+| Pick several Personal mods and install them together ([#20](https://github.com/SpaceODY/Conjunction/issues/20)) | Fixed on dev | |
+| Official badge and demo server card | Untested | In 0.12.1-b; not yet checked against the live signed list |
+| Identity key pair, encrypted connection, server key pinning | Working | |
 
 ## Hosting
 
 | Feature | State | Notes |
 |---|---|---|
-| Windows and Linux x64 server | Available | |
-| Linux arm64 server | Planned | |
-| Web admin page | Available | |
-| Web admin redesign | In testing | |
-| Server modpack (`modpack.ckan`) | In testing | Arrives with the launcher |
+| Server for Windows and Linux (x64 and arm64) | Working | |
+| Web admin page | Working | |
+| Server modpack (`modpack.ckan`) | Working | |
+| Public server list | Working | |
 | Server on .NET 10 | Planned | Self-contained builds need no .NET install either way |
 | TCP fallback for networks that block UDP | Planned | |
 
@@ -59,9 +93,9 @@ working. See *What to expect* in the [README](../README.md#what-to-expect).
 
 | Mod | State |
 |---|---|
-| Stock KSP 1.12.5, Making History, Breaking Ground | Available |
+| Stock KSP 1.12.5, Making History, Breaking Ground | Working |
 | Harmony, ModuleManager | Required |
-| Kerbal Joint Reinforcement Continued (3.9.0.0) | Available: needed by every player when a server lists it; settings held at the mod's defaults |
-| FreeIVA (0.2.20.2) | Available: each player's own choice; needed by every player on a server that uses B9PartSwitch |
+| Kerbal Joint Reinforcement Continued (3.9.0.0) | Working: needed by every player when a server lists it; settings held at the mod's defaults |
+| FreeIVA (0.2.20.2) | Working: each player's own choice; needed by every player on a server that uses B9PartSwitch |
 | Scatterer, EVE, MechJeb, Kerbal Engineer Redux, Atmosphere Autopilot | Planned (tested first) |
 | Others | Request them in [Issues](https://github.com/SpaceODY/Conjunction/issues/new/choose) |

@@ -27,8 +27,6 @@ The badge at the top of this page is live. It shows **online** (with the number 
 If it says offline, nothing is wrong with your Conjunction: the server is down for now, so try again later or pick
 another server from the public list.
 
-> **Planned:** a demo server card in the launcher with the same status.
-
 ## How to tell it's really ours
 
 Anyone can name their server anything, so **don't go by the name.** In the launcher, the official server carries an
@@ -36,8 +34,9 @@ Anyone can name their server anything, so **don't go by the name.** In the launc
 you join, so another server can't copy it. Servers that aren't SpaceODY's can't use "Official" or "SpaceODY" in their
 names on the public list.
 
-> **Planned:** the **Official** badge in the launcher. Until it lands, the name rule above is what tells the official
-> server apart: only SpaceODY's server can be listed as "Conjunction Official Demo".
+> **In testing:** the badge and the demo server card shipped in 0.12.1-b but haven't been checked against the live
+> list yet. Until they are, the name rule above is what tells the official server apart: only SpaceODY's server can be
+> listed as "Conjunction Official Demo".
 
 ## Limits
 
