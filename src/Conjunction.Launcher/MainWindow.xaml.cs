@@ -556,6 +556,7 @@ namespace Conjunction.Launcher
         private async void StartJoin(ServerItem it)
         {
             _tidied = false;
+            UpdateConjunction(); // the launcher and its Conjunction.dll are a pair: catch up if KSP was running when the launcher started
             int seq = ++_joinSeq;
             _joining = it;
             JoinTitle.Text = "Joining " + it.Title;

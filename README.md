@@ -166,6 +166,10 @@ You need your own copy of KSP **1.12.5** and Windows 10 or 11. Download **Conjun
 up a KSP folder you choose, installs Conjunction, Harmony and ModuleManager, keeps your server list, checks your mods
 against each server, installs missing ones and starts KSP. Always start from the launcher.
 
+**Stay on the newest version.** The launcher tells you when a new release is out; press Update. The launcher and the
+Conjunction mod come as a pair, so updating the launcher also updates Conjunction in your KSP. Older versions may
+still join for now, but they miss fixes, and that will not always be true while Conjunction is in beta.
+
 Download it from [Releases](../../releases). Steps: [Getting started](docs/getting-started.md). Reference:
 [The launcher and mods](docs/launcher.md).
 
