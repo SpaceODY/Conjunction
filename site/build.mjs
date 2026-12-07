@@ -24,6 +24,7 @@ const NAV = [
   { group: 'Play', items: [
     { src: 'docs/player-guide.md', label: 'Player guide' },
     { src: 'docs/launcher.md', label: 'The launcher and mods' },
+    { src: 'docs/official-server.md', label: 'Official demo server' },
   ] },
   { group: 'Host', items: [
     { src: 'docs/host-guide.md', label: 'Server host guide' },
