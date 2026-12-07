@@ -38,6 +38,21 @@ namespace Conjunction
             Hook(h, AccessTools.Method(typeof(ActionGroupsFlightController), "ExitPanelActions"), nameof(ExitPanelPrefix), null, on, failed);
             Hook(h, AccessTools.Method(typeof(ScenarioNewGameIntro), "OnTutorialSetup"), nameof(IntroPrefix), "no first-visit intros", on, failed);
             Hook(h, AccessTools.Method(typeof(TimeWarp), "ShowPWarpWarning"), nameof(PWarpPrefix), "no physics-warp warning", on, failed);
+            _pauseField = AccessTools.Field(typeof(FlightDriver), "pause");
+            int guarded = 0;
+            foreach (var t in StockRules.UnpauseGuards)
+            {
+                string label = "unpause " + t[0] + "." + t[1];
+                try
+                {
+                    var m = _pauseField == null ? null : AccessTools.Method(AccessTools.TypeByName(t[0]), t[1]);
+                    if (m == null) { failed.Add(label); continue; }
+                    h.Patch(m, prefix: new HarmonyMethod(typeof(StockBehaviour), nameof(GuardPrefix)), finalizer: new HarmonyMethod(typeof(StockBehaviour), nameof(GuardFinalizer)));
+                    guarded++;
+                }
+                catch (Exception e) { failed.Add(label); Debug.LogError("[Conjunction] Stock hook " + label + " failed: " + e.Message); }
+            }
+            if (guarded > 0) on.Add("menus release their input lock");
             try
             {
                 var att = AccessTools.Method(typeof(Vessel), "AttachPatchedConicsSolver");
@@ -91,6 +106,21 @@ namespace Conjunction
             if (StockRules.ForSetPause(__0) == PauseDecision.RunStock) return true;
             InputLockManager.SetControlLock(ControlTypes.ALL_SHIP_CONTROLS | ControlTypes.TIMEWARP, "gamePause");
             return false;
+        }
+
+        // 0.12.0-b bug (demo server, 2026-12-07): Esc menu closed with Esc left flight controls locked. Stock code that
+        // unpauses only `if (FlightDriver.Pause)` (StockRules.UnpauseGuards) never ran SetPause(false) because we keep Pause
+        // false, so our "gamePause" lock stayed. While one of those methods runs, Pause reads true exactly when that lock is held.
+        private static FieldInfo _pauseField;
+        private static void GuardPrefix()
+        {
+            if (StockRules.PauseSeenByGuard(InputLockManager.GetControlLock("gamePause") != ControlTypes.None))
+                _pauseField.SetValue(null, true);
+        }
+        private static Exception GuardFinalizer(Exception __exception)
+        {
+            _pauseField.SetValue(null, false);   // the clock never pauses under Conjunction
+            return __exception;
         }
 
         private static bool PauseTimePrefix(ActionGroupsFlightController __instance, ref IEnumerator __result)

@@ -15,6 +15,21 @@ namespace Conjunction.Shared
         /// releases that lock and re-applies the current warp rate.</summary>
         public static PauseDecision ForSetPause(bool pause) => pause ? PauseDecision.SkipKeepInputLock : PauseDecision.RunStock;
 
+        /// <summary>Stock methods (type, method) that call SetPause(false) only `if (FlightDriver.Pause)` (IL, 1.12.5). Since Pause
+        /// stays false they never released the "gamePause" input lock: Esc to close the flight menu, closing a KSC facility,
+        /// closing KSPedia. While they run, Pause reads as PauseSeenByGuard.</summary>
+        public static readonly string[][] UnpauseGuards =
+        {
+            new[] { "PauseMenu", "Update" },
+            new[] { "KSP.UI.Screens.UISpaceCenter", "UnPause" },
+            new[] { "KSPAssets.KSPedia.KSPediaSpawner", "Hide" },
+            new[] { "KSPAssets.KSPedia.KSPedia", "OnClickClose" },
+            new[] { "KSPAssets.KSPedia.KSPedia", "OnBtnPauseFalse" },
+        };
+
+        /// <summary>What FlightDriver.Pause reads inside an UnpauseGuards method: paused exactly when our pause lock is held.</summary>
+        public static bool PauseSeenByGuard(bool pauseLockHeld) => pauseLockHeld;
+
         /// <summary>Time scale to restore when the in-flight action-group panel closes. Stock saves the rate when the panel
         /// opens and froze time meanwhile; we never freeze, so the rate now (warp may have changed) is the right one, unless
         /// something left it at 0, in which case the saved rate (or 1) wins so time can't stay stopped.</summary>
