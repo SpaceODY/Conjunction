@@ -235,7 +235,7 @@ function homeBody() {
     </section>
 
     <section class="keys" aria-label="Key features">
-      <div><b>Smooth docking</b><span>Physics replication built for close-range play: one PC simulates everything nearby, designed to keep docking and formation flying steady (still being tuned).</span></div>
+      <div><b>Smooth docking (still being tuned)</b><span>Physics replication built for close-range play: one PC simulates everything nearby, designed to keep docking and formation flying steady.</span></div>
       <div><b>Space race mode</b><span>Found a nation and race the others for the stock milestones, each with its own funds, science and tech tree.</span></div>
       <div><b>Vessel permissions</b><span>Choose which nations and players may see, dock with, fly or recover your ships and kerbals. The server enforces it.</span></div>
       <div><b>Automatic mod sync</b><span>Join any modded server and the launcher installs exactly the mods it needs, from their original sources, and swaps them when you switch.</span></div>
