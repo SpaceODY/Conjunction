@@ -451,8 +451,12 @@ namespace Conjunction.Server
                 }
                 case "POST /api/players/forget": return Done(() => _host.ForgetPlayer(Str(b, "name"), "web admin"));
                 case "POST /api/players/unban": return Done(() => _host.Unban(Str(b, "id").Length > 0 ? Str(b, "id") : Str(b, "name"), "web admin"));
-                case "POST /api/players/nation": return Done(() => _host.JoinNation(Str(b, "name"), Str(b, "nation").Trim(), null, null, true));
+                case "POST /api/players/nation": return Done(() => _host.AdminSetPlayerNation(Str(b, "name"), Str(b, "nation"), "web admin"));
                 case "POST /api/nations/race-reset": return Done(() => { _host.RaceReset(); return null; });
+                case "POST /api/nations/rename": return Done(() => _host.RenameNation(Str(b, "name"), Str(b, "to"), "web admin"));
+                case "POST /api/nations/color": return Done(() => _host.SetNationColor(Str(b, "name"), Str(b, "color"), "web admin"));
+                case "POST /api/nations/merge": return Done(() => _host.MergeNation(Str(b, "name"), Str(b, "into"), "web admin"));
+                case "POST /api/nations/delete": return Done(() => _host.DeleteNation(Str(b, "name"), "web admin"));
                 case "POST /api/vessels/remove": return Done(() => _host.AdminRemoveById(Str(b, "id")));
                 case "POST /api/vessels/restore": return Done(() => _host.AdminRestore(Str(b, "file")));
                 case "POST /api/vessels/reset-rules": return Done(() => _host.AdminResetRules(Str(b, "id")));

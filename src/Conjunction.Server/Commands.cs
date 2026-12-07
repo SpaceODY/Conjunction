@@ -10,7 +10,7 @@ namespace Conjunction.Server
     public static class Commands
     {
         public const string Help = "Commands: players, vessels, kick <player> [reason], ban <player> [reason], unban <player>, bans, " +
-            "nation <player> <nation>, remove <n>, backup, repairs, race-reset, wipe-vessels, kerbals, limits, clone <n>, nudge <n>, reset-reference, " +
+            "nation <player> <nation>, nation-leave <player>, nation-rename <old> > <new>, nation-merge <from> > <into>, nation-color <nation> #rrggbb, nation-delete <nation>, remove <n>, backup, repairs, race-reset, wipe-vessels, kerbals, limits, clone <n>, nudge <n>, reset-reference, " +
             "admin-password <new>, identities, rename <player> <new name>, release <player>, mute <player> [minutes] [reason], unmute <player>, chat, notice <text>, stop";
 
         /// <summary>Run one command line. Returns false for stop / exit / quit (the caller stops the server).</summary>
@@ -39,7 +39,24 @@ namespace Conjunction.Server
                 {
                     // nation <player> <nation>: move a player to an existing nation (names are matched case-insensitively)
                     var parts = rest.Split(new[] { ' ' }, 2);
-                    say(parts.Length < 2 ? "  nation <player> <nation>" : "  " + (host.JoinNation(parts[0], parts[1].Trim(), null, null, true) ?? "moved"));
+                    say(parts.Length < 2 ? "  nation <player> <nation>" : "  " + (host.AdminSetPlayerNation(parts[0], parts[1], "console") ?? "moved"));
+                    break;
+                }
+                case "nation-leave": say("  " + (rest.Length == 0 ? "nation-leave <player>" : host.AdminSetPlayerNation(rest, "", "console") ?? "done")); break;
+                case "nation-delete": say("  " + (rest.Length == 0 ? "nation-delete <nation>" : host.DeleteNation(rest, "console") ?? "deleted")); break;
+                case "nation-rename": case "nation-merge":
+                {
+                    // nation-rename <old> > <new>, nation-merge <from> > <into>: names may hold spaces, so ">" separates them
+                    int gt = rest.IndexOf('>');
+                    if (gt < 0) { say("  " + cmd + (cmd == "nation-rename" ? " <old name> > <new name>" : " <from> > <into>")); break; }
+                    string x = rest.Substring(0, gt).Trim(), y = rest.Substring(gt + 1).Trim();
+                    say("  " + ((cmd == "nation-rename" ? host.RenameNation(x, y, "console") : host.MergeNation(x, y, "console")) ?? "done"));
+                    break;
+                }
+                case "nation-color":
+                {
+                    int sp2 = rest.LastIndexOf(' ');
+                    say("  " + (sp2 < 0 ? "nation-color <nation> #rrggbb" : host.SetNationColor(rest.Substring(0, sp2), rest.Substring(sp2 + 1), "console") ?? "done"));
                     break;
                 }
                 case "kick": case "ban":

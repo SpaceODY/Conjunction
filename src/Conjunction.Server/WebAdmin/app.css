@@ -248,7 +248,8 @@ dialog::backdrop { background: rgba(6,9,13,.6); }
 dialog h2 { font: 300 24px/1.2 var(--display); margin: 0 0 10px; }
 dialog p { margin: 0 0 8px; }
 dialog label { display: block; margin-top: 16px; color: var(--muted); font-size: 13px; }
-dialog input { width: 100%; margin-top: 6px; }
+dialog input, dialog select { width: 100%; margin-top: 6px; }
+dialog input[type=color] { height: 40px; padding: 4px; cursor: pointer; }
 dialog .row { margin-top: 24px; justify-content: flex-end; }
 dialog:has(.ban-form) { width: min(560px, calc(100vw - 32px)); }
 .ban-form .label { color: var(--muted); font-size: 13px; margin: 18px 0 4px; }

@@ -179,14 +179,21 @@
   }
   function ask(title, text, fields, confirmText, danger) {
     return new Promise((resolve) => {
-      const inputs = (fields || []).map((f) => h("label", null, f.label, h("input", { type: f.type || "text", value: f.value || "", placeholder: f.placeholder || "" })));
+      const inputs = (fields || []).map((f) => {
+        if (f.options) {
+          const sel = h("select", null, f.options.map((o) => h("option", { value: o.value, text: o.text })));
+          sel.value = f.value || (f.options[0] ? f.options[0].value : "");
+          return h("label", null, f.label, sel);
+        }
+        return h("label", null, f.label, h("input", { type: f.type || "text", value: f.value || "", placeholder: f.placeholder || "" }));
+      });
       const ok = h("button", { class: danger ? "danger" : "primary", type: "submit" }, confirmText || "OK");
       const cancel = h("button", { type: "button" }, "Cancel");
       const form = h("form", { method: "dialog" }, h("h2", { text: title }), text ? h("p", { class: "muted", text }) : null, inputs, h("div", { class: "row" }, cancel, ok));
       const d = h("dialog", null, form);
       document.body.append(d);
       cancel.addEventListener("click", () => { d.close(); d.remove(); resolve(null); });
-      form.addEventListener("submit", (e) => { e.preventDefault(); const v = inputs.map((l) => l.querySelector("input").value); d.close(); d.remove(); resolve(v); });
+      form.addEventListener("submit", (e) => { e.preventDefault(); const v = inputs.map((l) => l.querySelector("input, select").value); d.close(); d.remove(); resolve(v); });
       d.addEventListener("cancel", () => { d.remove(); resolve(null); });
       d.showModal();
     });
@@ -257,7 +264,7 @@
         h("td", { class: "mono", text: o.simRank >= 0 ? "#" + (o.simRank + 1) : "-" }),
         h("td", null, secret(o.address, "mono muted")),
         h("td", { class: "actions" },
-          h("button", { class: "small", onclick: () => moveNation(o.name) }, "Nation"), " ",
+          h("button", { class: "small", onclick: () => moveNation(o.name, o.nation) }, "Nation"), " ",
           h("button", { class: "small danger", onclick: () => kick(o.name, p.kickMinutes) }, "Kick"), " ",
           h("button", { class: "small danger", onclick: () => ban(o.name, o) }, "Ban"))));
       const known = p.known.sort((a, b) => (b.lastSeen || "").localeCompare(a.lastSeen || "")).map((k) => h("tr", null,
@@ -265,7 +272,7 @@
         h("td", { text: k.nation || "-" }), h("td", { class: "mono", text: fmtNum(k.vessels) }),
         h("td", { class: "mono", text: fmtUT(k.universeTime) }), h("td", { text: fmtDate(k.firstSeen) }), h("td", { text: fmtDate(k.lastSeen) }),
         h("td", { class: "actions" },
-          h("button", { class: "small", onclick: () => moveNation(k.name) }, "Nation"), " ",
+          h("button", { class: "small", onclick: () => moveNation(k.name, k.nation) }, "Nation"), " ",
           h("button", { class: "small danger", onclick: () => ban(k.name, { address: k.lastAddress, addressKind: k.addressKind, hasMachine: k.hasMachine }) }, "Ban"), " ",
           h("button", { class: "small danger", disabled: k.online, title: k.online ? "Kick them first" : "", onclick: () => forget(k.name, k.vessels) }, "Forget"))));
       const bans = p.bans.bans.map((b) => h("tr", null,
@@ -296,13 +303,19 @@
         const sw = h("span", { class: "swatch" }); sw.style.background = /^#[0-9a-fA-F]{6}$/.test(x.color) ? x.color : "#fff";
         return h("tr", null, h("td", null, sw, h("b", { text: x.name })), h("td", { text: x.members.join(", ") || "-" }),
           h("td", { class: "mono", text: x.funds == null ? "not started" : fmtNum(x.funds) }), h("td", { class: "mono", text: fmtNum(x.science) }),
-          h("td", { class: "mono", text: fmtNum(x.reputation) }), h("td", { class: "mono", text: x.techs }), h("td", { text: x.founder }), h("td", { text: fmtDate(x.founded) }));
+          h("td", { class: "mono", text: fmtNum(x.reputation) }), h("td", { class: "mono", text: x.techs }), h("td", { class: "mono", text: fmtNum(x.vessels) }),
+          h("td", { text: x.founder }), h("td", { text: fmtDate(x.founded) }),
+          h("td", { class: "actions" },
+            h("button", { class: "small", onclick: () => renameNation(x) }, "Rename"), " ",
+            h("button", { class: "small", onclick: () => colorNation(x) }, "Colour"), " ",
+            n.nations.length > 1 ? h("button", { class: "small", onclick: () => mergeNation(x, n.nations) }, "Merge…") : null, " ",
+            h("button", { class: "small danger", onclick: () => deleteNation(x) }, "Delete…")));
       });
       const firsts = n.firsts.slice().reverse().map((f) => h("tr", null, h("td", { class: "mono", text: f.path }), h("td", { text: f.nation || "-" }), h("td", { text: f.player }), h("td", { text: fmtDate(f.utc) })));
       el.replaceChildren(
         h("div", { class: "card" }, h("h2", { text: "Nations (" + n.nations.length + ")" }),
-          h("p", { class: "hint", text: "Players found or join nations in game. Move a player on the Players tab." }),
-          table(["Nation", "Members", "Funds", "Science", "Reputation", "Techs", "Founder", "Founded"], rows, "No nations yet.")),
+          h("p", { class: "hint", text: "Players found or join nations in game. Rename, recolour, merge or delete them here; move a player in or out of a nation on the Players tab. Changes reach players in game at once." }),
+          table(["Nation", "Members", "Funds", "Science", "Reputation", "Techs", "Vessels", "Founder", "Founded", ""], rows, "No nations yet.")),
         h("div", { class: "card" }, h("div", { class: "row between" }, h("h2", { text: "Space race board" }),
             h("button", { class: "small danger", onclick: raceReset }, "Race reset…")),
           table(["Milestone", "Nation", "Player", "When"], firsts, "No firsts yet.")));
@@ -428,7 +441,7 @@
       };
       el.replaceChildren(
         h("div", { class: "card key-settings" }, h("div", { class: "row between" }, h("h2", { text: "Key settings" }), h("button", { class: "primary", onclick: save }, "Save")),
-          h("p", { class: "hint", text: "Unique to Conjunction, and they change how the game plays for everyone. Read these before opening the server to real players. Nations, the space race and ship permissions are set by players in game, not here." }), keyGrid),
+          h("p", { class: "hint", text: "Unique to Conjunction, and they change how the game plays for everyone. Read these before opening the server to real players. Nations, the space race and ship permissions are set by players in game (rename, merge or delete nations on the Nations tab)." }), keyGrid),
         h("div", { class: "card" }, h("div", { class: "row between" }, h("h2", { text: "config.json" }), h("button", { class: "primary", onclick: save }, "Save")),
           h("p", { class: "hint", text: "Saved straight to the data folder's config.json. Most settings apply at once." }), grid),
         h("div", { class: "card" }, h("h2", { text: "Admin password" }),
@@ -858,9 +871,33 @@
     });
     d.showModal();
   }
-  async function moveNation(name) {
-    const v = await ask("Move " + name, "Moves the player into an existing nation.", [{ label: "Nation" }], "Move");
-    if (v) act("/api/players/nation", { name, nation: v[0] }, name + " moved to " + v[0]);
+  async function moveNation(name, current) {
+    let list;
+    try { list = (await api("/api/nations")).nations; } catch (e) { toast(e.message, true); return; }
+    const options = list.map((x) => ({ value: x.name, text: x.name })).concat([{ value: "", text: "No nation" }]);
+    const v = await ask("Nation of " + name, "Moves the player into another nation, or out of theirs. Their funds, science and research become the new nation's (or their own, with no nation).", [{ label: "Nation", options, value: current || "" }], "Move");
+    if (v) act("/api/players/nation", { name, nation: v[0] }, v[0] ? name + " moved to " + v[0] : name + " has no nation now");
+  }
+  async function renameNation(x) {
+    const v = await ask("Rename " + x.name, "Everyone sees the new name at once: on their ships, the space race board and in chat.", [{ label: "New name", value: x.name }], "Rename");
+    if (v && v[0].trim() && v[0].trim() !== x.name) act("/api/nations/rename", { name: x.name, to: v[0].trim() }, x.name + " is now " + v[0].trim());
+  }
+  async function colorNation(x) {
+    const v = await ask("Colour of " + x.name, "Used for its orbit lines and name tags.", [{ label: "Colour", type: "color", value: /^#[0-9a-fA-F]{6}$/.test(x.color) ? x.color : "#ffffff" }], "Save");
+    if (v) act("/api/nations/color", { name: x.name, color: v[0] }, "Colour saved");
+  }
+  async function mergeNation(x, all) {
+    const options = all.filter((o) => o.name !== x.name).map((o) => ({ value: o.name, text: o.name }));
+    const v = await ask("Merge " + x.name + " into…", "Its members, ships and space race firsts move to the nation you pick, and " + x.name + " is gone. " +
+      "The nation you pick keeps its own funds, science and reputation; research, milestones and buildings from both are combined. Cannot be undone (backups can).",
+      [{ label: "Into", options }], "Merge", true);
+    if (v && v[0]) act("/api/nations/merge", { name: x.name, into: v[0] }, x.name + " merged into " + v[0]);
+  }
+  async function deleteNation(x) {
+    const m = x.members.length;
+    const v = await ask("Delete " + x.name + "?", (m ? "Its " + m + " member" + (m === 1 ? "" : "s") + " will have no nation and play on their own progress until they found or join another. " : "") +
+      "Its funds, science and research are lost. Ships keep their owners; its space race firsts stay on the board under the player's name. Cannot be undone (backups can).", null, "Delete " + x.name, true);
+    if (v) act("/api/nations/delete", { name: x.name }, x.name + " deleted");
   }
   async function raceReset() {
     const v = await ask("Race reset", "Clears the space race board and puts every nation's funds, science and techs back to the start values. Cannot be undone (backups can).", null, "Reset everything", true);

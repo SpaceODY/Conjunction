@@ -101,9 +101,10 @@ namespace Conjunction.Server
                 var members = new List<string>();
                 foreach (var p in Universe.Players) if (string.Equals(p.Value.Nation, kv.Key, StringComparison.OrdinalIgnoreCase)) members.Add(p.Key);
                 var n = kv.Value;
+                int vessels = 0; foreach (var v in _vessels.Values) if (string.Equals(v.Nation, kv.Key, StringComparison.OrdinalIgnoreCase)) vessels++;
                 list.Add(new
                 {
-                    name = kv.Key, color = n.Color, founder = n.Founder, founded = n.FoundedUtc, members,
+                    name = kv.Key, color = n.Color, founder = n.Founder, founded = n.FoundedUtc, members, vessels,
                     funds = double.IsNaN(n.Funds) ? (double?)null : n.Funds, science = n.Science, reputation = n.Reputation,
                     techs = n.Techs.Count, progress = n.Progress.Count
                 });
