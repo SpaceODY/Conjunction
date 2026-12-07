@@ -210,6 +210,9 @@ namespace Conjunction.Launcher.Sync
                         var have1 = provs.FirstOrDefault(p => chosen.ContainsKey(p) || mine.Find(p) != null);
                         if (have1 != null) { if (!chosen.ContainsKey(have1)) keep(have1); continue; }
                         if (provs.Count == 1) { queue.Enqueue(new Want { Id = provs.First(), From = w.From }); continue; }
+                        // a config any of several packs provide, one of them the mod's own default (DistantObject-default): take that
+                        var def = provs.Where(x => x.EndsWith("-default", StringComparison.OrdinalIgnoreCase)).ToList();
+                        if (def.Count == 1) { plan.Notes.Add(w.Id + ": using " + def[0] + "."); queue.Enqueue(new Want { Id = def[0], From = w.From }); continue; }
                         plan.Errors.Add(w.Id + " can come from several mods (" + string.Join(", ", provs.OrderBy(x => x)) + "). Pick one: the server's mod list names it, or add it yourself in Personal mods.");
                         continue;
                     }

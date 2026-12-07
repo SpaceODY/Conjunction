@@ -95,18 +95,20 @@ namespace Conjunction.Launcher
             {
                 bool mine = man.Mods.TryGetValue(i.Id, out var en) && en.Personal;
                 bool hand = have.Contains(i.Id) && !man.Mods.ContainsKey(i.Id);
+                _picked.TryGetValue(i.Id, out var picked);
                 string note = PersonalMods.TestNote(i.Id, i.Version), older = PersonalMods.OlderTested(i.Id, i.Version);
                 return new ModRow
                 {
-                    Alt = older != null && !mine && !hand ? "Add " + older : null, AltTag = older != null ? i.Id + "@" + older : null,
+                    Alt = older != null && !mine && !hand && (picked == null || picked.Contains("@")) ? (picked != null ? "Picked " + older + " (undo)" : "Add " + older) : null, AltTag = older != null ? i.Id + "@" + older : null,
                     Id = i.Id, Name = i.Name, Detail = (i.Author.Length > 0 ? "by " + i.Author + ". " : "") + (i.Abstract.Length > 0 ? i.Abstract : i.Id) + "  " + System.Text.RegularExpressions.Regex.Replace(i.Version, "^[0-9]+:", "") // epoch is CKAN's, not the mod's
                         + (note.Length > 0 ? "  " + note : ""),
-                    Action = mine ? "Added" : hand ? "Installed" : "Add", CanAdd = !mine && !hand && !_modsBusy,
+                    Action = mine ? "Added" : hand ? "Installed" : picked == null ? "Add" : picked.Contains("@") ? "Add newest" : "Picked (undo)", CanAdd = !mine && !hand && !_modsBusy,
                 };
             }).ToList();
             ModResults.ItemsSource = hits;
             ModSearchHint.Visibility = q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (!_modsBusy && _modsConfirm == null)
+            if (!_modsBusy && _modsConfirm == null && _picked.Count > 0) ShowPicked();
+            else if (!_modsBusy && _modsConfirm == null)
                 ModsStatus.Text = q.Length == 0 ? "Popular visual mods. Search to find any other mod in CKAN." : hits.Count == 0 ? "No mod in CKAN matches that for KSP " + _installed.KspVersion + "." : "";
         }
 
@@ -123,14 +125,37 @@ namespace Conjunction.Launcher
             _modsBusy = busy;
             ImportFolderBtn.IsEnabled = ImportZipBtn.IsEnabled = OpenDropBtn.IsEnabled = !busy;
             ModsClose.IsEnabled = !busy || _modsConfirm != null;
+            if (busy) ModsInstall.Visibility = Visibility.Collapsed;
             ShowResults();
         }
 
-        private async void PersonalAdd_Click(object sender, RoutedEventArgs e)
+        // mods picked in the list, installed together with one Install (playtest feedback 2026-12-07): id -> "id" or "id@version"
+        private readonly Dictionary<string, string> _picked = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        private void PersonalAdd_Click(object sender, RoutedEventArgs e)
         {
             string pick = (sender as Button)?.Tag as string;
-            if (pick == null || _modsBusy || KspRunning()) { if (KspRunning()) ModsStatus.Text = "Close KSP first, then add mods."; return; }
+            if (pick == null || _modsBusy) return;
             string id = pick.IndexOf('@') > 0 ? pick.Substring(0, pick.IndexOf('@')) : pick;
+            if (_picked.TryGetValue(id, out var was) && was == pick) _picked.Remove(id); else _picked[id] = pick;
+            ShowResults();
+        }
+
+        /// <summary>The Install button and the line naming what is picked.</summary>
+        private void ShowPicked()
+        {
+            bool show = _picked.Count > 0 && !_modsBusy && _modsConfirm == null;
+            ModsInstall.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            ModsInstall.Content = _picked.Count == 1 ? "Install 1 mod" : "Install " + _picked.Count + " mods";
+            if (show) { ModsStatus.Text = "Picked: " + Names(_picked.Select(kv => (_catalog?.FirstOrDefault(c => c.Id.Equals(kv.Key, StringComparison.OrdinalIgnoreCase))?.Name ?? kv.Key) + (kv.Value.Contains("@") ? " " + kv.Value.Substring(kv.Value.IndexOf('@') + 1) : "")).ToList()) + ". Pick more, or press Install."; ModsStatus.Foreground = B("Muted"); }
+        }
+
+        private async void ModsInstall_Click(object sender, RoutedEventArgs e)
+        {
+            if (_picked.Count == 0 || _modsBusy) return;
+            if (KspRunning()) { ModsStatus.Text = "Close KSP first, then add mods."; return; }
+            var picks = _picked.Values.ToList();
+            var ids = new HashSet<string>(_picked.Keys, StringComparer.OrdinalIgnoreCase);
             var inst = NewInstaller();
             // nothing is downloaded until the player has seen every mod, version and the site it comes from
             inst.Confirm = plan =>
@@ -140,13 +165,15 @@ namespace Conjunction.Launcher
                 {
                     long total = plan.Install.Sum(m => m.Size);
                     var hosts = plan.Install.Select(m => { Uri u; return Uri.TryCreate(m.Urls.FirstOrDefault() ?? "", UriKind.Absolute, out u) ? u.Host : "?"; }).Distinct().ToList();
-                    var extra = plan.Install.Where(m => !m.Id.Equals(id, StringComparison.OrdinalIgnoreCase)).Select(m => m.Id).ToList();
-                    var main = plan.Install.FirstOrDefault(m => m.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
-                    string tnote = main != null ? PersonalMods.TestNote(id, main.Version) : "";
-                    ModsStatus.Text = (PersonalMods.Curated(id) || ModCompat.TestedVersion(id) != null ? (tnote.Length > 0 ? tnote + "\n\n" : "") : CustomModWarning + "\n\n") + "Install " + string.Join(", ", plan.Install.Where(m => m.Id.Equals(id, StringComparison.OrdinalIgnoreCase)).Select(m => m.ToString()))
+                    var main = plan.Install.Where(m => ids.Contains(m.Id)).ToList();
+                    var extra = plan.Install.Where(m => !ids.Contains(m.Id)).Select(m => m.Id).ToList();
+                    bool untested = ids.Any(id => !PersonalMods.Curated(id) && ModCompat.TestedVersion(id) == null);
+                    var notes = main.Select(m => PersonalMods.TestNote(m.Id, m.Version)).Where(n => n.Length > 0).ToList();
+                    string head = (untested ? CustomModWarning + "\n\n" : "") + (main.Count == 1 && notes.Count == 1 ? notes[0] + "\n\n" : "");
+                    ModsStatus.Text = head + "Install " + Names(main.Select(m => m.ToString()).ToList())
                         + (extra.Count > 0 ? " with " + Names(extra) : "") + (total > 0 ? ", " + (total / 1048576.0).ToString("0.0") + " MB" : "")
                         + ". Source: CKAN's open mod index, downloaded from " + Names(hosts) + " and checked against CKAN's published checksum.";
-                    ModsConfirm.Visibility = Visibility.Visible; ModsClose.Content = "Cancel"; ModsClose.IsEnabled = true;
+                    ModsConfirm.Visibility = Visibility.Visible; ModsInstall.Visibility = Visibility.Collapsed; ModsClose.Content = "Cancel"; ModsClose.IsEnabled = true;
                     _modsConfirm = tcs;
                 }));
                 return tcs.Task.ContinueWith(t =>
@@ -157,9 +184,11 @@ namespace Conjunction.Launcher
             };
             SetBusy(true);
             string err;
-            try { err = await inst.InstallPersonal(new[] { pick }, _installed); }
+            try { err = await inst.InstallPersonal(picks, _installed); }
             catch (Exception ex) { err = "Install failed: " + ex.Message; }
-            ModsDone(err, err != null && err.StartsWith("Cancelled"));
+            bool cancelled = err != null && err.StartsWith("Cancelled");
+            if (err == null) _picked.Clear();
+            ModsDone(err, cancelled);
         }
 
         /// <summary>Shown before adding any mod that is not on the tested quick list.</summary>
@@ -268,6 +297,7 @@ namespace Conjunction.Launcher
             SetBusy(false);
             ScanInstall();
             ShowMine(); ShowResults();
+            ShowPicked();
             if (message != null) { ModsStatus.Text = message; ModsStatus.Foreground = B(ok ? "Muted" : "Bad"); }
             else { ModsStatus.Text = "Done. Your mods stay installed on every server."; ModsStatus.Foreground = B("Muted"); }
         }
@@ -277,6 +307,7 @@ namespace Conjunction.Launcher
             if (_modsConfirm != null) { _modsConfirm.TrySetResult(false); return; }
             if (_modsBusy) return;
             ModsStatus.Foreground = B("Muted");
+            _picked.Clear(); ModsInstall.Visibility = Visibility.Collapsed;
             ModsOverlay.Visibility = Visibility.Collapsed;
         }
     }

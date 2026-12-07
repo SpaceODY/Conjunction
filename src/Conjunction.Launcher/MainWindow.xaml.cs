@@ -62,7 +62,8 @@ namespace Conjunction.Launcher
             InitTabs();
             LoadWallpaper();
             Loaded += (s, e) => GlassBackdrop(this);
-            if (Array.IndexOf(args, "--shot") < 0) Loaded += (s, e) => FirstRun(); // privacy notice, then setup if needed
+            DevOffscreen();
+            if (Array.IndexOf(args, "--shot") < 0 && Array.IndexOf(args, "--offscreen") < 0) Loaded += (s, e) => FirstRun(); // privacy notice, then setup if needed
             LauncherVer.Text = "Launcher " + Version();
             Loaded += (s, e) => StartUpdateCheck(); // its own update, and an older Start menu copy replaced (docs/compatibility.md)
             Loaded += (s, e) => FetchCompat(); // SpaceODY's mod compatibility data (MainWindow.Compat.cs)
@@ -121,6 +122,35 @@ namespace Conjunction.Launcher
 
         // Dev check without touching the desktop: --shot <png> [--join <row>] [--select <row>] [--edit] renders the window off-screen after a
         // few seconds, saves it and exits (used to verify the UI; never needed by players).
+        /// <summary>
+        /// Dev tests only (--offscreen DIR, with --settings): the window opens off-screen without taking focus, for a test to
+        /// drive through UI Automation; a file DIR\shot asks for a picture of the window (DIR\shot.png).
+        /// </summary>
+        private void DevOffscreen()
+        {
+            var a = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(a, "--offscreen");
+            if (i < 0 || i + 1 >= a.Length || !_devSettings) return;
+            string dir = a[i + 1];
+            WindowStartupLocation = WindowStartupLocation.Manual; Left = -4000; Top = 0; ShowActivated = false; ShowInTaskbar = false;
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            t.Tick += (s, e) =>
+            {
+                string req = Path.Combine(dir, "shot");
+                if (!File.Exists(req)) return;
+                try
+                {
+                    var root = (FrameworkElement)Content;
+                    var bmp = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                    bmp.Render(root);
+                    var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(bmp));
+                    using (var f = File.Create(Path.Combine(dir, "shot.png"))) enc.Save(f);
+                }
+                finally { File.Delete(req); }
+            };
+            t.Start();
+        }
+
         private void DevShot()
         {
             var a = Environment.GetCommandLineArgs();
@@ -143,7 +173,9 @@ namespace Conjunction.Launcher
                     else if (Array.IndexOf(a, "--privacy") > 0) ShowPrivacy();
                     else if (Array.IndexOf(a, "--about") > 0) About_Click(null, null);
                     else if (Array.IndexOf(a, "--setup") > 0) { int q = Array.IndexOf(a, "--setup"); if (q + 2 < a.Length && a[q + 2] == "--dir") _setupDir = a[q + 3]; ShowSetup(int.Parse(a[q + 1])); }
-                    else if (Array.IndexOf(a, "--mods") > 0) { int q = Array.IndexOf(a, "--mods"); if (q + 1 < a.Length && !a[q + 1].StartsWith("--")) ModSearch.Text = a[q + 1]; OpenPersonal(); }
+                    else if (Array.IndexOf(a, "--mods") > 0) { int q = Array.IndexOf(a, "--mods"); if (q + 1 < a.Length && !a[q + 1].StartsWith("--")) ModSearch.Text = a[q + 1];
+                        int pk = Array.IndexOf(a, "--pick"); if (pk > 0 && pk + 1 < a.Length) foreach (var id in a[pk + 1].Split(',')) _picked[id.Split('@')[0]] = id; // --pick id,id: picked, not installed
+                        OpenPersonal(); }
                     else if (_items.Count > 0) { int q = Array.IndexOf(a, "--select"); List.SelectedIndex = q > 0 && q + 1 < a.Length ? Math.Min(int.Parse(a[q + 1]), _items.Count - 1) : 0; } // --select N: that row, expanded
                     return;
                 }

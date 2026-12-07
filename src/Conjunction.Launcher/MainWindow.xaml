@@ -355,6 +355,7 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
               <Button x:Name="ModsClose" Content="Close" Style="{StaticResource Ghost}" Click="ModsClose_Click"/>
+              <Button x:Name="ModsInstall" Content="Install" Style="{StaticResource Primary}" Margin="8,0,0,0" Visibility="Collapsed" Click="ModsInstall_Click"/>
               <Button x:Name="ModsConfirm" Content="Download and install" Style="{StaticResource Primary}" Margin="8,0,0,0" Visibility="Collapsed" Click="ModsConfirm_Click"/>
             </StackPanel>
           </Grid>

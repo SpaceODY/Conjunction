@@ -243,6 +243,7 @@ namespace Conjunction.Shared
             foreach (var m in mine.Mods)
             {
                 if (m.Source == "dlc") continue; // part of KSP, not a mod
+                if (string.Equals(m.Id, "Conjunction", StringComparison.OrdinalIgnoreCase)) continue; // every server runs it, listed or not
                 if (FindBlocked(m.Id) != null || (m.Folder.Length > 0 && FindBlocked(m.Folder) != null)) continue;
                 bool required = pack.Find(m.Id) != null || (deps != null && deps.Contains(m.Id));
                 if (!required && IsEveryPlayer(m.Id))
