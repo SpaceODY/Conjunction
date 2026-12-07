@@ -31,7 +31,7 @@ namespace Conjunction.Server
             public int Firsts; public long FirstsSinceUs = MonoClock.NowUs; // security: space-race firsts claimed this 10 min
             public float Perf = -1; public long FasterSinceUs; public long UtReportUs;
             public double ChatTokens = Chat.Burst; public long ChatUs = MonoClock.NowUs; // chat rate limit (ServerHost.Chat.cs)
-            public long LostVesselUs; public Guid PendingClaim; public long PendingClaimUs; public Guid Aboard; public int BadMessages; // Aboard: the vessel their game is in (last claim, granted or not) // M7: arriving aboard by docking / boarding
+            public long LostVesselUs; public Guid PendingClaim; public long PendingClaimUs; public Guid Aboard; public long AboardUs; public int BadMessages; // Aboard: the vessel their game is in (last claim, granted or not) // M7: arriving aboard by docking / boarding
             // physics speed score; since when clearly faster than the player ranked above
             public int DockCredit; public long DockCreditUs; public double ResearchCredit; public long ResearchCreditUs; // limits.md
             public Dictionary<Guid, VesselState> LastStates = new Dictionary<Guid, VesselState>(); // anti-exploit teleport check
@@ -861,9 +861,10 @@ namespace Conjunction.Server
                 {
                     if (!c.InUniverse) break;
                     var id = Wire.GetGuid(r);
+                    if (c.Aboard != id) c.AboardUs = MonoClock.NowUs;
                     c.Aboard = id;
                     var pilot = id == Guid.Empty ? null : ControllerOf(id);
-                    if (pilot != null && pilot != c) { BroadcastControl(); break; } // refused: tell them who has it
+                    if (pilot != null && pilot != c) { Release(c); BroadcastControl(); break; } // refused: tell them who has it
                     // design.md 5a: flying needs Fly. Arriving aboard with Interact (their ship docked into it, or they boarded it: the vessel
                     // they flew was removed just now) also takes control: that is what docking / boarding does in stock.
                     var lv = id == Guid.Empty ? Access.Manage : LevelOf(c.Name, id);
@@ -874,13 +875,11 @@ namespace Conjunction.Server
                         if (lv >= Access.Interact && c.Controlling != Guid.Empty) { c.PendingClaim = id; c.PendingClaimUs = MonoClock.NowUs; break; }
                         _permRefusals++; SendFeedTo(c, "You may not fly " + NameOf(id) + " (owner " + OwnerName(id) + ")");
                         Log(c.Name + " refused control of " + NameOf(id) + ": no Fly permission");
-                        BroadcastControl(); break;
+                        Release(c); BroadcastControl(); break;
                     }
                     if (c.Controlling != id)
                     {
-                        // The vessel they leave stays with the machine that was simulating it until that machine goes quiet.
-                        VesselRecord left;
-                        if (c.Controlling != Guid.Empty && _vessels.TryGetValue(c.Controlling, out left)) { left.Custodian = c.DelegateTo != 0 ? c.DelegateTo : c.Id; left.LastWriteUs = MonoClock.NowUs; }
+                        Release(c);
                         c.Controlling = id; c.DelegateTo = 0; BroadcastControl();
                     }
                     break;
@@ -1099,12 +1098,39 @@ namespace Conjunction.Server
             return n;
         }
 
+        /// <summary>
+        /// #19 (playtest 2026-12-07): control follows whoever is aboard. The pilot leaving a vessel (switching away, or leaving
+        /// the universe) lets go of it; the vessel they leave stays with the machine that was simulating it until that machine
+        /// goes quiet, and the player who came aboard last and may fly it (Fly) takes control. Does not broadcast.
+        /// </summary>
+        private void Release(Conn c)
+        {
+            var id = c.Controlling;
+            if (id == Guid.Empty) return;
+            VesselRecord left;
+            if (_vessels.TryGetValue(id, out left)) { left.Custodian = c.DelegateTo != 0 ? c.DelegateTo : c.Id; left.LastWriteUs = MonoClock.NowUs; }
+            c.Controlling = Guid.Empty; c.DelegateTo = 0;
+            // Control lent through a request ends here: it goes back to the owner if they are aboard, else to whoever came aboard
+            // last with Fly. Coming back without Fly means asking again.
+            Conn next = null; string owner = OwnerName(id);
+            foreach (var o in _conns.Values)
+            {
+                if (o == c || !o.InUniverse || o.Aboard != id || o.Controlling != Guid.Empty || LevelOf(o.Name, id) < Access.Fly) continue;
+                bool own = string.Equals(o.Name, owner, StringComparison.OrdinalIgnoreCase), nextOwn = next != null && string.Equals(next.Name, owner, StringComparison.OrdinalIgnoreCase);
+                if (next == null || (own && !nextOwn) || (own == nextOwn && o.AboardUs > next.AboardUs)) next = o;
+            }
+            if (next == null || left == null) return;
+            next.Controlling = id; next.DelegateTo = 0;
+            SendFeedTo(next, "You have control of " + NameOf(id) + " (" + c.Name + " left it)");
+            Log(c.Name + " left " + NameOf(id) + "; " + next.Name + " (aboard) takes control");
+        }
+
         private void LeaveUniverse(Conn c)
         {
             if (!c.InUniverse) return;
             c.InUniverse = false;
             bool changed = c.Controlling != Guid.Empty;
-            c.Controlling = Guid.Empty; c.DelegateTo = 0;
+            Release(c);
             foreach (var v in _vessels.Values) if (v.Custodian == c.Id) { v.Custodian = 0; changed = true; }
             // Anyone who had handed their vessel to this player gets it back.
             foreach (var other in _conns.Values) if (other.DelegateTo == c.Id) { other.DelegateTo = 0; changed = true; }
