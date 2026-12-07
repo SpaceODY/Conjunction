@@ -14,6 +14,7 @@ Each release speaks a range of protocols, from its oldest to its newest. A game 
 | 0.11.0 | 16 | 16 | Player identity keys and encrypted connections |
 | 0.12.0-b | 18 | 18 | Facilities, server-decided bubbles, chat, per-ship Recover and Terminate settings, launch bubbles. From here on, each side advertises its range |
 | 0.12.1-b | 18 | 18 | Launcher: Official badge and official demo server card. Same protocol and data format: plays with 0.12.0-b |
+| 0.13.0-b | 19 | 18 to 19 | Optional player diagnostics, nation passwords and founder controls, flight fixes. Same data format: plays with 0.12.0-b and 0.12.1-b in both directions |
 
 Releases before 0.12.0 only speak one protocol each, so they work only with a server on the same protocol.
 
@@ -41,8 +42,8 @@ The server's data folder records its format in `data-version.json`. Every releas
 - `diagnostics/` (optional player diagnostics, from protocol 19) is not world data: it is optional, never in backups or
   upgrade copies, and an older release ignores it. It does not change the format.
 
-Protocol 19 (next release, on `dev`) only adds the optional diagnostics messages. Its range is 18 to 19, so it plays
+Protocol 19 (0.13.0-b) only adds the optional diagnostics messages. Its range is 18 to 19, so it plays
 with 0.12.0-b and 0.12.1-b in both directions; diagnostics are used only when both sides speak 19. Nation passwords and
-founder controls (also on `dev`) need no new protocol: an older game can still join open nations, and is told a locked one
+founder controls (also 0.13.0-b) need no new protocol: an older game can still join open nations, and is told a locked one
 needs its password; an older server simply has no locked nations. A nation's password is a new saved field that is
 empty (open) when missing, so it is not a format change.

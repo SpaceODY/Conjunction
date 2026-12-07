@@ -11,7 +11,7 @@ namespace Conjunction.Shared
     public static class Protocol
     {
         public const ushort Version = 19; // 16: key-pair identity, encrypted sessions (Security.cs); 17: facilities, bubbles; 18: chat; 19: opt-in diagnostics (Diagnostics.cs)
-        public const string ModVersion = "0.12.1-b"; // "-b" = beta: the b comes off for the official release (a release sorts after its beta)
+        public const string ModVersion = "0.13.0-b"; // "-b" = beta: the b comes off for the official release (a release sorts after its beta)
         public const int ControlAskSeconds = 30; // a control request not answered within this is dropped
         /// <summary>Oldest protocol this build still speaks (design.md 5d version compatibility, docs/compatibility.md). Equal to
         /// Version until an older message set is kept alive for a release; raise it when an old set is dropped.</summary>
