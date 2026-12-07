@@ -73,8 +73,38 @@ namespace Conjunction
         private static void Refuse(Vessel v, string what)
         {
             double gap = GapOf(v.id);
-            Say.Show("Cannot " + what + " " + v.vesselName + ": it is " + Describe(gap) + ". Sync to interact.", 5f);
             Debug.Log("[Conjunction] Refused to " + what + " ghost " + v.vesselName + " (" + Describe(gap) + ")");
+            // #21: the way forward right on the notice, not only by the time-warp control.
+            int ahead = gap > 0 ? AheadPlayer(v.id) : 0;
+            if (ahead != 0 && SyncButton.DoSync != null && !LeaveFlight) Offer(v, what, gap, ahead);
+            else Say.Show("Cannot " + what + " " + v.GetDisplayName() + ": it is " + Describe(gap) + ". Sync to interact.", 5f);
+        }
+
+        /// <summary>The player to sync to for a ship in my future: its pilot, else the player furthest ahead (its last change came from the future).</summary>
+        private static int AheadPlayer(Guid id)
+        {
+            double my = Planetarium.GetUniversalTime();
+            int pilot = Session.ControllerOf(id);
+            PlayerInfo p;
+            if (pilot != 0 && pilot != Session.MyId) return Session.Players.TryGetValue(pilot, out p) && p.UT > my ? pilot : 0;
+            int best = 0; double bestUT = Math.Max(my, ChangedUT(id) - Wire.GhostToleranceS);
+            foreach (var kv in Session.Players) if (kv.Key != Session.MyId && kv.Value.UT > bestUT) { best = kv.Key; bestUT = kv.Value.UT; }
+            return best;
+        }
+
+        private static PopupDialog _offer;
+        private static void Offer(Vessel v, string what, double gap, int player)
+        {
+            if (_offer != null) { _offer.Dismiss(); _offer = null; }
+            PlayerInfo p; string name = Session.Players.TryGetValue(player, out p) ? p.Name : "player " + player;
+            string vessel = v.GetDisplayName();
+            _offer = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new MultiOptionDialog("ConjunctionGhostSync",
+                    vessel + " is " + Describe(gap) + ". To " + what + " it, sync forward to " + name + "'s time (your time only moves forward).",
+                    "In your future", HighLogic.UISkin, 380f,
+                    new DialogGUIButton("Sync to " + name, () => { _offer = null; var msg = SyncButton.DoSync(player); if (!string.IsNullOrEmpty(msg)) Say.Show(msg, 5f); }, true),
+                    new DialogGUIButton("Close", () => { _offer = null; }, true)),
+                false, HighLogic.UISkin, true);
         }
 
         // ---------------------------------------------------------------- Harmony
