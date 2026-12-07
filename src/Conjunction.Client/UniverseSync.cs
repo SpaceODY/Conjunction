@@ -542,8 +542,18 @@ namespace Conjunction
         {
             var v = FlightGlobals.ActiveVessel;
             if (_simCopy == null || _simCopyId != id || v == null || v.id != id || !v.loaded) { Debug.Log("[Conjunction] Hand-back: no copy from the simulator to take resources from"); return; }
+            int changed = CopyResources(v, _simCopy);
+            Debug.Log("[Conjunction] Hand-back: took " + changed + " resource amounts from the simulator's copy of " + v.vesselName);
+            TakeFieldsBack(v);
+        }
+
+        /// <summary>Resource amounts of the simulator's copy onto mine (by part flightID). Also while I am a guest, at each copy
+        /// that arrives: otherwise my gauges stood still while the simulator burned my fuel (#17 under lag, 2026-12-07: RCS fired
+        /// on the simulator, monopropellant 70 -> 66.6 there, still 70 on my screen until the hand-back).</summary>
+        private static int CopyResources(Vessel v, ConfigNode copy)
+        {
             int changed = 0;
-            foreach (var pn in _simCopy.GetNodes("PART"))
+            foreach (var pn in copy.GetNodes("PART"))
             {
                 uint uid;
                 if (!uint.TryParse(pn.GetValue("uid"), out uid)) continue;
@@ -561,7 +571,11 @@ namespace Conjunction
                     if (Math.Abs(res.amount - amount) > 1e-6) { res.amount = Math.Min(amount, res.maxAmount); changed++; }
                 }
             }
-            Debug.Log("[Conjunction] Hand-back: took " + changed + " resource amounts from the simulator's copy of " + v.vesselName);
+            return changed;
+        }
+
+        private void TakeFieldsBack(Vessel v)
+        {
             // Persistent module fields too (part-window toggles and sliders the pilot changed, deploy states...). Field values only:
             // a module that animates on load (solar panels, gear) may show the old pose until it next acts.
             int fields = 0;
@@ -821,7 +835,7 @@ namespace Conjunction
             {
                 // My own vessel as the shared simulation has it. Only its structure matters here (docking, staging, a lost
                 // part): then the vessel under the camera is replaced by the simulator's version.
-                if (Bubble.Following && newParts == existing.parts.Count) { _simCopy = node; _simCopyId = blob.Id; SyncCrew(existing, node); }
+                if (Bubble.Following && newParts == existing.parts.Count) { _simCopy = node; _simCopyId = blob.Id; SyncCrew(existing, node); if (existing.loaded) CopyResources(existing, node); }
                 if (!Bubble.Following || newParts == existing.parts.Count) return;
                 Debug.Log("[Conjunction] My vessel changed structure in the shared simulation (" + existing.parts.Count + " -> " + newParts + " parts); replacing the local copy");
                 try

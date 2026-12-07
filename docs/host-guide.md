@@ -172,6 +172,11 @@ says exactly what is listed.
 Edit `<data>/config.json` and restart, or change settings live from the web admin page's Settings tab (most apply at
 once; ones marked *restart* need a restart).
 
+**Key settings.** The top of the web admin Settings tab groups the settings that are unique to Conjunction and change how
+the game plays for everyone: `VesselCollisions`, `GameMode`, `PartsCheck`, `AntiExploit`, `MaxVesselsPerPlayer`,
+`TerrainDetail`, `ModTerrainColliders`, `Public` and `Password`, each with one line on what it does in real play. Read
+them before you open the server to real players. Nations, the space race and ship permissions are set by players in game.
+
 | Setting | Default | Meaning |
 |---|---|---|
 | `ServerName` | `Conjunction server` | Shown to players |
@@ -201,6 +206,7 @@ once; ones marked *restart* need a restart).
 | `UpdateCheck` | `true` | Ask GitHub every 6 hours whether a newer release is out |
 | `AllowUpgrade` | `false` | Let the web admin page install a release ([section 10](#10-updates)) |
 | `AntiExploit` | `auto` | `auto` (on when listed publicly), `on` or `off`: refuse vessels with parts the server's part list lacks, research only with the science paid, report impossible position jumps to you (never an automatic kick) |
+| `VesselCollisions` | `true` | Ships other players are flying are solid. `false`: players fly through each other's flown ships (no bumps, and never the short input lag of sharing physics after a bump); empty and parked (base-anchored) ships stay solid, and docking ports still dock |
 
 **The reference install.** The first player who ever joins sets the standard: KSP version, DLC and part set. Others
 must match. If you change the server's mods, run `reset-reference` and have the player with the new set join first.
@@ -291,6 +297,7 @@ Type these in the server console, in the web admin Console tab, or append them t
 | `release <player>` | Free an account whose owner lost their key. The **next player to join with that name takes it**, with its vessels and astronauts: use it only when you know who that will be |
 | `bans` | List bans and kicks |
 | `admin-password <new>` | Set the web admin password (not available from the web console) |
+| `collisions [on\|off]` | Show or set `VesselCollisions` for every player at once |
 | `stop` | Save and shut down |
 
 ## 9. Mods and the modpack

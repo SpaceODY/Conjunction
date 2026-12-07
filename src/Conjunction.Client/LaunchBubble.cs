@@ -33,7 +33,9 @@ namespace Conjunction
             double d = Distance(mine, other);
             if (d > Range) return false;
             if (Launching(mine, ut) || (remote ?? Launching(other, ut))) return true;
-            return _shaded.Contains(other.id) && d < ClearDistance; // still overlapping the ship it was hidden from
+            // still overlapping the ship it was hidden from. Only a ship hidden by a launch: one made not solid by protection or
+            // "collisions off" is drawn, and counting it here hid it at 30 m in orbit and blocked the bubble (2026-12-07).
+            return _invisible.Contains(other.id) && d < ClearDistance;
         }
 
         private static double Distance(Vessel a, Vessel b)
@@ -53,6 +55,8 @@ namespace Conjunction
         private static readonly Dictionary<Guid, List<Collider>> _off = new Dictionary<Guid, List<Collider>>();
 
         public static bool IsShaded(Guid id) { return _shaded.Contains(id); }
+        /// <summary>Hidden by a launch bubble (not drawn). A ship only made "not solid" (parked protection, collisions off) is drawn.</summary>
+        public static bool IsHidden(Guid id) { return _invisible.Contains(id); }
         public static int Count => _shaded.Count;
         public static int HiddenTotal; // ships hidden so far (status line)
 
@@ -73,7 +77,7 @@ namespace Conjunction
                     if (_shaded.Contains(v.id)) Restore(v);
                     Hide(v, launch);
                     if (_shaded.Add(v.id)) HiddenTotal++;
-                    Debug.Log("[Conjunction] " + (guard ? "Protected: " + v.vesselName + " not solid (parked, no permission)" : "Launch bubble: " + v.vesselName + " hidden (" + (Launching(active, ut) ? "my launch" : "its launch") + ")"));
+                    Debug.Log("[Conjunction] " + (guard ? "Protected: " + v.vesselName + " not solid (parked without permission, or vessel collisions off)" : "Launch bubble: " + v.vesselName + " hidden (" + (Launching(active, ut) ? "my launch" : "its launch") + ")"));
                 }
                 else if (_shaded.Contains(v.id)) Show(v);
             }

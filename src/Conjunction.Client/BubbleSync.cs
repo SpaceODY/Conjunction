@@ -678,10 +678,14 @@ namespace Conjunction
                     int pa = _session.OwnerOf(a.id), pb = _session.OwnerOf(b.id);
                     if (pa == 0) pa = me; if (pb == 0) pb = me;
                     if (pa == pb || Anchored(a) || Anchored(b)) continue;
-                    foreach (var x in Colliders(a)) foreach (var y in Colliders(b)) if (x != null && y != null) Physics.IgnoreCollision(x, y, true);
+                    // Docking ports stay solid to each other: without contact the ports' magnets pulled them through each other
+                    // and back (Acquire, 0.8 m/s, never captured; 2026-12-07). Port to port only; all else passes through.
+                    foreach (var x in Colliders(a)) foreach (var y in Colliders(b))
+                        if (x != null && y != null) Physics.IgnoreCollision(x, y, !(IsPort(x) && IsPort(y)));
                 }
         }
         private readonly List<Vessel> _ptShips = new List<Vessel>();
+        private static bool IsPort(Collider c) { var p = c.GetComponentInParent<Part>(); return p != null && p.FindModuleImplementing<ModuleDockingNode>() != null; }
         private static IEnumerable<Collider> Colliders(Vessel v)
         {
             for (int i = 0; i < v.parts.Count; i++) { var p = v.parts[i]; if (p == null) continue; foreach (var c in p.GetComponentsInChildren<Collider>(true)) if (!c.isTrigger) yield return c; }
@@ -749,7 +753,8 @@ namespace Conjunction
                     var v = all[i];
                     if (v == null || v == active || !v.loaded) continue;
                     int pilot = _session.ControllerOf(v.id);
-                    if (pilot == 0 || pilot == me || Ghosts.IsGhost(v.id) || LaunchBubble.IsShaded(v.id)) continue; // no bubble with a hidden ship
+                    if (pilot == 0 || pilot == me || Ghosts.IsGhost(v.id) || LaunchBubble.IsHidden(v.id)) continue; // no bubble with a hidden ship
+                    // (a ship that is only not solid, collisions off, still forms a bubble in orbit: docking needs one simulator)
                     Puppet p;
                     if (_puppets.TryGetValue(v.id, out p) ? (!p.Placed || p.Surface != surface) : IsSurface(v) != surface) continue;
                     double d = ((Vector3d)v.vesselTransform.position - at).magnitude;

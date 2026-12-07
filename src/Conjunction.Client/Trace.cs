@@ -116,7 +116,8 @@ namespace Conjunction
         static void Controls(Vessel v)
         {
             var c = v.ctrlState;
-            Line("CTRL " + Id(v.id) + " thr=" + c.mainThrottle.ToString("F2") + " pyr=" + c.pitch.ToString("F2") + "," + c.yaw.ToString("F2") + "," + c.roll.ToString("F2") + " xyz=" + c.X.ToString("F2") + "," + c.Y.ToString("F2") + "," + c.Z.ToString("F2") + " rcs=" + v.ActionGroups[KSPActionGroup.RCS] + " sas=" + v.ActionGroups[KSPActionGroup.SAS] + (v.Autopilot != null ? " sasMode=" + v.Autopilot.Mode : ""));
+            Line("CTRL " + Id(v.id) + " thr=" + c.mainThrottle.ToString("F2") + " pyr=" + c.pitch.ToString("F2") + "," + c.yaw.ToString("F2") + "," + c.roll.ToString("F2") + " xyz=" + c.X.ToString("F2") + "," + c.Y.ToString("F2") + "," + c.Z.ToString("F2") + " rcs=" + v.ActionGroups[KSPActionGroup.RCS] + " sas=" + v.ActionGroups[KSPActionGroup.SAS] + (v.Autopilot != null ? " sasMode=" + v.Autopilot.Mode : "")
+                + (v == FlightGlobals.ActiveVessel && FlightInputHandler.state != null ? " input=" + FlightInputHandler.state.pitch.ToString("F2") + "," + FlightInputHandler.state.X.ToString("F2") + "," + FlightInputHandler.state.Y.ToString("F2") + "," + FlightInputHandler.state.Z.ToString("F2") + "," + FlightInputHandler.state.mainThrottle.ToString("F2") : ""));
         }
 
         static string Fmt(Vector3d p) { return "(" + p.x.ToString("F0") + "," + p.y.ToString("F0") + "," + p.z.ToString("F0") + ")"; }
