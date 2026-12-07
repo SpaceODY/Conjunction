@@ -119,7 +119,7 @@ namespace Conjunction
                 int tx = _sent.TryGetValue(v.id, out cnt) ? cnt : 0; _sent[v.id] = 0;
                 Vector3d fwd = active.srf_velocity.sqrMagnitude > 1 ? active.srf_velocity.normalized : Vector3d.zero, up = (ap - active.mainBody.position).normalized;
                 Line("V " + Name(v) + " d=" + d.ToString("F0") + " rel=" + Fmt(rel)
-                    + (v != active && fwd != Vector3d.zero ? " ahead=" + Vector3d.Dot(rel, fwd).ToString("F1") + " above=" + Vector3d.Dot(rel, up).ToString("F1") : "") + " relv=" + rv.magnitude.ToString("F1") + " srf=" + v.srfSpeed.ToString("F1") + " loaded=" + v.loaded + " packed=" + v.packed + " sit=" + v.situation + " roles=" + roles + " rx=" + rx + " tx=" + tx + (age >= 0 ? " stateAge=" + age.ToString("F2") : ""));
+                    + (v != active && fwd != Vector3d.zero ? " ahead=" + Vector3d.Dot(rel, fwd).ToString("F1") + " above=" + Vector3d.Dot(rel, up).ToString("F1") : "") + " relv=" + rv.magnitude.ToString("F1") + " srf=" + v.srfSpeed.ToString("F1") + " loaded=" + v.loaded + " packed=" + v.packed + " sit=" + v.situation + " lla=" + Lla(v) + " roles=" + roles + " rx=" + rx + " tx=" + tx + (age >= 0 ? " stateAge=" + age.ToString("F2") : ""));
                 if (v.loaded && (v == active ? guest || (pilot != 0 && pilot != s.MyId) : sim == s.MyId)) Controls(v);
             }
             if (second)
@@ -140,6 +140,13 @@ namespace Conjunction
 
         // Where the ship is drawn: the root part's transform for a loaded ship. GetWorldPos3D of a packed puppet in surface
         // mode comes from an idle orbit, not from where it is drawn (2026-12-07: read 12-45 m off in formation).
+        // Body-fixed position of the drawn vessel: two games' lines for one ship can be compared directly (formation bias, 2026-12-07)
+        static string Lla(Vessel v)
+        {
+            var b = v.mainBody; Vector3d p = Pos(v); var ic = System.Globalization.CultureInfo.InvariantCulture;
+            return b.GetLatitude(p).ToString("F7", ic) + "," + b.GetLongitude(p).ToString("F7", ic) + "," + b.GetAltitude(p).ToString("F1", ic);
+        }
+
         static Vector3d Pos(Vessel v) { return v.loaded && v.vesselTransform != null ? (Vector3d)v.vesselTransform.position : v.GetWorldPos3D(); }
 
         static string Fmt(Vector3d p) { return "(" + p.x.ToString("F0") + "," + p.y.ToString("F0") + "," + p.z.ToString("F0") + ")"; }

@@ -362,7 +362,11 @@ namespace Conjunction
             var body = a.mainBody;
             bool surface = IsSurface(a);
             Vector3d root = a.vesselTransform.position;
-            var st = new VesselState { Vessel = a.id, ServerUs = _session.Clock.ServerNowUs(), UT = ut, Body = (short)body.flightGlobalsIndex };
+            // A surface state is stamped one physics step earlier than this step's UT: measured against the pilot's own
+            // lat/lon/alt at the same UT, a plane was drawn one step (~0.02 s, 18-32 m at 600-950 m/s) behind; with the stamp
+            // moved back, 0.15 step (formation, 2026-12-07). Orbital states were already right (orbit test ~1 m): unchanged.
+            double back = IsSurface(a) ? TimeWarp.fixedDeltaTime : 0;
+            var st = new VesselState { Vessel = a.id, ServerUs = _session.Clock.ServerNowUs() - (long)(back * 1e6), UT = ut - back, Body = (short)body.flightGlobalsIndex };
             if (surface) st.Flags |= VesselState.FlagSurface;
             if (a.Landed || a.situation == Vessel.Situations.PRELAUNCH) st.Flags |= VesselState.FlagLanded;
             if (a.Splashed) st.Flags |= VesselState.FlagSplashed;
@@ -1312,6 +1316,11 @@ namespace Conjunction
             var body = FlightGlobals.Bodies[st.Body];
             double stateUt = LocalTimeOf(rs, p, _session.OwnerOf(v.id), utNow);
             double age = utNow - stateUt;
+            // In the same present (clocks within a second, TimeSync keeps them there) a surface ship is drawn where it is at
+            // MY universe time, like the orbit branch: their UT stamp against mine. The clock-offset estimate carried
+            // 20-40 ms of error, and a 900 m/s plane in formation was drawn 17-32 m behind where its pilot had it at the
+            // same UT (measured against the pilot's own lat/lon/alt, 2026-12-07, no network lag).
+            if (st.Surface && !relative && Math.Abs(utNow - st.UT) < 1.0) age = utNow - st.UT;
             if (age < -1) age = -1; else if (age > 2) age = 2; // never extrapolate far on bad data
             bool surface = st.Surface;
 
@@ -1328,6 +1337,9 @@ namespace Conjunction
                 Vector3d anchorVel = anchorVessel != null ? (surface ? anchorVessel.srf_velocity : anchorVessel.obt_velocity) : anchorPuppet.Vel;
                 var relVel = new Vector3d(st.RVx, st.RVy, st.RVz);
                 root = anchorPos + FromAxes(surface, body, new Vector3d(st.Rx, st.Ry, st.Rz) + relVel * age);
+                // Relative surface placement trailed by two steps of the pair's own motion (measured as above, 1.9 steps
+                // with the stamp fixed): carried forward by them here. Orbital relative placement measured right.
+                if (surface) root += anchorVel * (2 * TimeWarp.fixedDeltaTime);
                 vel = anchorVel + FromAxes(surface, body, relVel);
             }
             else if (surface)
