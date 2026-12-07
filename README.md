@@ -4,6 +4,12 @@
 together in one shared game on a server: launch side by side, meet up in orbit, dock your ships, and build stations and
 bases together. Each player can still time-warp on their own.
 
+| 🛰️ **Smooth docking** | 🏁 **Space race mode** |
+|---|---|
+| Physics replication built for close-range play: one PC simulates everything nearby, so docking and formation flying stay steady. | Found a nation and race the others for the stock milestones, each with its own funds, science and tech tree. |
+| 🔒 **Vessel permissions** | 🔄 **Automatic mod sync** |
+| Choose which nations and players may see, dock with, fly or recover your ships and kerbals. The server enforces it. | Join any modded server and the launcher installs exactly the mods it needs, from their original sources, and swaps them when you switch. |
+
 > **Status: beta.** Download the latest release from [Releases](../../releases). The `dev` branch is ongoing work and may
 > be broken at any moment; `main` holds the released code. Bug reports and mod-support requests are welcome in [Issues](../../issues).
 >

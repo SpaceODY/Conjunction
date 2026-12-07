@@ -194,6 +194,12 @@ figcaption { color: var(--muted); font-size: 13.5px; margin-top: 10px; }
 .facts div { background: var(--glass-solid); padding: 20px 22px; display: flex; flex-direction: column; gap: 6px; }
 .facts b { font: 600 16px var(--display); }
 .facts span { color: var(--muted); font-size: 14px; }
+.keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 0 0 40px; }
+.keys div { background: var(--glass-solid); border: 1px solid var(--line); border-top: 3px solid var(--accent, #5aa9ff); border-radius: 4px; padding: 20px 22px; display: flex; flex-direction: column; gap: 8px; }
+.keys b { font: 600 20px var(--display); color: var(--accent, #5aa9ff); }
+.keys span { color: var(--muted); font-size: 14px; }
+@media (max-width: 1180px) { .keys { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 760px) { .keys { grid-template-columns: 1fr; } }
 .compare { margin-bottom: 40px; max-width: 960px; }
 .compare h2 { font: 600 22px var(--display); margin: 0 0 8px; }
 .compare > p { color: var(--muted); margin: 0 0 14px; }
