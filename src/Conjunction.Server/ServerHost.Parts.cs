@@ -26,15 +26,30 @@ namespace Conjunction.Server
                 if (kv.Value.Blob != null) NoteParts(kv.Key, FactsOf(kv.Value), kv.Value.Owner);
         }
 
-        /// <summary>After a write: parts seen for the first time belong to the vessel's owner; every part is now in this vessel.</summary>
-        private void NoteParts(Guid vessel, VesselFacts f, string owner)
+        // persistentIds are unique within one game only: two players launching the same craft file can bring the same ids
+        // (dock20 2026-12-07: both Station Cores carried the craft's ids; at the undock the simulator's own half was voted
+        // the guest's, "flown by Player1" but owned by Player2). Such ids say nothing about who a part came from.
+        private readonly HashSet<uint> _sharedIds = new HashSet<uint>();
+
+        /// <summary>After a write: parts seen for the first time belong to the vessel's owner; every part is now in this vessel.
+        /// writer: who wrote a brand-new vessel (null otherwise): its ids that another player's vessel, not in the writer's
+        /// hands, still holds are the same ids from another game, and stop counting.</summary>
+        private void NoteParts(Guid vessel, VesselFacts f, string owner, Conn writer = null)
         {
             BuildPartHomes();
             if (f == null || string.IsNullOrEmpty(owner)) return;
             foreach (var id in f.PartIds)
             {
                 PartHome h;
-                if (_partHome.TryGetValue(id, out h)) { h.In = vessel; _partHome[id] = h; }
+                if (_partHome.TryGetValue(id, out h))
+                {
+                    VesselRecord other; VesselFacts of;
+                    if (writer != null && h.In != vessel && !string.Equals(h.Owner, owner, StringComparison.OrdinalIgnoreCase)
+                        && _vessels.TryGetValue(h.In, out other) && !FliesOrSimulates(writer, h.In) && other.Custodian != writer.Id
+                        && (of = FactsOf(other)) != null && of.PartIds.Contains(id))
+                    { _sharedIds.Add(id); continue; }
+                    h.In = vessel; _partHome[id] = h;
+                }
                 else _partHome[id] = new PartHome { Owner = owner, In = vessel };
             }
         }
@@ -49,7 +64,7 @@ namespace Conjunction.Server
             foreach (var id in f.PartIds)
             {
                 PartHome h;
-                if (!_partHome.TryGetValue(id, out h)) continue;
+                if (_sharedIds.Contains(id) || !_partHome.TryGetValue(id, out h)) continue;
                 VesselRecord from;
                 // Security: only parts of a vessel this writer really had in hand; else anyone could hand a junk vessel to another player.
                 if (!_vessels.TryGetValue(h.In, out from) || !(FliesOrSimulates(c, h.In) || from.Custodian == c.Id || string.Equals(from.Owner, c.Name, StringComparison.OrdinalIgnoreCase))) continue;

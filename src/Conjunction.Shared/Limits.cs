@@ -88,7 +88,7 @@ namespace Conjunction.Shared
         /// <summary>Scans "VESSEL { type = .., sit = .., PART { name = .. } .. }". Robust to a missing root name.</summary>
         public static VesselFacts Scan(string text)
         {
-            var f = new VesselFacts();
+            var f = new VesselFacts(); var uids = new List<uint>();
             if (string.IsNullOrEmpty(text)) return f;
             int depth = 0, i = 0, n = text.Length; string pending = null; bool inPart = false, inOrbit = false; int partDepth = -1;
             while (i < n)
@@ -111,9 +111,14 @@ namespace Conjunction.Shared
                 else if (inPart && depth == partDepth && klen == 4 && string.CompareOrdinal(text, a, "name", 0, 4) == 0) f.PartNames.Add(text.Substring(vs, b - vs));
                 else if (inPart && depth == partDepth && klen == 4 && string.CompareOrdinal(text, a, "crew", 0, 4) == 0 && vs < b) f.Crew++;
                 else if (inPart && depth == partDepth && klen == 12 && string.CompareOrdinal(text, a, "persistentId", 0, 12) == 0) { uint pid; if (uint.TryParse(text.Substring(vs, b - vs), out pid)) f.PartIds.Add(pid); }
+                else if (inPart && depth == partDepth && klen == 3 && string.CompareOrdinal(text, a, "uid", 0, 3) == 0) { uint fid; if (uint.TryParse(text.Substring(vs, b - vs), out fid)) uids.Add(fid); }
                 else if ((inOrbit && depth == 2 || depth == 1 && klen == 3 && (string.CompareOrdinal(text, a, "lat", 0, 3) == 0 || string.CompareOrdinal(text, a, "lon", 0, 3) == 0 || string.CompareOrdinal(text, a, "alt", 0, 3) == 0))
                          && NotFinite(text, vs, b)) f.NonFinite = true;
             }
+            // Part identity for undock ownership: the flight id (uid), random per launch and kept through docking. persistentId
+            // comes from the craft file and is made unique per game only: two players launching the same craft share them
+            // (2026-12-07, dock20), and a game loading a copy may renumber them.
+            if (uids.Count == f.Parts && uids.Count > 0) f.PartIds = uids;
             return f;
         }
 

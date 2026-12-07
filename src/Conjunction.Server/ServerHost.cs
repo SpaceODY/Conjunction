@@ -780,7 +780,7 @@ namespace Conjunction.Server
                     if (splitFrom != null) newOwner = splitFrom;
                     Conn handBack = null;
                     if (rec == null ? !AdmitNewVessel(c, blob, facts, newOwner) : !AdmitWrite(c, rec, blob, facts)) break;
-                    bool announce = false;
+                    bool announce = false, isNew = rec == null;
                     if (rec == null)
                     {
                         string owner = newOwner;
@@ -795,7 +795,7 @@ namespace Conjunction.Server
                             Log("'" + blob.Name + "' " + blob.Id.ToString("N").Substring(0, 8) + " split off in " + c.Name + "'s simulation: its parts are " + splitFrom + "'s, so it is theirs" + (handBack != null ? " (custody back to them)" : ""));
                         }
                     }
-                    NoteParts(blob.Id, facts, rec.Owner);
+                    NoteParts(blob.Id, facts, rec.Owner, isNew ? c : null);
                     // changedUT never goes back (a write from a player behind it cannot make it "older")
                     if (double.IsNaN(blob.ChangedUT) || double.IsInfinity(blob.ChangedUT)) blob.ChangedUT = 0;
                     // Security: never later than the sender's own clock allows (else 1e300 would make every honest write stale)
@@ -864,7 +864,9 @@ namespace Conjunction.Server
                     if (c.Aboard != id) c.AboardUs = MonoClock.NowUs;
                     c.Aboard = id;
                     var pilot = id == Guid.Empty ? null : ControllerOf(id);
-                    if (pilot != null && pilot != c) { Release(c); BroadcastControl(); break; } // refused: tell them who has it
+                    // refused: tell them who has it. Their own vessel stays theirs: a guest riding a docked pair claims the pair, and
+                    // releasing here lost the guest's half at the next undock (2026-12-07, dock20 cycle 2).
+                    if (pilot != null && pilot != c) { BroadcastControl(); break; }
                     // design.md 5a: flying needs Fly. Arriving aboard with Interact (their ship docked into it, or they boarded it: the vessel
                     // they flew was removed just now) also takes control: that is what docking / boarding does in stock.
                     var lv = id == Guid.Empty ? Access.Manage : LevelOf(c.Name, id);
@@ -875,7 +877,7 @@ namespace Conjunction.Server
                         if (lv >= Access.Interact && c.Controlling != Guid.Empty) { c.PendingClaim = id; c.PendingClaimUs = MonoClock.NowUs; break; }
                         _permRefusals++; SendFeedTo(c, "You may not fly " + NameOf(id) + " (owner " + OwnerName(id) + ")");
                         Log(c.Name + " refused control of " + NameOf(id) + ": no Fly permission");
-                        Release(c); BroadcastControl(); break;
+                        BroadcastControl(); break;
                     }
                     if (c.Controlling != id)
                     {
@@ -1099,8 +1101,8 @@ namespace Conjunction.Server
         }
 
         /// <summary>
-        /// #19 (playtest 2026-12-07): control follows whoever is aboard. The pilot leaving a vessel (switching away, or leaving
-        /// the universe) lets go of it; the vessel they leave stays with the machine that was simulating it until that machine
+        /// #19 (playtest 2026-12-07): control follows whoever is aboard. The pilot leaving a vessel (switching to another one
+        /// they may fly, or leaving the universe) lets go of it; the vessel they leave stays with the machine that was simulating it until that machine
         /// goes quiet, and the player who came aboard last and may fly it (Fly) takes control. Does not broadcast.
         /// </summary>
         private void Release(Conn c)

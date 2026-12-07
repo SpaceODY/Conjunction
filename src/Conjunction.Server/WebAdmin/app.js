@@ -394,6 +394,7 @@
         else if (f.type === "list") input = h("textarea", { value: (f.value || []).join("\n"), rows: "3" });
         else input = h("input", { type: f.type === "number" ? "number" : "text", step: "any", value: f.value });
         if (CHOICES[f.name]) input.value = f.value;
+        input.setAttribute("aria-label", f.name); // screen readers read the setting, not "on"
         inputs[f.name] = { input, f };
         // The join password and the page's own address stay dotted until Show (and hide again by themselves).
         const raw = f.type === "list" ? (f.value || []).join("") : String(f.value || "");
