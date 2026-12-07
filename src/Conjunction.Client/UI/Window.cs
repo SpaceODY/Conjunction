@@ -368,6 +368,8 @@ namespace Conjunction
                 if (bool.TryParse(n.GetValue("strip"), out b)) _showStrip = b;
                 if (bool.TryParse(n.GetValue("diagnostics"), out b)) _showDiag = b;
                 if (bool.TryParse(n.GetValue("alwaysPing"), out b)) _alwaysPing = b;
+                if (bool.TryParse(n.GetValue("trace"), out b)) Trace.On = b;
+                Trace.FileName = "trace" + (_profile.Length > 0 ? "-" + _profile : "") + ".log";
                 int k; if (int.TryParse(n.GetValue("reportsKeepDays"), out k)) _reportsKeepDays = Mathf.Clamp(k, 0, 3650);
                 try { _tab = (Tab)Enum.Parse(typeof(Tab), n.GetValue("tab") ?? "Players"); } catch (Exception) { }
                 TrackingFilter.Load(n);
@@ -387,7 +389,7 @@ namespace Conjunction
                 var inv = System.Globalization.CultureInfo.InvariantCulture;
                 n.AddValue("x", _window.x.ToString("F0", inv)); n.AddValue("y", _window.y.ToString("F0", inv));
                 n.AddValue("scale", _scaleMul.ToString("F2", inv)); n.AddValue("openInGame", _openGame);
-                n.AddValue("strip", _showStrip); n.AddValue("alwaysPing", _alwaysPing); n.AddValue("diagnostics", _showDiag); n.AddValue("tab", _tab.ToString());
+                n.AddValue("strip", _showStrip); n.AddValue("alwaysPing", _alwaysPing); n.AddValue("diagnostics", _showDiag); n.AddValue("trace", Trace.On); n.AddValue("tab", _tab.ToString());
                 n.AddValue("reportsKeepDays", _reportsKeepDays);
                 TrackingFilter.Save(n);
                 n.Save(UiPath);

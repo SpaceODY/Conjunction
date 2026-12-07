@@ -43,6 +43,7 @@ namespace Conjunction.Server
                     AntiExploit = c.AntiExploit == "on" || (c.AntiExploit != "off" && c.Public),
                     TerrainDetail = c.TerrainDetail == "any" ? 0 : LimitSet.TerrainIndex(c.TerrainDetail) > 0 ? LimitSet.TerrainIndex(c.TerrainDetail) : AutoTerrain(a.TerrainDetail),
                     ModTerrainColliders = c.ModTerrainColliders == "on" || (c.ModTerrainColliders != "off" && AutoDefault("ModTerrainColliders") == "on"),
+                    VesselCollisions = c.VesselCollisions,
                 };
             }
         }

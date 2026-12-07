@@ -150,7 +150,8 @@ namespace Conjunction
             bool s = GUILayout.Toggle(_showStrip, " Status strip at the top of the screen (poor connection, close approach)");
             bool ap = GUILayout.Toggle(_alwaysPing, " Always show ping in flight (otherwise only when the connection is poor)");
             bool d = GUILayout.Toggle(_showDiag, " Diagnostics tab (for testing)");
-            if (s != _showStrip || ap != _alwaysPing || d != _showDiag) { _showStrip = s; _alwaysPing = ap; _showDiag = d; SaveUi(); }
+            bool tr = GUILayout.Toggle(Trace.On, " Detailed trace for bug reports (who simulates each ship, positions, jumps; added to Report an issue)");
+            if (s != _showStrip || ap != _alwaysPing || d != _showDiag || tr != Trace.On) { _showStrip = s; _alwaysPing = ap; _showDiag = d; if (tr != Trace.On) { Trace.On = tr; Trace.Reset(); } SaveUi(); }
             UiStyle.Hint("F8 or the toolbar button opens and closes this window.");
             // 16: identity (IdentityPanel shows nothing sensitive: short fingerprint, no paths; files only via Open folder).
             if (_identity != null)

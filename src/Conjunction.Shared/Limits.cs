@@ -23,6 +23,10 @@ namespace Conjunction.Shared
         /// Off (the default) turns them off for every player, since a player without the mod would fly through a rock the
         /// physics owner hits. On only when every player runs the same mod with the same collision settings.</summary>
         public bool ModTerrainColliders;
+        /// <summary>Ships that other players are flying are solid (true, the default). Off: you pass through them (no bumps,
+        /// no hand-over lag from a bump); empty and base-anchored ships stay solid, docking ports still capture.
+        /// Absent from older servers: on.</summary>
+        public bool VesselCollisions = true;
         public static int TerrainIndex(string name)
         {
             for (int i = 1; i < TerrainPresets.Length; i++) if (string.Equals(TerrainPresets[i], name, StringComparison.OrdinalIgnoreCase)) return i;
@@ -35,12 +39,12 @@ namespace Conjunction.Shared
         /// <summary>Private-server defaults (auto): only the old safety cap on vessels per player.</summary>
         public static LimitSet PrivateDefaults() => new LimitSet { VesselsPerPlayer = 500, LaunchWindowSeconds = 120, TerrainDetail = 3 };
 
-        private const ushort Fields = 10;
+        private const ushort Fields = 11;
         public void Write(NetDataWriter w)
         {
             w.Put(Fields);
             w.Put(PartsPerVessel); w.Put(VesselsPerPlayer); w.Put(PartsPerPlayer); w.Put(PartsTotal);
-            w.Put(Launches); w.Put(LaunchWindowSeconds); w.Put(DebrisMinutes); w.Put(AntiExploit ? 1 : 0); w.Put(TerrainDetail); w.Put(ModTerrainColliders ? 1 : 0);
+            w.Put(Launches); w.Put(LaunchWindowSeconds); w.Put(DebrisMinutes); w.Put(AntiExploit ? 1 : 0); w.Put(TerrainDetail); w.Put(ModTerrainColliders ? 1 : 0); w.Put(VesselCollisions ? 1 : 0);
         }
 
         /// <summary>Reads the block if present (an older server sends none: null). Unknown later fields are skipped.</summary>
@@ -52,14 +56,14 @@ namespace Conjunction.Shared
             int at(int i) => i < n ? Math.Max(0, v[i]) : 0;
             return new LimitSet { PartsPerVessel = at(0), VesselsPerPlayer = at(1), PartsPerPlayer = at(2), PartsTotal = at(3), Launches = at(4),
                 LaunchWindowSeconds = at(5), DebrisMinutes = at(6), AntiExploit = at(7) != 0, TerrainDetail = Math.Min(at(8), TerrainPresets.Length - 1),
-                ModTerrainColliders = at(9) != 0 };
+                ModTerrainColliders = at(9) != 0, VesselCollisions = n <= 10 || v[10] != 0 };
         }
 
         public override string ToString() =>
             "parts/vessel " + Show(PartsPerVessel) + ", vessels/player " + Show(VesselsPerPlayer) + ", parts/player " + Show(PartsPerPlayer) +
             ", parts in all " + Show(PartsTotal) + ", launches " + (Launches > 0 ? Launches + " per " + LaunchWindowSeconds + " s" : "no limit") +
             ", debris " + (DebrisMinutes > 0 ? "removed " + DebrisMinutes + " min after nobody has it loaded" : "kept") + ", anti-exploit " + (AntiExploit ? "on" : "off")
-            + ", terrain detail " + (TerrainDetail > 0 ? TerrainPreset : "player's choice") + ", mod ground colliders " + (ModTerrainColliders ? "on" : "off");
+            + ", terrain detail " + (TerrainDetail > 0 ? TerrainPreset : "player's choice") + ", mod ground colliders " + (ModTerrainColliders ? "on" : "off") + ", collisions with players' ships " + (VesselCollisions ? "on" : "off");
         private static string Show(int n) => n > 0 ? n.ToString() : "no limit";
     }
 

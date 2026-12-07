@@ -38,6 +38,18 @@
     DebrisMinutes: "Debris nobody has loaded is removed after this many minutes. -1 = auto (5 public, kept private), 0 = keep debris.",
     AntiExploit: "auto (on when listed publicly), on or off: refuse vessels with parts the server's part list lacks, research only with the science paid, flag impossible position jumps.",
   };
+  // Key settings (2026-12-07): unique to Conjunction, big consequences in real play. Shown first, each with one plain line.
+  const KEY = {
+    VesselCollisions: "On: other players' ships are solid; bumping one in orbit hands both ships to one PC for a moment (a little input lag). Off: you fly through ships other players are flying, no lag ever; empty and base-anchored ships stay solid and docking still works.",
+    GameMode: "career, science or sandbox for everyone. Progress, funds and science are per nation, so nations race each other.",
+    PartsCheck: "refuse keeps out players whose part mods differ from the server's (safest). warn lets them in and logs it; off can break ships for others.",
+    AntiExploit: "Refuses ships with unknown parts and unpaid research, and flags teleports. Keep it on for any server strangers can join.",
+    MaxVesselsPerPlayer: "Caps how many ships each player can leave around the universe. Too high and a busy server slows down for everyone.",
+    TerrainDetail: "Everyone uses this terrain detail while connected, so landed ships sit at the same height for every player. 'any' lets ships float or sink a little.",
+    ModTerrainColliders: "Rocks and trees added by mods (Parallax etc.) are solid only when on, and on is safe only when every player runs the same mod.",
+    Public: "Lists the server in the public server list: anyone can find and join it. Set a Password or keep AntiExploit on.",
+    Password: "Players must type this to join. Set it whenever the address is public.",
+  };
   const SENSITIVE = ["AdminBind", "AdminHosts", "PublicAddress"];
   const CHOICES = { PartsCheck: ["refuse", "warn", "off"], GameMode: ["career", "science", "sandbox"], AntiExploit: ["auto", "on", "off"] };
 
@@ -373,8 +385,9 @@
       if (el.contains(document.activeElement) && el.childElementCount) return; // do not wipe what is being typed
       const s = await api("/api/settings");
       const inputs = {};
-      const grid = h("div", { class: "settings" });
-      for (const f of s.settings) {
+      const grid = h("div", { class: "settings" }), keyGrid = h("div", { class: "settings" });
+      const order = s.settings.filter((f) => KEY[f.name]).sort((a, b) => Object.keys(KEY).indexOf(a.name) - Object.keys(KEY).indexOf(b.name)).concat(s.settings.filter((f) => !KEY[f.name]));
+      for (const f of order) {
         let input;
         if (f.type === "bool") input = h("input", { type: "checkbox", checked: f.value });
         else if (CHOICES[f.name]) input = h("select", null, CHOICES[f.name].map((c) => h("option", { value: c, text: c })));
@@ -385,8 +398,8 @@
         // The join password and the page's own address stay dotted until Show (and hide again by themselves).
         const raw = f.type === "list" ? (f.value || []).join("") : String(f.value || "");
         const masked = (f.secret && raw) || (SENSITIVE.includes(f.name) && raw && !/^(127\.0\.0\.1|::1|localhost)$/.test(raw)) ? maskedField(input) : input;
-        grid.append(h("label", { text: f.name }), h("div", null, masked,
-          h("div", { class: "help", text: (HELP[f.name] || "") + (f.restart ? " Takes effect after a restart." : "") })));
+        (KEY[f.name] ? keyGrid : grid).append(h("label", { text: f.name }), h("div", null, masked,
+          h("div", { class: "help", text: (KEY[f.name] || HELP[f.name] || "") + (f.restart ? " Takes effect after a restart." : "") })));
       }
       const save = async () => {
         const values = {};
@@ -413,6 +426,8 @@
         catch (e) { toast(e.message, true); }
       };
       el.replaceChildren(
+        h("div", { class: "card key-settings" }, h("div", { class: "row between" }, h("h2", { text: "Key settings" }), h("button", { class: "primary", onclick: save }, "Save")),
+          h("p", { class: "hint", text: "Unique to Conjunction, and they change how the game plays for everyone. Read these before opening the server to real players. Nations, the space race and ship permissions are set by players in game, not here." }), keyGrid),
         h("div", { class: "card" }, h("div", { class: "row between" }, h("h2", { text: "config.json" }), h("button", { class: "primary", onclick: save }, "Save")),
           h("p", { class: "hint", text: "Saved straight to the data folder's config.json. Most settings apply at once." }), grid),
         h("div", { class: "card" }, h("h2", { text: "Admin password" }),

@@ -78,6 +78,9 @@ namespace Conjunction.Server
                 case "race-reset": say("  " + host.RaceReset() + " nations reset, board cleared"); break;
                 case "backup": say("  " + (host.Backup() ?? "backup FAILED")); break;
                 case "repairs": say("  digests " + host.Digests + ", repairs " + host.Repairs); break;
+                case "collisions": // server setting VesselCollisions (Key settings): on / off, applied to every player at once
+                    if (rest == "on" || rest == "off") { host.Config.VesselCollisions = rest == "on"; host.SaveConfig(); host.LimitsChanged(); }
+                    say("  vessel collisions " + (host.Config.VesselCollisions ? "on" : "off (players pass through ships other players fly)")); break;
                 case "wipe-vessels": say("  removed " + host.AdminRemoveAll() + " vessels"); break;
                 case "admin-password":
                 {

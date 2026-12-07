@@ -223,6 +223,7 @@ namespace Conjunction
             Guest = following && iFly;
 
             StayWithMyParts(active, activePilot, activeSim, me);
+            Trace.Step(_session, active, ut, following, Guest);
 
             // 1. Sort the other vessels: puppets (follow states) and vessels I simulate for their pilots.
             _work.Clear(); _mine.Clear();
@@ -272,6 +273,7 @@ namespace Conjunction
 
             // 3. Vessels I simulate for other pilots: real physics here, their controls, my states.
             for (int i = 0; i < _mine.Count; i++) Simulate(_mine[i], active, ut);
+            if (!Collisions && _mine.Count > 0 && (_step % 50) == 0) PassThrough(active, me);
             while (_session.Commands.Count > 0)
             {
                 var cmd = _session.Commands.Dequeue();
@@ -414,6 +416,7 @@ namespace Conjunction
             }
             PutEngines(a, ref st);
             _session.SendState(ref st);
+            Trace.Sent(a.id);
         }
 
         // ---------------------------------------------------------------- engine effects
@@ -651,9 +654,39 @@ namespace Conjunction
             if (owner.Length == 0 || string.Equals(owner, _session.MyName, StringComparison.OrdinalIgnoreCase)) return false;
             int pilot = _session.ControllerOf(v.id); var access = _session.MyAccess(v.id);
             bool g = pilot == 0 && access < Access.Interact && _session.CustodianOf(v.id) != _session.MyId; // never one I simulate
+            // Server setting "Vessel collisions" off: another player's flown ship drawn here (a puppet) is not solid, unless
+            // base-anchored. One I simulate stays physical (it needs the ground): PassThrough ignores its contacts instead.
+            if (!g && !Collisions && pilot != 0 && pilot != _session.MyId && _session.DelegateOf(v.id) != _session.MyId && !Anchored(v)) return true;
             if (_guardSeen.Add(v.id)) Debug.Log("[Conjunction] Protection check " + v.vesselName + " " + v.id.ToString("N").Substring(0, 8) + ": owner " + owner + ", pilot " + pilot + ", my access " + access + " -> " + (g ? "protected" : "solid"));
             return g;
         }
+        /// <summary>Server setting (LimitSet.VesselCollisions, default on).</summary>
+        public bool Collisions => _session.Limits == null || _session.Limits.VesselCollisions;
+
+        /// <summary>Collisions off: in my bubble every ship stays physical, but parts of ships flown by different players
+        /// ignore each other (Physics.IgnoreCollision, every second: new parts, KSP's collider refresh). Docking ports capture by
+        /// distance, not by contact, so docking still works.</summary>
+        private void PassThrough(Vessel active, int me)
+        {
+            _ptShips.Clear();
+            if (!active.packed) _ptShips.Add(active);
+            for (int i = 0; i < _mine.Count; i++) if (_mine[i] != null && !_mine[i].packed) _ptShips.Add(_mine[i]);
+            for (int i = 0; i < _ptShips.Count; i++)
+                for (int j = i + 1; j < _ptShips.Count; j++)
+                {
+                    Vessel a = _ptShips[i], b = _ptShips[j];
+                    int pa = _session.OwnerOf(a.id), pb = _session.OwnerOf(b.id);
+                    if (pa == 0) pa = me; if (pb == 0) pb = me;
+                    if (pa == pb || Anchored(a) || Anchored(b)) continue;
+                    foreach (var x in Colliders(a)) foreach (var y in Colliders(b)) if (x != null && y != null) Physics.IgnoreCollision(x, y, true);
+                }
+        }
+        private readonly List<Vessel> _ptShips = new List<Vessel>();
+        private static IEnumerable<Collider> Colliders(Vessel v)
+        {
+            for (int i = 0; i < v.parts.Count; i++) { var p = v.parts[i]; if (p == null) continue; foreach (var c in p.GetComponentsInChildren<Collider>(true)) if (!c.isTrigger) yield return c; }
+        }
+
         private readonly HashSet<Guid> _guardSeen = new HashSet<Guid>();
 
         private bool? RemoteLaunching(Vessel v)
@@ -672,7 +705,8 @@ namespace Conjunction
             if (v == null || !_session.States.TryGetValue(v.id, out rs) || _session.Clock.ServerNowUs() - rs.ArrivalServerUs > 5000000) return null;
             var st = rs.State;
             if (!st.Surface || st.Body < 0 || st.Body >= FlightGlobals.Bodies.Count) return null;
-            var p = FlightGlobals.Bodies[st.Body].GetWorldSurfacePosition(st.Px, st.Py, st.Pz);
+            var b = FlightGlobals.Bodies[st.Body];
+            var p = b.GetWorldSurfacePosition(st.Px, st.Py, st.Pz) + FromBody(b, new Vector3d(st.Vx, st.Vy, st.Vz)) * Reckon(st, Planetarium.GetUniversalTime());
             return Finite(p) ? p : (Vector3d?)null;
         }
 
@@ -692,11 +726,21 @@ namespace Conjunction
             FeedClock(c, rs.State.UT, rs.State.ServerUs, ut);
         }
 
+        /// <summary>
+        /// #14 (playtest 2026-12-07): my ship may be simulated on another PC only outside an atmosphere: above
+        /// its top (orbit, RCS docking: slow, ships must not jitter on approach, ~0.3 s input lag is fine) or anywhere on a
+        /// body without air (Mun landers, rovers). In air, landed or flying, each player's PC simulates its own ship: one tap
+        /// changes a plane's path, and a hand-back at take-off would land mid-roll. Both pilots must report an edge
+        /// (BubblePlanner), so reporting nobody keeps me out, and a guest that descends into the air is released (no report = calm).
+        /// </summary>
+        public static bool SharesPhysics(Vessel v) => !InAir(v);
+        public static bool InAir(Vessel v) { var b = v.mainBody; return b != null && b.atmosphere && v.altitude < b.atmosphereDepth; }
+
         private readonly List<KeyValuePair<Guid, float>> _near = new List<KeyValuePair<Guid, float>>();
         private void ReportNear(Vessel active, int me)
         {
             _near.Clear();
-            if (!active.packed || Following)
+            if ((!active.packed || Following) && SharesPhysics(active))
             {
                 bool surface = IsSurface(active); Vector3d at = active.vesselTransform.position;
                 var all = FlightGlobals.Vessels;
@@ -1358,6 +1402,12 @@ namespace Conjunction
         }
 
         /// <summary>Live orbit for a remote vessel that is out of physics range: keeps the map view current.</summary>
+        /// <summary>Seconds to carry an unloaded ship's last state forward: its age in my time when we share the present (0-3 s,
+        /// network delay: formation test under 100-200 ms lag, 2026-12-07, a 500 m/s plane drawn 200 m behind where its pilot
+        /// had it), 0 when our clocks are apart (#15: never move a ship along a path its pilot has not flown yet).</summary>
+        private static double Reckon(VesselState st, double utNow) { double a = utNow - st.UT; return a > 0 && a <= MaxReckon ? a : 0; }
+        private const double MaxReckon = 3;
+
         private void UpdateUnloadedOrbit(Vessel v, double utNow)
         {
             ReceivedState rs;
@@ -1379,8 +1429,9 @@ namespace Conjunction
             if (coasting) { v.orbitDriver.orbit.UpdateFromFixedVectors(new Vector3d(st.Px, st.Py, st.Pz), new Vector3d(st.Vx, st.Vy, st.Vz), body, st.UT); return; }
             if (st.Surface)
             {
-                Vector3d pos = body.GetWorldSurfacePosition(st.Px, st.Py, st.Pz);
-                Vector3d vel = FromBody(body, new Vector3d(st.Vx, st.Vy, st.Vz)) + body.getRFrmVel(pos);
+                Vector3d sv = FromBody(body, new Vector3d(st.Vx, st.Vy, st.Vz));
+                Vector3d pos = body.GetWorldSurfacePosition(st.Px, st.Py, st.Pz) + sv * Reckon(st, utNow);
+                Vector3d vel = sv + body.getRFrmVel(pos);
                 if (!Finite(pos) || !Finite(vel)) return;
                 if (v.orbitDriver.updateMode != OrbitDriver.UpdateMode.UPDATE) v.orbitDriver.SetOrbitMode(OrbitDriver.UpdateMode.UPDATE);
                 v.orbitDriver.orbit.UpdateFromStateVectors((pos - body.position).xzy, vel.xzy, body, utNow);
@@ -1389,7 +1440,8 @@ namespace Conjunction
             {
                 var scratch = new Orbit();
                 scratch.UpdateFromFixedVectors(new Vector3d(st.Px, st.Py, st.Pz), new Vector3d(st.Vx, st.Vy, st.Vz), body, st.UT);
-                Vector3d p = scratch.getRelativePositionAtUT(st.UT), w = scratch.getOrbitalVelocityAtUT(st.UT);
+                double at = st.UT + Reckon(st, utNow);
+                Vector3d p = scratch.getRelativePositionAtUT(at), w = scratch.getOrbitalVelocityAtUT(at);
                 if (!Finite(p) || !Finite(w)) return;
                 v.orbitDriver.orbit.UpdateFromStateVectors(p, w, body, utNow);
             }

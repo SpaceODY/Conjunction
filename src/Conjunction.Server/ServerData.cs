@@ -94,6 +94,9 @@ namespace Conjunction.Server
         /// <summary>"auto" (SpaceODY's mod compatibility default: off), "off": colliders that mods add to the ground (Parallax
         /// rocks and the like) are turned off for every player; "on" only when every player runs the same such mod and settings.</summary>
         public string ModTerrainColliders { get; set; } = "auto";
+        /// <summary>Ships other players are flying are solid (default). false: players pass through each other's flown ships
+        /// (no bumps, and no shared physics from a bump); empty and base-anchored ships stay solid; docking still works.</summary>
+        public bool VesselCollisions { get; set; } = true;
         /// <summary>"auto" (on when Public), "on" or "off": refuse vessels with parts the server's part list lacks, research
         /// only with the science paid, flag impossible position jumps to the admin.</summary>
         public string AntiExploit { get; set; } = "auto";

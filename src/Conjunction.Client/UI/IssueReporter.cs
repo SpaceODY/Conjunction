@@ -18,7 +18,7 @@ namespace Conjunction
         private void DrawReportIssue()
         {
             UiStyle.Section("Report an issue");
-            UiStyle.Hint("Saves a diagnostics file (Conjunction's lines from KSP.log, this session's events, versions, mod list, OS) with names, addresses, paths and passwords removed, then opens GitHub's bug form. You attach the file there.");
+            UiStyle.Hint("Saves a diagnostics file (Conjunction's lines from KSP.log, this session's events, the detailed trace if on, versions, mod list, OS) with names, addresses, paths and passwords removed, then opens GitHub's bug form. You attach the file there.");
             GUILayout.Label("What went wrong (optional, one line):", UiStyle.Small);
             _issueWhat = GUILayout.TextField(_issueWhat, 200);
             if (GUILayout.Button("Report an issue …", GUILayout.Height(28)))
@@ -43,6 +43,8 @@ namespace Conjunction
                     zip.AddEntry("summary.txt", IssueReport.Scrub(Summary(mods), secrets), Encoding.UTF8);
                     zip.AddEntry("ksp-log-conjunction.txt", IssueReport.Scrub(KspLogLines(), secrets), Encoding.UTF8);
                     zip.AddEntry("session-events.txt", IssueReport.Scrub(string.Join("\n", _session.Feed.ToArray()), secrets), Encoding.UTF8);
+                    Trace.Flush();
+                    zip.AddEntry("trace.txt", IssueReport.Scrub(Trace.Dump(), secrets), Encoding.UTF8);
                     zip.Save(Path.Combine(dir, zipName));
                 }
                 Debug.Log("[Conjunction] Issue report saved: reports/" + zipName);
