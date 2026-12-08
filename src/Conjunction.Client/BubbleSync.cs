@@ -1532,7 +1532,23 @@ namespace Conjunction
             p.PosNow = root; p.Vel = vel; p.Surface = surface; p.Relative = relative; p.Placed = true; p.Age = age;
             ShowEngines(v, st);
             KerbalPose.Show(v, st, utNow - st.UT);
-            if (!self) Measure(p, root - (Vector3d)active.vesselTransform.position, rs);
+            if (!self) { KeepCool(v); Measure(p, root - (Vector3d)active.vesselTransform.position, rs); }
+        }
+
+        /// <summary>
+        /// Another player's ship is never destroyed by heat on my PC: its pilot's game decides (one authority). Without this my
+        /// game overheated the drawn copy on its own at ~1 km/s (packed parts still run thermal), the pilot's next snapshot
+        /// re-created it, and it was drawn re-placed every 5 s: the 20-36 cm "blips" (dense trace 2026-12-08). Cap at 90 %.
+        /// </summary>
+        private static void KeepCool(Vessel v)
+        {
+            var ps = v.parts;
+            for (int i = 0; i < ps.Count; i++)
+            {
+                var pt = ps[i]; if (pt == null) continue;
+                if (pt.temperature > pt.maxTemp * 0.9) pt.temperature = pt.maxTemp * 0.9;
+                if (pt.skinTemperature > pt.skinMaxTemp * 0.9) pt.skinTemperature = pt.skinMaxTemp * 0.9;
+            }
         }
 
         /// <summary>Live orbit for a remote vessel that is out of physics range: keeps the map view current.</summary>
