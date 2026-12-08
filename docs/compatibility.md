@@ -15,6 +15,7 @@ Each release speaks a range of protocols, from its oldest to its newest. A game 
 | 0.12.0-b | 18 | 18 | Facilities, server-decided bubbles, chat, per-ship Recover and Terminate settings, launch bubbles. From here on, each side advertises its range |
 | 0.12.1-b | 18 | 18 | Launcher: Official badge and official demo server card. Same protocol and data format: plays with 0.12.0-b |
 | 0.13.0-b | 19 | 18 to 19 | Optional player diagnostics, nation passwords and founder controls, flight fixes. Same data format: plays with 0.12.0-b and 0.12.1-b in both directions |
+| 0.13.1-b | 19 | 18 to 19 | Rover and parked-ship fixes near mod terrain, Nation tab in every game mode, Sync button for ships in your future, formation blip fix. Same data format and protocol as 0.13.0-b |
 
 Releases before 0.12.0 only speak one protocol each, so they work only with a server on the same protocol.
 
