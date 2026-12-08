@@ -1527,6 +1527,9 @@ namespace Conjunction.Server
             reason = RefuseReason.ProtocolMismatch;
             if (!Protocol.Speaks(h.ProtocolVersion))
                 return "This server uses Conjunction protocol " + Protocol.Version + " (mod " + Protocol.ModVersion + "), you have protocol " + h.ProtocolVersion + ". Install the same Conjunction version as the server.";
+            if (!Protocol.SameBuild(h.ModVersion))
+                return "This server runs Conjunction " + Protocol.ModVersion + " and you have " + Clip(h.ModVersion ?? "") + ". Server, launcher and game must be the same version: "
+                     + (ReleaseVersion.Compare(h.ModVersion ?? "", Protocol.ModVersion) < 0 ? "update your launcher, it updates Conjunction in your KSP too." : "this server has not been updated yet.");
 
             if (!Protocol.StockKspVersion(h.KspVersion)) { reason = RefuseReason.KspVersionMismatch; return Protocol.StockKspOnly + " (you have KSP " + h.KspVersion + ")."; }
 

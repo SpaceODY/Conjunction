@@ -5,7 +5,14 @@ Conjunction has two version numbers:
 - The **release** (for example 0.12.0-b; a "-b" marks a beta, official releases drop it) is the download you install.
 - The **protocol** is the language the game and the server speak to each other. It only changes when what they send each other, or a gameplay rule both sides must share, changes. A fix that touches only the game or only the server keeps the protocol, so nobody has to update for it.
 
-Each release speaks a range of protocols, from its oldest to its newest. A game and a server work together when their ranges overlap, and they use the newest protocol both speak. When the ranges do not overlap, the server says which release it runs, and the launcher marks it "Other version".
+**From 0.13.1-b on, the server, the launcher and Conjunction in KSP are one set: a game joins only a server of the exact
+same release.** While Conjunction is in beta, mixing versions is not supported, and it may stay that way. A server on
+another release refuses the game and says which one to install; the launcher marks such a server "Other version".
+Updating the launcher updates Conjunction in your KSP, so keeping the launcher current is all a player needs to do.
+Server hosts should update when a release comes out.
+
+Before 0.13.1-b, each release spoke a range of protocols, and a game and a server worked together when their ranges
+overlapped. The table keeps that history.
 
 | Release | Protocol | Speaks protocols | Notes |
 |---|---|---|---|
@@ -15,7 +22,7 @@ Each release speaks a range of protocols, from its oldest to its newest. A game 
 | 0.12.0-b | 18 | 18 | Facilities, server-decided bubbles, chat, per-ship Recover and Terminate settings, launch bubbles. From here on, each side advertises its range |
 | 0.12.1-b | 18 | 18 | Launcher: Official badge and official demo server card. Same protocol and data format: plays with 0.12.0-b |
 | 0.13.0-b | 19 | 18 to 19 | Optional player diagnostics, nation passwords and founder controls, flight fixes. Same data format: plays with 0.12.0-b and 0.12.1-b in both directions |
-| 0.13.1-b | 19 | 18 to 19 | Rover and parked-ship fixes near mod terrain, Nation tab in every game mode, Sync button for ships in your future, formation blip fix. Same data format and protocol as 0.13.0-b |
+| 0.13.1-b | 20 | 20 | Same release only from here on: plays only with a 0.13.1-b server and game. Same data format as 0.13.0-b |
 
 Releases before 0.12.0 only speak one protocol each, so they work only with a server on the same protocol.
 

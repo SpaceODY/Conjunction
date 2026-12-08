@@ -365,8 +365,8 @@ the same collision settings.
 
 ## 10. Updates
 
-1. Check [which client works with which server](compatibility.md). Players and server work together when their protocol
-   ranges overlap; the launcher marks servers it cannot join "Other version".
+1. Update when a release comes out. From 0.13.1-b on, players join only a server of the exact same release
+   ([compatibility](compatibility.md)); their launchers update themselves, so a server left behind is one nobody can join.
 2. Either let the web admin install the release (About, when `AllowUpgrade` is on: it downloads, checks SpaceODY's signature on the release and the file's SHA-256 hash,
    tests the new build on a copy of your data, makes a copy, swaps the program file and restarts; you type the admin
    password first). The new version runs on trial: if it cannot start, or stops within a minute, the next start puts

@@ -462,7 +462,7 @@ namespace Conjunction.Launcher
             _net.Ping(ep, (st, ms) =>
             {
                 if (st == null) { it.SetStatus(it.Address + ", not answering", "Not answering. The server may be off, or the address or port is wrong.", tag: "Offline", tagBrush: B("Muted"), dim: true); return; }
-                bool match = Protocol.Common(st.MinProtocol, st.Protocol) != 0; // a protocol both speak (docs/compatibility.md)
+                bool match = Protocol.SameBuild(st.ModVersion); // the exact same version only (docs/compatibility.md)
                 string line2 = WordFilter.Default.MaskText(st.Name ?? "") + ", " + it.Address + (match ? "" : ". Runs Conjunction " + st.ModVersion + ", you have " + Protocol.ModVersion);
                 string summary = (match ? "Online" : "Online, Conjunction " + st.ModVersion) + ", " + st.Players + " of " + st.MaxPlayers + " players, " + ms + " ms";
                 it.SetStatus(line2, summary, st, ms, match ? (st.Password ? "Password" : "") : "Other version", match ? B("Muted") : B("Warn"));

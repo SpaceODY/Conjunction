@@ -51,7 +51,7 @@ namespace Conjunction.Shared
             if (st == null)
                 return listing != null && !string.IsNullOrEmpty(listing.Version) ? listing.Version + " (protocol " + listing.Protocol + ")" : Unknown;
             string proto = st.MinProtocol != 0 && st.MinProtocol != st.Protocol ? "protocol " + st.MinProtocol + " to " + st.Protocol : "protocol " + st.Protocol;
-            bool match = Protocol.Common(st.MinProtocol, st.Protocol) != 0;
+            bool match = Protocol.SameBuild(st.ModVersion);
             return (string.IsNullOrEmpty(st.ModVersion) ? "?" : st.ModVersion) + " (" + proto + ")" +
                    (match ? ", matches yours" : ", you have " + Protocol.ModVersion);
         }
