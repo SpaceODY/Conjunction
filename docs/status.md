@@ -1,11 +1,13 @@
 # Feature status
 
-*Updated 2026-12-07. The latest release is **0.13.0-b** (network protocol 19, plays with 0.12.x). The `dev` branch holds
+*Updated 2026-12-08. The latest release is **0.13.1-b** (network protocol 20). It plays only with 0.13.1-b servers: server,
+launcher and game must be the same release ([compatibility](compatibility.md)). The `dev` branch holds
 fixes that are not in a release yet. Update this page first when a feature lands or a bug is found.*
 
 | State | Meaning |
 |---|---|
-| **Working** | In the 0.13.0-b release and tested in game |
+| **Working** | In the 0.13.1-b release and tested in game |
+| **Fixed in 0.13.1-b** | Fixed and tested in game; in the 0.13.1-b release |
 | **Fixed in 0.13.0-b** | Fixed and tested in game; in the 0.13.0-b release |
 | **Fixed on dev** | Fixed and tested in game on `dev`; arrives with the next release |
 | **Untested** | Built, but not yet checked in game |
@@ -34,7 +36,11 @@ only** in 0.13.0-b. The issues below came from the first two-player sessions.
 | Jet engines flame out when control is handed back ([#13](https://github.com/SpaceODY/Conjunction/issues/13)) | Untested: fix in 0.13.0-b, not yet checked in game |
 | Part menu or steering lost after swapping control ([#18](https://github.com/SpaceODY/Conjunction/issues/18)) | Not reproduced in testing; waiting for a real session |
 | Planes in formation are drawn 12 to 21 m behind where they really are | Fixed in 0.13.0-b |
-| In close formation, a nearby ship jumps 20 to 30 cm every few seconds | Known issue |
+| In close formation, a nearby ship jumps 20 to 30 cm every few seconds | Fixed in 0.13.1-b |
+| A rover or lander parked near another player is thrown up by terrain mods such as Parallax ([#22](https://github.com/SpaceODY/Conjunction/issues/22)) | Fixed in 0.13.1-b |
+| No way to choose a nation in sandbox ([#23](https://github.com/SpaceODY/Conjunction/issues/23)) | Fixed in 0.13.1-b: Nation tab in the Conjunction window |
+| A ship in your future can't be flown, with no way to catch up ([#21](https://github.com/SpaceODY/Conjunction/issues/21)) | Fixed in 0.13.1-b: Sync to the player ahead |
+| Web admin shows the old version after a server upgrade ([#24](https://github.com/SpaceODY/Conjunction/issues/24)) | Fixed in 0.13.1-b |
 | After a second EVA from the same ship, a guest's kerbal cannot grab the ladder | Known issue |
 
 ## Gameplay
@@ -45,7 +51,7 @@ only** in 0.13.0-b. The issues below came from the first two-player sessions.
 | Reconnect without leaving flight, desync repair, backups | Working | |
 | Close-range physics: one PC simulates the bubble | Working, testing only | Two-player play still has the issues above |
 | Docking and undocking between players | Working, testing only | More fixes in 0.13.0-b |
-| Formation flying | Working, testing only | Small 20 to 30 cm jumps; no hand-over in atmosphere since 0.13.0-b |
+| Formation flying | Working, testing only | No hand-over in atmosphere since 0.13.0-b; 20 to 30 cm jumps fixed in 0.13.1-b |
 | EVA near other players (jetpack, ladders, boarding), crew transfer | Working, testing only | Second-EVA ladder grab: known issue |
 | Klaw, staging, rovers, Breaking Ground robotics and deployed science | Working | |
 | 3 or more players in one bubble | Working | |

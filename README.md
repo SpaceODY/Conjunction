@@ -16,7 +16,7 @@ bases together. Each player can still time-warp on their own.
 | **Vessel permissions** | **Automatic mod sync** |
 | Choose which nations and players may see, dock with, fly or recover your ships and kerbals. The server enforces it. | Join any modded server and the launcher installs exactly the mods it needs, from their original sources, and swaps them when you switch. |
 
-> **Status: beta.** The latest release is **0.13.0-b** in [Releases](../../releases); `main` holds the released code. The
+> **Status: beta.** The latest release is **0.13.1-b** in [Releases](../../releases); `main` holds the released code. The
 > `dev` branch is ongoing work that is not released yet, and may be broken at any moment.
 > [Feature status](docs/status.md) lists what works, what is fixed on `dev` only, what is untested and the known issues.
 > Bug reports and mod-support requests are welcome in [Issues](../../issues).
