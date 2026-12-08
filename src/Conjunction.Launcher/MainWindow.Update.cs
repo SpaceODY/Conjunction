@@ -20,7 +20,8 @@ namespace Conjunction.Launcher
             // A newer launcher run from Downloads (or a KSP folder) replaces an older copy in the Start menu.
             try
             {
-                if (!SelfInstall.IsInstalledCopy && SelfInstall.IsInstalled
+                // never from a dev/test run (--settings): a test build must not replace the player's real launcher (playtest feedback 2026-12-08)
+                if (!Dev && !SelfInstall.IsInstalledCopy && SelfInstall.IsInstalled
                     && LauncherUpdate.ShouldReplaceInstalled(ConjunctionPayload.DllVersion(SelfInstall.Exe), Version()))
                     SelfInstall.Install(Version(), ShortcutArgs());
             }
